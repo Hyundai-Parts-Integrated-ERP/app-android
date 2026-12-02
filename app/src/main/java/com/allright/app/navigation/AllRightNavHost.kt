@@ -6,6 +6,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import com.allright.app.feature.auth.LoginScreen
 
 @Composable
 fun AllRightNavHost(
@@ -31,15 +32,11 @@ fun AllRightNavHost(
             )
         }
         composable<LoginRoute> {
-            PlaceholderScreen(
-                screenId = "AU-01",
-                title = "로그인",
-                actions = listOf(
-                    PlaceholderAction("로그인") { navController.navigateClearingBackStack(HomeRoute) },
-                    PlaceholderAction("첫 로그인") {
-                        navController.navigate(PasswordChangeRoute(isForced = true))
-                    },
-                ),
+            LoginScreen(
+                onLoginSuccess = { navController.navigateClearingBackStack(HomeRoute) },
+                onPasswordChangeRequired = {
+                    navController.navigateClearingBackStack(PasswordChangeRoute(isForced = true))
+                },
             )
         }
         composable<PasswordChangeRoute> { entry ->
