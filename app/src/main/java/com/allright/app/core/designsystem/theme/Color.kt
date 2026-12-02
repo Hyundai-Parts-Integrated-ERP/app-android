@@ -1,11 +1,39 @@
 package com.allright.app.core.designsystem.theme
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
+/** 피그마 `app/...` 색상 변수. 속성 이름은 변수 이름과 같다. */
+@Immutable
+data class AllRightColors(
+    val main: Color = Color(0xFF2043F9),
+    val mainDisabled: Color = Color(0xFFBCC7FD),
+    val banner: Color = Color(0xFFDDE2FC),
+    val tint: Color = Color(0xFFEDF0FE),
 
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+    val surface: Color = Color(0xFFFFFFFF),
+    val background: Color = Color(0xFFF7F8FD),
+    val sheet: Color = Color(0xFFF8FAFF),
+    val tile: Color = Color(0xFFF2F4F7),
+    val secondary: Color = Color(0xFFE9ECF5),
+    val border: Color = Color(0xFFE5E8EB),
+    val divider: Color = Color(0xFFD1D6DB),
+
+    val text1: Color = Color(0xFF181F28),
+    val text2: Color = Color(0xFF4E5968),
+    val text3: Color = Color(0xFF6B7684),
+    val textDisabled: Color = Color(0xFFB0B9C1),
+
+    val red: Color = Color(0xFFC62828),
+    val redTint: Color = Color(0xFFFBF0F0),
+    val dangerTint: Color = Color(0xFFFFEDED),
+    val amber: Color = Color(0xFF9A5B00),
+    val amberTint: Color = Color(0xFFFFF3D6),
+    val count: Color = Color(0xFFFF6B6B),
+
+    val scan: Color = Color(0xFF333C4B),
+    val splash: Color = Color(0xFF060B1C),
+)
+
+internal val LocalAllRightColors = staticCompositionLocalOf { AllRightColors() }
