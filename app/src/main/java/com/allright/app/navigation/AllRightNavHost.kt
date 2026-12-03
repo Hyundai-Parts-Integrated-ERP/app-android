@@ -7,10 +7,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.allright.app.feature.auth.LoginScreen
+import com.allright.app.feature.auth.PasswordChangeScreen
 
+/**
+ * 화면과 이동 경로.
+ *
+ * @param onShowMessage 화면을 옮긴 뒤에도 보여야 하는 완료 알림(토스트)을 띄운다.
+ */
 @Composable
 fun AllRightNavHost(
     navController: NavHostController,
+    onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -41,19 +48,18 @@ fun AllRightNavHost(
         }
         composable<PasswordChangeRoute> { entry ->
             val route = entry.toRoute<PasswordChangeRoute>()
-            PlaceholderScreen(
-                screenId = "AU-02",
-                title = "비밀번호 변경",
-                onBackClick = if (route.isForced) null else ({ navController.popBackStack() }),
-                actions = listOf(
-                    PlaceholderAction("변경 완료") {
-                        if (route.isForced) {
-                            navController.navigateClearingBackStack(HomeRoute)
-                        } else {
-                            navController.popBackStack()
-                        }
-                    },
-                ),
+            PasswordChangeScreen(
+                isForced = route.isForced,
+                onBackClick = { navController.popBackStack() },
+                onPasswordChanged = {
+                    if (route.isForced) {
+                        navController.navigateClearingBackStack(HomeRoute)
+                    } else {
+                        navController.popBackStack()
+                    }
+                    onShowMessage("비밀번호를 변경했어요")
+                },
+                onNavigateToLogin = { navController.navigateClearingBackStack(LoginRoute) },
             )
         }
         composable<HomeRoute> {
