@@ -8,6 +8,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.allright.app.feature.auth.LoginScreen
 import com.allright.app.feature.auth.PasswordChangeScreen
+import com.allright.app.feature.home.HomeScreen
 
 /**
  * 화면과 이동 경로.
@@ -63,15 +64,13 @@ fun AllRightNavHost(
             )
         }
         composable<HomeRoute> {
-            PlaceholderScreen(
-                screenId = "M-HOME",
-                title = "홈",
-                actions = listOf(
-                    PlaceholderAction("입고 스캔") { navController.navigate(ScanInRoute) },
-                    PlaceholderAction("출고 스캔") { navController.navigate(ScanOutRoute) },
-                    PlaceholderAction("내 작업 이력") { navController.navigate(WorkLogRoute) },
-                    PlaceholderAction("알림") { navController.navigate(NotificationRoute) },
-                ),
+            HomeScreen(
+                onNotificationClick = { navController.navigate(NotificationRoute) },
+                onAwaitingReceiptClick = { navController.navigateToTab(OrderListRoute) },
+                onScanInClick = { navController.navigate(ScanInRoute) },
+                onScanOutClick = { navController.navigate(ScanOutRoute) },
+                onInventoryClick = { navController.navigateToTab(InventoryRoute) },
+                onWorkLogClick = { navController.navigate(WorkLogRoute) },
             )
         }
         composable<NotificationRoute> {
