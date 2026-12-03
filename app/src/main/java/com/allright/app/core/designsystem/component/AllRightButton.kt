@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,7 +19,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.allright.app.core.designsystem.theme.AllRightTheme
 
-/** 비활성 모양은 스타일이 아니라 `enabled = false`로 만든다. */
+/** 비활성 모양은 스타일이 아니라 `enabled = false`로 만든다. 처리 중이면 `isLoading = true`. */
 enum class AllRightButtonStyle { Primary, Accent, Secondary, Danger, DangerSolid }
 
 @Composable
@@ -26,6 +29,7 @@ fun AllRightButton(
     modifier: Modifier = Modifier,
     style: AllRightButtonStyle = AllRightButtonStyle.Primary,
     enabled: Boolean = true,
+    isLoading: Boolean = false,
 ) {
     val colors = AllRightTheme.colors
     val (containerColor, contentColor) = when (style) {
@@ -41,7 +45,7 @@ fun AllRightButton(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp),
-        enabled = enabled,
+        enabled = enabled && !isLoading,
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
@@ -51,7 +55,15 @@ fun AllRightButton(
         ),
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
-        Text(text = text, style = AllRightTheme.typography.bodyBold)
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                color = LocalContentColor.current,
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Text(text = text, style = AllRightTheme.typography.bodyBold)
+        }
     }
 }
 
@@ -67,6 +79,7 @@ private fun AllRightButtonPreview() {
                 AllRightButton(text = style.name, onClick = {}, style = style)
             }
             AllRightButton(text = "Disabled", onClick = {}, enabled = false)
+            AllRightButton(text = "Loading", onClick = {}, isLoading = true)
         }
     }
 }
