@@ -107,7 +107,6 @@ class PasswordChangeViewModelTest {
     }
 
     private suspend fun loginAsFirstTimeUser() {
-        repository.requestTemporaryPassword("BR004")
         repository.login("BR004", FakeAuthRepository.TEMPORARY_PASSWORD)
     }
 

@@ -58,7 +58,6 @@ class LoginViewModelTest {
 
     @Test
     fun `첫 로그인 계정은 비밀번호 변경으로 간다`() = runTest {
-        repository.requestTemporaryPassword("BR004")
         typeCredentials("BR004", FakeAuthRepository.TEMPORARY_PASSWORD)
 
         viewModel.login()
@@ -86,35 +85,6 @@ class LoginViewModelTest {
         advanceUntilIdle()
 
         assertEquals(LoginDialog.AccountSuspended, state.dialog)
-    }
-
-    @Test
-    fun `사번 없이 임시 비밀번호를 요청하면 사번 칸에 오류 문구를 보여 준다`() {
-        viewModel.requestTemporaryPassword()
-
-        assertNotNull(state.employeeNumberError)
-        assertFalse(state.isRequestingTemporaryPassword)
-    }
-
-    @Test
-    fun `임시 비밀번호를 받으면 가린 이메일을 다이얼로그로 보여 준다`() = runTest {
-        viewModel.onEmployeeNumberChange("BR004")
-
-        viewModel.requestTemporaryPassword()
-        advanceUntilIdle()
-
-        assertEquals(LoginDialog.TemporaryPasswordSent("s***@hdparts.co.kr"), state.dialog)
-    }
-
-    @Test
-    fun `이미 활성인 계정이 임시 비밀번호를 요청하면 사번 칸에 오류 문구를 보여 준다`() = runTest {
-        viewModel.onEmployeeNumberChange("BR002")
-
-        viewModel.requestTemporaryPassword()
-        advanceUntilIdle()
-
-        assertNotNull(state.employeeNumberError)
-        assertNull(state.dialog)
     }
 
     private fun typeCredentials(employeeNumber: String, password: String) {

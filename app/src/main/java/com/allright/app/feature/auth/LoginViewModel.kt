@@ -94,61 +94,6 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    fun requestTemporaryPassword() {
-        val state = _uiState.value
-        if (state.isLoading) return
-        val employeeNumber = state.employeeNumber.trim()
-        if (employeeNumber.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    employeeNumberError = MESSAGE_EMPLOYEE_NUMBER_REQUIRED
-                )
-            }
-            return
-        }
-        _uiState.update {
-            it.copy(
-                isRequestingTemporaryPassword = true,
-                employeeNumberError = null,
-                passwordError = null,
-            )
-        }
-
-        viewModelScope.launch {
-            try {
-                val maskedEmail = authRepository.requestTemporaryPassword(employeeNumber)
-                _uiState.update {
-                    it.copy(
-                        isRequestingTemporaryPassword = false,
-                        password = "",
-                        dialog = LoginDialog.TemporaryPasswordSent(maskedEmail),
-                    )
-                }
-            } catch (e: ApiException) {
-                _uiState.update {
-                    when (e.code) {
-                        ErrorCode.USER_NOT_FOUND -> it.copy(
-                            isRequestingTemporaryPassword = false,
-                            employeeNumberError = MESSAGE_USER_NOT_FOUND,
-                        )
-                        ErrorCode.ALREADY_ACTIVE -> it.copy(
-                            isRequestingTemporaryPassword = false,
-                            employeeNumberError = MESSAGE_ALREADY_ACTIVE,
-                        )
-                        ErrorCode.ACCOUNT_SUSPENDED -> it.copy(
-                            isRequestingTemporaryPassword = false,
-                            dialog = LoginDialog.AccountSuspended,
-                        )
-                        else -> it.copy(
-                            isRequestingTemporaryPassword = false,
-                            snackbarMessage = MESSAGE_UNKNOWN,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     fun onDialogDismiss() {
         _uiState.update { it.copy(dialog = null) }
     }
@@ -165,8 +110,5 @@ class LoginViewModel @Inject constructor(
         // 팀 공통 에러 정책의 문구. 표에 없는 문구는 같은 형식(상황 + 할 일, 마침표)으로 만들었다.
         const val MESSAGE_INVALID_CREDENTIALS = "사번 또는 비밀번호가 올바르지 않습니다."
         const val MESSAGE_UNKNOWN = "일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요."
-        const val MESSAGE_EMPLOYEE_NUMBER_REQUIRED = "임시 비밀번호를 받으려면 사번을 입력해 주세요."
-        const val MESSAGE_USER_NOT_FOUND = "등록되지 않은 사번입니다. 관리자에게 문의해 주세요."
-        const val MESSAGE_ALREADY_ACTIVE = "이미 비밀번호를 변경한 계정입니다. 비밀번호를 잊었다면 관리자에게 문의해 주세요."
     }
 }

@@ -38,10 +38,7 @@ class FakeAuthRepositoryTest {
     }
 
     @Test
-    fun `첫 로그인은 임시 비밀번호를 받고 변경하면 활성 계정이 된다`() = runTest {
-        val maskedEmail = repository.requestTemporaryPassword("BR004")
-        assertEquals("s***@hdparts.co.kr", maskedEmail)
-
+    fun `첫 로그인 계정은 임시 비밀번호로 로그인하고 변경하면 활성 계정이 된다`() = runTest {
         val result = repository.login("BR004", FakeAuthRepository.TEMPORARY_PASSWORD)
         assertTrue(result.passwordChangeRequired)
 
@@ -50,20 +47,6 @@ class FakeAuthRepositoryTest {
 
         repository.logout()
         assertFalse(repository.login("BR004", "Newpass99").passwordChangeRequired)
-    }
-
-    @Test
-    fun `임시 비밀번호를 받기 전에는 로그인할 수 없다`() = runTest {
-        val error = captureApiException { repository.login("BR004", FakeAuthRepository.TEMPORARY_PASSWORD) }
-
-        assertEquals(ErrorCode.INVALID_CREDENTIALS, error.code)
-    }
-
-    @Test
-    fun `활성 계정은 임시 비밀번호를 받을 수 없다`() = runTest {
-        val error = captureApiException { repository.requestTemporaryPassword("BR002") }
-
-        assertEquals(ErrorCode.ALREADY_ACTIVE, error.code)
     }
 
     @Test

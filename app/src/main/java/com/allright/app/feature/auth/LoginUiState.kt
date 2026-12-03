@@ -8,22 +8,17 @@ data class LoginUiState(
     val employeeNumberError: String? = null,
     val passwordError: String? = null,
     val isLoggingIn: Boolean = false,
-    val isRequestingTemporaryPassword: Boolean = false,
     val dialog: LoginDialog? = null,
     val snackbarMessage: String? = null,
     val destination: LoginDestination? = null,
 ) {
-    val isLoading: Boolean
-        get() = isLoggingIn || isRequestingTemporaryPassword
-
     /** 피그마: 두 칸이 모두 채워져야 로그인 버튼이 켜진다. */
     val isLoginEnabled: Boolean
-        get() = employeeNumber.isNotBlank() && password.isNotEmpty() && !isLoading
+        get() = employeeNumber.isNotBlank() && password.isNotEmpty() && !isLoggingIn
 }
 
 /** 로그인 화면에 띄우는 다이얼로그. */
 sealed interface LoginDialog {
-    data class TemporaryPasswordSent(val maskedEmail: String) : LoginDialog
     data object AccountSuspended : LoginDialog
 }
 
