@@ -11,10 +11,14 @@ import com.allright.app.testing.MainDispatcherRule
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.Clock
+import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.ZoneId
 
 class HomeViewModelTest {
 
@@ -25,9 +29,12 @@ class HomeViewModelTest {
     private val inventoryRepository = StubInventoryRepository()
     private val notificationRepository = StubNotificationRepository()
 
+    /** 서울 2026-12-03 23:59에 멈춘 시계. 테스트에서 시각을 옮길 수 있다. */
+    private val clock = MutableClock(Instant.parse("2026-12-03T14:59:00Z"), ZoneId.of("Asia/Seoul"))
+
     private suspend fun createViewModel(): HomeViewModel {
         authRepository.login("BR002", "Allright1")
-        return HomeViewModel(authRepository, inventoryRepository, notificationRepository)
+        return HomeViewModel(authRepository, inventoryRepository, notificationRepository, clock)
     }
 
     @Test
@@ -91,13 +98,40 @@ class HomeViewModelTest {
         assertTrue(state.summary is HomeSummaryState.Success)
     }
 
+    @Test
+    fun `날짜가 바뀐 뒤 돌아오면 다시 조회하지 않고 오늘을 어제로 바꾼다`() = runTest {
+        inventoryRepository.result = { summary(awaitingReceiptCount = 1, movementCount = 1) }
+        val viewModel = createViewModel()
+        assertEquals("오늘 23:50", recentTimeText(viewModel))
+
+        clock.now = Instant.parse("2026-12-03T15:10:00Z") // 서울 12/4 00:10
+        viewModel.refreshRelativeDates()
+
+        assertEquals("어제 23:50", recentTimeText(viewModel))
+        assertEquals(1, inventoryRepository.callCount)
+    }
+
+    @Test
+    fun `같은 날 돌아오면 최근 활동을 그대로 둔다`() = runTest {
+        inventoryRepository.result = { summary(awaitingReceiptCount = 1, movementCount = 1) }
+        val viewModel = createViewModel()
+        val before = viewModel.uiState.value.summary
+
+        viewModel.refreshRelativeDates()
+
+        assertSame(before, viewModel.uiState.value.summary)
+    }
+
+    private fun recentTimeText(viewModel: HomeViewModel): String =
+        (viewModel.uiState.value.summary as HomeSummaryState.Success).recentActivities.first().timeText
+
     private fun summary(awaitingReceiptCount: Int?, movementCount: Int) = MobileSummary(
         awaitingReceiptCount = awaitingReceiptCount,
         lowStockSkuCount = 0,
         recentMovements = List(movementCount) { index ->
             StockMovement(
                 id = index.toLong(),
-                occurredAt = OffsetDateTime.now(),
+                occurredAt = OffsetDateTime.parse("2026-12-03T23:50:00+09:00"),
                 type = StockMovementType.INBOUND,
                 quantity = 10,
                 sku = "SKU-$index",
@@ -106,6 +140,13 @@ class HomeViewModelTest {
             )
         },
     )
+
+    /** 원하는 시각으로 옮길 수 있는 시계. */
+    private class MutableClock(var now: Instant, private val zone: ZoneId) : Clock() {
+        override fun getZone(): ZoneId = zone
+        override fun withZone(zone: ZoneId): Clock = MutableClock(now, zone)
+        override fun instant(): Instant = now
+    }
 
     private class StubInventoryRepository : InventoryRepository {
         var callCount = 0

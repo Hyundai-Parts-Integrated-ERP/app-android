@@ -2,6 +2,7 @@ package com.allright.app.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.allright.app.core.model.StockMovement
 import com.allright.app.core.model.User
 import com.allright.app.core.model.UserRole
 import com.allright.app.core.model.WorkContext
@@ -15,23 +16,31 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Clock
 import java.time.LocalDate
-import java.time.ZoneId
 import javax.inject.Inject
 
 /**
  * M-HOME. 화면에 처음 들어올 때 요약과 알림 수를 한 번씩 불러온다.
  * ViewModel이 탭 이동·화면 회전에도 남아 있어서 다시 부르지 않는다.
+ * 날짜가 바뀌면 API를 다시 부르지 않고 최근 활동의 "오늘·어제" 글자만 다시 만든다.
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     authRepository: AuthRepository,
     private val inventoryRepository: InventoryRepository,
     private val notificationRepository: NotificationRepository,
+    private val clock: Clock,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(authRepository.currentUser.value.toHomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    /** 마지막으로 받은 최근 활동 원본. 날짜가 바뀌면 이것으로 글자를 다시 만든다. */
+    private var recentMovements: List<StockMovement> = emptyList()
+
+    /** 최근 활동 글자를 만든 날짜. */
+    private var formattedDate: LocalDate? = null
 
     init {
         loadSummary()
@@ -43,24 +52,35 @@ class HomeViewModel @Inject constructor(
         loadSummary()
     }
 
+    /** 화면에 돌아올 때 부른다. 날짜가 바뀌었을 때만 "오늘·어제" 글자를 다시 만든다. */
+    fun refreshRelativeDates() {
+        val summary = _uiState.value.summary as? HomeSummaryState.Success ?: return
+        if (formattedDate == LocalDate.now(clock)) return
+        _uiState.update { it.copy(summary = summary.copy(recentActivities = formatRecentActivities())) }
+    }
+
     private fun loadSummary() {
         _uiState.update { it.copy(summary = HomeSummaryState.Loading) }
         viewModelScope.launch {
             val summaryState = try {
                 val summary = inventoryRepository.getMobileSummary()
-                val zone = ZoneId.systemDefault()
-                val today = LocalDate.now(zone)
+                recentMovements = summary.recentMovements.take(RECENT_ACTIVITY_COUNT)
                 HomeSummaryState.Success(
                     awaitingReceiptCount = summary.awaitingReceiptCount,
-                    recentActivities = summary.recentMovements
-                        .take(RECENT_ACTIVITY_COUNT)
-                        .map { it.toRecentActivity(today, zone) },
+                    recentActivities = formatRecentActivities(),
                 )
             } catch (e: ApiException) {
                 HomeSummaryState.Error
             }
             _uiState.update { it.copy(summary = summaryState) }
         }
+    }
+
+    /** [recentMovements]를 오늘 날짜 기준 글자로 바꾸고, 바꾼 날짜를 기억한다. */
+    private fun formatRecentActivities(): List<RecentActivity> {
+        val today = LocalDate.now(clock)
+        formattedDate = today
+        return recentMovements.map { it.toRecentActivity(today, clock.zone) }
     }
 
     /** 알림 수는 못 불러와도 홈을 막지 않는다. 배지만 숨긴 채로 둔다. */

@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.allright.app.R
 import com.allright.app.core.designsystem.component.AllRightTopBar
@@ -31,6 +32,12 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // 앱이나 홈 탭으로 돌아올 때마다 확인한다. API는 부르지 않는다.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshRelativeDates()
+        onPauseOrDispose {}
+    }
 
     HomeContent(
         uiState = uiState,
