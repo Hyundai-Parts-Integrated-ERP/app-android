@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -22,7 +24,12 @@ import androidx.compose.ui.unit.dp
 import com.allright.app.R
 import com.allright.app.core.designsystem.theme.AllRightTheme
 
-/** 눈 아이콘으로 내용을 보이거나 가리는 비밀번호 입력칸. */
+/**
+ * 눈 아이콘으로 내용을 보이거나 가리는 비밀번호 입력칸.
+ *
+ * `imeAction = ImeAction.Next`이면 키보드의 다음 키가 아래 입력칸으로 간다.
+ * 기본 동작은 같은 칸의 눈 아이콘으로 가서 키보드가 닫힌다.
+ */
 @Composable
 fun AllRightPasswordField(
     value: String,
@@ -36,6 +43,12 @@ fun AllRightPasswordField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     var isVisible by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val actions = if (imeAction == ImeAction.Next && keyboardActions.onNext == null) {
+        KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) })
+    } else {
+        keyboardActions
+    }
 
     AllRightTextField(
         value = value,
@@ -49,7 +62,7 @@ fun AllRightPasswordField(
             keyboardType = KeyboardType.Password,
             imeAction = imeAction,
         ),
-        keyboardActions = keyboardActions,
+        keyboardActions = actions,
         visualTransformation = if (isVisible) {
             VisualTransformation.None
         } else {
