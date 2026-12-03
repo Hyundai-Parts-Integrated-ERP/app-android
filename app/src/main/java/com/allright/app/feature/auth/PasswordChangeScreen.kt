@@ -180,7 +180,7 @@ private fun PasswordFields(
             value = uiState.currentPassword,
             onValueChange = onCurrentPasswordChange,
             label = if (isForced) "현재(임시) 비밀번호" else "현재 비밀번호",
-            placeholder = if (isForced) "메일로 받은 임시 비밀번호" else "현재 비밀번호를 입력해 주세요",
+            placeholder = if (isForced) "임시 비밀번호를 입력해 주세요" else "현재 비밀번호를 입력해 주세요",
             errorMessage = uiState.currentPasswordError,
             imeAction = ImeAction.Next,
         )

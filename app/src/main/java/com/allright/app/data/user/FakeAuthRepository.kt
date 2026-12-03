@@ -22,7 +22,7 @@ import javax.inject.Singleton
  * | 사번 | 비밀번호 | 상태 |
  * |---|---|---|
  * | BR002 | Allright1 | ACTIVE |
- * | BR004 | 임시 비밀번호 받기 후 [TEMPORARY_PASSWORD] | PENDING (첫 로그인) |
+ * | BR004 | [TEMPORARY_PASSWORD] | PENDING (첫 로그인) |
  * | BR003 | Allright1 | SUSPENDED |
  */
 @Singleton
@@ -31,17 +31,14 @@ class FakeAuthRepository @Inject constructor() : AuthRepository {
     private val accounts = mutableMapOf(
         "BR002" to FakeAccount(
             user = branchUser("BR002", "정민수", WorkContext.FIELD, UserStatus.ACTIVE),
-            email = "ms.jung@hdparts.co.kr",
             password = "Allright1",
         ),
         "BR004" to FakeAccount(
             user = branchUser("BR004", "최수연", WorkContext.COUNTER, UserStatus.PENDING),
-            email = "sy.choi@hdparts.co.kr",
-            password = null,
+            password = TEMPORARY_PASSWORD,
         ),
         "BR003" to FakeAccount(
             user = branchUser("BR003", "한지훈", WorkContext.COUNTER, UserStatus.SUSPENDED),
-            email = "jh.han@hdparts.co.kr",
             password = "Allright1",
         ),
     )
@@ -52,7 +49,7 @@ class FakeAuthRepository @Inject constructor() : AuthRepository {
     override suspend fun login(employeeNumber: String, password: String): LoginResult {
         delay(FAKE_DELAY_MILLIS)
         val account = accounts[employeeNumber.trim()]
-        if (account == null || account.password == null || account.password != password) {
+        if (account == null || account.password != password) {
             throw ApiException(401, ErrorCode.INVALID_CREDENTIALS, "사번 또는 비밀번호가 올바르지 않습니다.")
         }
         if (account.user.status == UserStatus.SUSPENDED) {
@@ -63,23 +60,6 @@ class FakeAuthRepository @Inject constructor() : AuthRepository {
             user = account.user,
             passwordChangeRequired = account.user.status == UserStatus.PENDING,
         )
-    }
-
-    override suspend fun requestTemporaryPassword(employeeNumber: String): String {
-        delay(FAKE_DELAY_MILLIS)
-        val key = employeeNumber.trim()
-        val account = accounts[key]
-            ?: throw ApiException(404, ErrorCode.USER_NOT_FOUND, "등록되지 않은 사번입니다.")
-        when (account.user.status) {
-            UserStatus.SUSPENDED ->
-                throw ApiException(403, ErrorCode.ACCOUNT_SUSPENDED, "정지된 계정입니다.")
-            UserStatus.ACTIVE ->
-                throw ApiException(409, ErrorCode.ALREADY_ACTIVE, "이미 비밀번호를 변경한 계정입니다.")
-            UserStatus.PENDING -> Unit
-        }
-        // 실제 서버는 이메일로 보낸다. 목업은 정해진 임시 비밀번호를 저장만 한다.
-        accounts[key] = account.copy(password = TEMPORARY_PASSWORD)
-        return account.email.maskEmail()
     }
 
     override suspend fun changePassword(currentPassword: String, newPassword: String) {
@@ -120,12 +100,11 @@ class FakeAuthRepository @Inject constructor() : AuthRepository {
 
     private data class FakeAccount(
         val user: User,
-        val email: String,
-        val password: String?,
+        val password: String,
     )
 
     companion object {
-        /** 목업에서 발급되는 임시 비밀번호. 실제로는 이메일로 받는다. */
+        /** 관리자가 사용자를 등록할 때 정한 임시 비밀번호. 사원은 관리자에게 직접 받는다. */
         const val TEMPORARY_PASSWORD = "Temp1234!"
 
         /** 로딩 표시를 확인할 수 있게 넣은 응답 지연. */
@@ -146,12 +125,5 @@ class FakeAuthRepository @Inject constructor() : AuthRepository {
             workContext = workContext,
             status = status,
         )
-
-        /** `sy.choi@hdparts.co.kr` → `s***@hdparts.co.kr` */
-        private fun String.maskEmail(): String {
-            val at = indexOf('@')
-            if (at <= 0) return this
-            return "${first()}***${substring(at)}"
-        }
     }
 }
