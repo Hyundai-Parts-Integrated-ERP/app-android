@@ -1,0 +1,22 @@
+language: ko-KR
+
+reviews:
+  profile: chill
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "^dev$"
+  path_instructions:
+    - path: "app/src/main/java/**/*.kt"
+      instructions: |
+        Jetpack Compose + MVVM(Hilt, StateFlow UiState) 앱이다. 다음을 중점으로 본다.
+        - 화면 진입 데이터는 ViewModel의 init 또는 stateIn에서 불러온다. 화면의 LaunchedEffect에서 API를 부르면 회전·재진입 때 중복 호출이 생기므로 지적한다.
+        - 상태는 collectAsStateWithLifecycle로 구독한다.
+        - Composable 파라미터와 UiState에 불안정한 타입(List, Set, Map 등)이 있어 불필요한 재구성이 생기면 알려 준다.
+        - 이미지는 WebP, 아이콘은 Vector Drawable을 쓴다.
+    - path: "app/src/test/**/*.kt"
+      instructions: |
+        테스트 이름은 한국어 문장이다. 준비 단계만 있고 확인(assert)이 빠진 테스트가 있으면 지적한다.
+        - 이미지는 WebP, 아이콘은 Vector Drawable을 쓴다.
+        - ViewModel이나 Repository의 동작이 바뀌었는데 대응하는 단위 테스트가 추가·수정되지 않았으면 알려 준다. Composable 화면 코드는 단위 테스트 대상이 아니다.
