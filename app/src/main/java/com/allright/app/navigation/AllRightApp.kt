@@ -1,16 +1,11 @@
 package com.allright.app.navigation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,15 +18,14 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.allright.app.core.designsystem.component.AllRightButton
-import com.allright.app.core.designsystem.component.AllRightButtonStyle
 import com.allright.app.core.designsystem.component.AllRightNavigationBar
 import com.allright.app.core.designsystem.component.AllRightNavigationBarItem
 import com.allright.app.core.designsystem.component.AllRightToast
-import com.allright.app.core.designsystem.theme.AllRightTheme
+import com.allright.app.feature.scan.ScanType
+import com.allright.app.feature.scan.ScanTypeSheet
 import kotlinx.coroutines.launch
 
-/** 앱의 뼈대: 하단 탭, 스캔 선택 시트, 완료 토스트, 화면 영역(NavHost). */
+/** 앱의 뼈대: 하단 탭, 스캔 종류 선택 시트, 완료 토스트, 화면 영역(NavHost). */
 @Composable
 fun AllRightApp() {
     val navController = rememberNavController()
@@ -87,38 +81,17 @@ fun AllRightApp() {
     }
 
     if (isScanSheetOpen) {
-        ScanSelectSheet(
+        ScanTypeSheet(
             onDismiss = { isScanSheetOpen = false },
-            onSelect = { route ->
+            onSelect = { type ->
                 isScanSheetOpen = false
-                navController.navigate(route)
+                navController.navigate(
+                    when (type) {
+                        ScanType.In -> ScanInRoute
+                        ScanType.Out -> ScanOutRoute
+                    },
+                )
             },
         )
-    }
-}
-
-/** 임시 스캔 선택 시트. 스캔 화면 작업 때 디자인대로 바꾼다. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ScanSelectSheet(
-    onDismiss: () -> Unit,
-    onSelect: (Any) -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = AllRightTheme.colors.sheet,
-    ) {
-        Column(
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(text = "무엇을 스캔할까요?", style = AllRightTheme.typography.title)
-            AllRightButton(text = "입고 스캔", onClick = { onSelect(ScanInRoute) })
-            AllRightButton(
-                text = "출고 스캔",
-                onClick = { onSelect(ScanOutRoute) },
-                style = AllRightButtonStyle.Secondary,
-            )
-        }
     }
 }

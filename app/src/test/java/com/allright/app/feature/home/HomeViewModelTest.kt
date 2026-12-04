@@ -128,6 +128,15 @@ class HomeViewModelTest {
         assertSame(before, viewModel.uiState.value.summary)
     }
 
+    @Test
+    fun `재고가 바뀌면 요약을 다시 불러온다`() = runTest {
+        createViewModel()
+
+        inventoryRepository.stockChanges.tryEmit(Unit)
+
+        assertEquals(2, inventoryRepository.callCount)
+    }
+
     private fun recentTimeText(viewModel: HomeViewModel): String =
         (viewModel.uiState.value.summary as HomeSummaryState.Success).recentActivities.first().timeText
 
