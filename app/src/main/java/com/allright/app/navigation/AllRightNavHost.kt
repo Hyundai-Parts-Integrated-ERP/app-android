@@ -9,6 +9,7 @@ import androidx.navigation.toRoute
 import com.allright.app.feature.auth.LoginScreen
 import com.allright.app.feature.auth.PasswordChangeScreen
 import com.allright.app.feature.home.HomeScreen
+import com.allright.app.feature.scan.ScanOutScreen
 
 /**
  * 화면과 이동 경로.
@@ -80,7 +81,12 @@ fun AllRightNavHost(
             PlaceholderScreen("M-SCAN-IN", "입고 스캔", onBackClick = { navController.popBackStack() })
         }
         composable<ScanOutRoute> {
-            PlaceholderScreen("M-SCAN-OUT", "출고 스캔", onBackClick = { navController.popBackStack() })
+            ScanOutScreen(
+                onClose = { navController.popBackStack() },
+                onHomeClick = { navController.popBackStack<HomeRoute>(inclusive = false) },
+                onOrderRequestClick = { navController.navigate(OrderRequestRoute) },
+                onShowMessage = onShowMessage,
+            )
         }
         composable<InventoryRoute> {
             PlaceholderScreen(screenId = "M-INVENTORY", title = "재고")

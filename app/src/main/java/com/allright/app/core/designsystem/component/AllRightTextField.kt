@@ -22,8 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.allright.app.core.designsystem.theme.AllRightTheme
@@ -33,6 +37,7 @@ import com.allright.app.core.designsystem.theme.AllRightTheme
  *
  * @param errorMessage 입력칸 아래에 보여 줄 오류 문구
  * @param isError 문구 없이 테두리만 빨갛게 할 때 `true`
+ * @param isRequired `true`면 라벨 뒤에 빨간 "*"를 붙인다.
  */
 @Composable
 fun AllRightTextField(
@@ -41,6 +46,7 @@ fun AllRightTextField(
     label: String,
     modifier: Modifier = Modifier,
     placeholder: String = "",
+    isRequired: Boolean = false,
     errorMessage: String? = null,
     isError: Boolean = errorMessage != null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -73,7 +79,11 @@ fun AllRightTextField(
         cursorBrush = SolidColor(colors.main),
         decorationBox = { innerTextField ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(text = label, style = typography.bodyBold, color = colors.text1)
+                Text(
+                    text = if (isRequired) requiredLabel(label) else AnnotatedString(label),
+                    style = typography.bodyBold,
+                    color = colors.text1,
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -106,6 +116,14 @@ fun AllRightTextField(
             }
         },
     )
+}
+
+/** 필수 항목 라벨. 라벨 뒤에 빨간 "*"를 붙인다. 입력칸 밖의 라벨(수량, 사용 사유 등)에도 쓴다. */
+@Composable
+fun requiredLabel(label: String): AnnotatedString = buildAnnotatedString {
+    append(label)
+    append(" ")
+    withStyle(SpanStyle(color = AllRightTheme.colors.red)) { append("*") }
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFFF7F8FD)

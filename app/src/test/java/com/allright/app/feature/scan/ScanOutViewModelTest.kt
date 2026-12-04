@@ -1,0 +1,163 @@
+package com.allright.app.feature.scan
+
+import com.allright.app.core.model.FieldOutboundRequest
+import com.allright.app.core.model.UsageReason
+import com.allright.app.data.inventory.FakeInventoryRepository
+import com.allright.app.data.item.FakeItemRepository
+import com.allright.app.testing.MainDispatcherRule
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ScanOutViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val inventoryRepository = FakeInventoryRepository()
+    private val viewModel = ScanOutViewModel(FakeItemRepository(), inventoryRepository)
+
+    private val state get() = viewModel.uiState.value
+
+    /** 코드 입력 창을 열고 [code]를 넣어 찾는다. */
+    private fun TestScope.findItem(code: String) {
+        viewModel.onCodeInputClick()
+        viewModel.onCodeChange(code)
+        viewModel.onCodeSubmit()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `코드를 비운 채 찾으면 입력 안내를 보여 준다`() = runTest {
+        findItem("  ")
+
+        assertEquals("부품 코드를 입력해 주세요", state.codeError)
+        assertEquals(ScanOutStep.Scan, state.step)
+    }
+
+    @Test
+    fun `등록되지 않은 코드면 안내하고 스캔 단계에 머문다`() = runTest {
+        findItem("NO-SUCH-CODE")
+
+        assertEquals("등록되지 않은 부품이에요. 코드를 다시 확인해 주세요", state.codeError)
+        assertEquals(ScanOutStep.Scan, state.step)
+    }
+
+    @Test
+    fun `사용 중지 부품은 찾아도 출고로 넘어가지 않는다`() = runTest {
+        findItem("OIL-FLT-OLD-01")
+
+        assertEquals("사용이 중지된 부품이라 출고할 수 없어요", state.codeError)
+        assertEquals(ScanOutStep.Scan, state.step)
+    }
+
+    @Test
+    fun `부품을 찾으면 지점 창고 현재고와 함께 출고 확인으로 넘어간다`() = runTest {
+        findItem("8801234500011")
+
+        assertEquals(ScanOutStep.Confirm, state.step)
+        assertEquals("BRK-PAD-RR-001", state.item?.sku)
+        assertEquals("WH-BR-001", state.stock?.warehouseCode)
+        assertEquals(12, state.availableQuantity)
+        assertEquals(1, state.quantity)
+    }
+
+    @Test
+    fun `수량은 1과 현재고 사이에서만 바뀐다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+
+        viewModel.onDecrease()
+        assertEquals(1, state.quantity)
+
+        repeat(20) { viewModel.onIncrease() }
+        assertEquals(12, state.quantity)
+        assertEquals(0, state.quantityAfter)
+    }
+
+    @Test
+    fun `재고가 0인 부품은 출고 등록을 할 수 없다`() = runTest {
+        findItem("ENG-OIL-5W30-1L")
+
+        assertTrue(state.isOutOfStock)
+        assertFalse(state.canSubmit)
+    }
+
+    @Test
+    fun `사유 없이 등록하면 사유 안내를 보여 주고 확인 창을 열지 않는다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+
+        viewModel.onSubmitClick()
+
+        assertEquals("사용 사유를 골라 주세요", state.reasonError)
+        assertFalse(state.isConfirmDialogOpen)
+    }
+
+    @Test
+    fun `사유가 기타인데 메모가 없으면 메모 안내를 보여 준다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.OTHER)
+
+        viewModel.onSubmitClick()
+
+        assertEquals("사유가 기타면 메모를 적어 주세요", state.memoError)
+        assertFalse(state.isConfirmDialogOpen)
+    }
+
+    @Test
+    fun `확인 후 등록하면 완료 단계로 가고 재고가 줄어든다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        viewModel.onIncrease()
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+
+        viewModel.onSubmitClick()
+        assertTrue(state.isConfirmDialogOpen)
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertEquals(ScanOutStep.Done, state.step)
+        assertEquals(-2, state.result?.movement?.quantity)
+        assertEquals(10, state.result?.stock?.currentQuantity)
+    }
+
+    @Test
+    fun `그 사이 재고가 줄어 부족하면 현재고를 다시 불러오고 수량을 맞춘다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        repeat(11) { viewModel.onIncrease() } // 12개
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+        viewModel.onSubmitClick()
+        // 다른 정비사가 먼저 10개를 꺼냈다.
+        inventoryRepository.fieldOutbound(
+            FieldOutboundRequest("BRK-PAD-RR-001", "WH-BR-001", 10, UsageReason.REPAIR, null, null),
+            idempotencyKey = "other",
+        )
+
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertEquals(ScanOutStep.Confirm, state.step)
+        assertEquals(2, state.availableQuantity)
+        assertEquals(2, state.quantity)
+        assertNotNull(state.message)
+    }
+
+    @Test
+    fun `다시 스캔하면 입력한 내용을 모두 지우고 스캔 단계로 돌아간다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+
+        viewModel.onRescan()
+
+        assertEquals(ScanOutStep.Scan, state.step)
+        assertNull(state.item)
+        assertNull(state.reason)
+    }
+}

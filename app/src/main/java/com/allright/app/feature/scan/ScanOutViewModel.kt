@@ -1,0 +1,221 @@
+package com.allright.app.feature.scan
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.allright.app.core.model.FieldOutboundRequest
+import com.allright.app.core.model.UsageReason
+import com.allright.app.core.model.Warehouse
+import com.allright.app.core.model.WarehouseType
+import com.allright.app.core.network.ApiException
+import com.allright.app.core.network.ErrorCode
+import com.allright.app.data.inventory.InventoryRepository
+import com.allright.app.data.item.ItemRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+import javax.inject.Inject
+
+/**
+ * M-SCAN-OUT. 부품 찾기 -> 출고 확인 -> 등록 완료를 한 ViewModel에서 이어 간다.
+ * 지금은 부품 코드를 직접 입력한다. 카메라 인식은 같은 [onCodeSubmit]으로 이어 붙인다.
+ */
+@HiltViewModel
+class ScanOutViewModel @Inject constructor(
+    private val itemRepository: ItemRepository,
+    private val inventoryRepository: InventoryRepository,
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(ScanOutUiState())
+    val uiState: StateFlow<ScanOutUiState> = _uiState.asStateFlow()
+
+    /** 자기 지점 출고 창고. 처음 부품을 찾을 때 한 번 불러와 둔다. */
+    private var warehouse: Warehouse? = null
+
+    fun onCodeInputClick() {
+        _uiState.update {
+            it.copy(isCodeInputOpen = true, codeError = null)
+        }
+    }
+
+    fun onCodeInputDismiss() {
+        _uiState.update {
+            it.copy(isCodeInputOpen = false, code = "", codeError = null)
+        }
+    }
+
+    fun onCodeChange(value: String) {
+        _uiState.update {
+            it.copy(code = value.take(MAX_CODE_LENGTH), codeError = null)
+        }
+    }
+
+    /** 입력한 코드로 부품을 찾고, 찾으면 출고 창고의 현재고까지 불러와 출고 확인으로 넘어간다. */
+    fun onCodeSubmit() {
+        val state = _uiState.value
+        val code = state.code.trim()
+        if (state.isLookingUp) return
+        if (code.isEmpty()) {
+            _uiState.update { it.copy(codeError = MESSAGE_CODE_REQUIRED) }
+            return
+        }
+        _uiState.update { it.copy(isLookingUp = true, codeError = null) }
+
+        viewModelScope.launch {
+            try {
+                val item = itemRepository.lookup(code)
+                if (!item.active) {
+                    _uiState.update { it.copy(isLookingUp = false, codeError = MESSAGE_INACTIVE_ITEM) }
+                    return@launch
+                }
+                val warehouse = branchWarehouse()
+                if (warehouse == null) {
+                    _uiState.update { it.copy(isLookingUp = false, codeError = MESSAGE_NO_WAREHOUSE) }
+                    return@launch
+                }
+                val stock = inventoryRepository.getStock(item.sku, warehouse.code)
+                _uiState.value = ScanOutUiState(step = ScanOutStep.Confirm, item = item, stock = stock)
+            } catch (e: ApiException) {
+                val error = if (e.code == ErrorCode.ITEM_NOT_FOUND) MESSAGE_ITEM_NOT_FOUND else MESSAGE_UNKNOWN
+                _uiState.update { it.copy(isLookingUp = false, codeError = error) }
+            }
+        }
+    }
+
+    fun onDecrease() {
+        _uiState.update { if (it.canDecrease) it.copy(quantity = it.quantity - 1) else it }
+    }
+
+    fun onIncrease() {
+        _uiState.update { if (it.canIncrease) it.copy(quantity = it.quantity + 1) else it }
+    }
+
+    fun onReasonSelect(reason: UsageReason) {
+        _uiState.update { it.copy(reason = reason, reasonError = null, memoError = null) }
+    }
+
+    fun onWorkOrderNoChange(value: String) {
+        _uiState.update { it.copy(workOrderNo = value.take(MAX_WORK_ORDER_LENGTH)) }
+    }
+
+    fun onMemoChange(value: String) {
+        _uiState.update { it.copy(memo = value.take(MAX_MEMO_LENGTH), memoError = null) }
+    }
+
+    /** "출고 등록". 입력을 확인하고 문제가 없으면 확인 창을 연다. */
+    fun onSubmitClick() {
+        val state = _uiState.value
+        if (!state.canSubmit) return
+        val reasonError = if (state.reason == null) MESSAGE_REASON_REQUIRED else null
+        val memoError = if (state.reason == UsageReason.OTHER && state.memo.isBlank()) MESSAGE_MEMO_REQUIRED else null
+        _uiState.update {
+            it.copy(
+                reasonError = reasonError,
+                memoError = memoError,
+                isConfirmDialogOpen = reasonError == null && memoError == null,
+            )
+        }
+    }
+
+    fun onConfirmDismiss() {
+        _uiState.update { it.copy(isConfirmDialogOpen = false) }
+    }
+
+    /** 확인 창의 "등록". 서버에 출고를 보낸다. */
+    fun onConfirm() {
+        val state = _uiState.value
+        val item = state.item ?: return
+        val stock = state.stock ?: return
+        val reason = state.reason ?: return
+        if (state.isSubmitting) return
+        _uiState.update { it.copy(isConfirmDialogOpen = false, isSubmitting = true) }
+
+        val request = FieldOutboundRequest(
+            sku = item.sku,
+            warehouseCode = stock.warehouseCode,
+            quantity = state.quantity,
+            usageReason = reason,
+            workOrderNo = state.workOrderNo.trim().ifEmpty { null },
+            memo = state.memo.trim().ifEmpty { null },
+        )
+        viewModelScope.launch {
+            try {
+                val result = inventoryRepository.fieldOutbound(request, idempotencyKey = UUID.randomUUID().toString())
+                _uiState.update {
+                    it.copy(isSubmitting = false, step = ScanOutStep.Done, result = result, stock = result.stock)
+                }
+            } catch (e: ApiException) {
+                handleSubmitError(e)
+            }
+        }
+    }
+
+    /** "다시 스캔", "다음 부품 스캔", 출고 확인에서 뒤로 가기. 처음 스캔 단계로 돌아간다. */
+    fun onRescan() {
+        _uiState.value = ScanOutUiState()
+    }
+
+    fun onMessageShown() {
+        _uiState.update { it.copy(message = null) }
+    }
+
+    private suspend fun branchWarehouse(): Warehouse? {
+        warehouse?.let { return it }
+        return inventoryRepository.getWarehouses()
+            .firstOrNull { it.type == WarehouseType.BRANCH && it.active }
+            .also { warehouse = it }
+    }
+
+    private suspend fun handleSubmitError(e: ApiException) {
+        when (e.code) {
+            ErrorCode.INSUFFICIENT_STOCK -> reloadStock(MESSAGE_INSUFFICIENT_STOCK)
+            ErrorCode.CONCURRENT_MODIFICATION -> reloadStock(MESSAGE_CONFLICT)
+            ErrorCode.FORBIDDEN -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_FORBIDDEN) }
+            ErrorCode.INACTIVE_ITEM -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_INACTIVE_ITEM) }
+            else -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_UNKNOWN) }
+        }
+    }
+
+    /** 현재고를 다시 불러오고, 수량이 새 현재고를 넘으면 줄인다. */
+    private suspend fun reloadStock(message: String) {
+        val state = _uiState.value
+        val item = state.item ?: return
+        val warehouseCode = state.stock?.warehouseCode ?: return
+        val stock = try {
+            inventoryRepository.getStock(item.sku, warehouseCode)
+        } catch (e: ApiException) {
+            state.stock
+        }
+        _uiState.update {
+            it.copy(
+                isSubmitting = false,
+                stock = stock,
+                quantity = it.quantity.coerceIn(1, maxOf(1, stock.availableQuantity)),
+                message = message,
+            )
+        }
+    }
+
+    private companion object {
+        const val MAX_CODE_LENGTH = 50
+        const val MAX_WORK_ORDER_LENGTH = 50
+
+        /** 화면 정의서 M-SCAN-OUT: 메모 200자 */
+        const val MAX_MEMO_LENGTH = 200
+
+        const val MESSAGE_CODE_REQUIRED = "부품 코드를 입력해 주세요"
+        const val MESSAGE_ITEM_NOT_FOUND = "등록되지 않은 부품이에요. 코드를 다시 확인해 주세요"
+        const val MESSAGE_INACTIVE_ITEM = "사용이 중지된 부품이라 출고할 수 없어요"
+        const val MESSAGE_NO_WAREHOUSE = "출고할 지점 창고가 없어요. 관리자에게 문의해 주세요"
+        const val MESSAGE_REASON_REQUIRED = "사용 사유를 골라 주세요"
+        const val MESSAGE_MEMO_REQUIRED = "사유가 기타면 메모를 적어 주세요"
+        const val MESSAGE_INSUFFICIENT_STOCK = "재고가 부족해요. 현재고를 다시 불러왔어요"
+        const val MESSAGE_CONFLICT = "다른 사용자가 먼저 처리했어요. 현재고를 다시 불러왔어요"
+        const val MESSAGE_FORBIDDEN = "출고 권한이 없어요"
+
+        // 팀 공통 에러 정책의 문구
+        const val MESSAGE_UNKNOWN = "일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요."
+    }
+}
