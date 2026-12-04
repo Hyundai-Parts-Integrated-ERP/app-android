@@ -1,0 +1,57 @@
+package com.allright.app.feature.scan
+
+import com.allright.app.core.model.FieldOutboundResult
+import com.allright.app.core.model.Item
+import com.allright.app.core.model.Stock
+import com.allright.app.core.model.UsageReason
+
+/** 출고 화면의 단계. 화면 하나 안에서 단계만 바꾼다. */
+enum class ScanOutStep { Scan, Confirm, Done }
+
+/**
+ * M-SCAN-OUT 화면 상태.
+ *
+ * @property code 직접 입력한 부품 코드나 바코드
+ * @property stock 출고 창고의 현재고. 출고 확인 단계부터 있다.
+ * @property message 한 번 보여 주고 지우는 안내(토스트)
+ */
+data class ScanOutUiState(
+    val step: ScanOutStep = ScanOutStep.Scan,
+    val isCodeInputOpen: Boolean = false,
+    val code: String = "",
+    val codeError: String? = null,
+    val isLookingUp: Boolean = false,
+    val item: Item? = null,
+    val stock: Stock? = null,
+    val quantity: Int = 1,
+    val reason: UsageReason? = null,
+    val reasonError: String? = null,
+    val workOrderNo: String = "",
+    val memo: String = "",
+    val memoError: String? = null,
+    val isConfirmDialogOpen: Boolean = false,
+    val isSubmitting: Boolean = false,
+    val result: FieldOutboundResult? = null,
+    val message: String? = null,
+) {
+    /** 지금 꺼내 쓸 수 있는 수량. 수량 스테퍼의 최댓값이다. */
+    val availableQuantity: Int get() = stock?.availableQuantity ?: 0
+
+    val isOutOfStock: Boolean get() = stock != null && availableQuantity == 0
+
+    val quantityAfter: Int get() = (stock?.currentQuantity ?: 0) - quantity
+
+    val canDecrease: Boolean get() = quantity > 1
+
+    val canIncrease: Boolean get() = quantity < availableQuantity
+
+    val canSubmit: Boolean get() = stock != null && !isOutOfStock && !isSubmitting
+}
+
+/** 사용 사유를 화면에 쓰는 글자로 바꾼다. */
+internal val UsageReason.label: String get() = when (this) {
+    UsageReason.REPAIR -> "수리"
+    UsageReason.REPLACEMENT -> "교환"
+    UsageReason.INSPECTION -> "검사"
+    UsageReason.OTHER -> "기타"
+}
