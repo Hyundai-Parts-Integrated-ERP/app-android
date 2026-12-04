@@ -112,6 +112,6 @@ private fun User?.toHomeUiState(): HomeUiState {
 
 private fun User.jobLabel(): String = when {
     role == UserRole.BRANCH_MANAGER -> "지점장"
-    workContext == WorkContext.FIELD -> "정비사"
+    workContext == WorkContext.MOBILE -> "정비사"
     else -> "지점 직원"
 }
