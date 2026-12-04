@@ -30,15 +30,15 @@ class FakeAuthRepository @Inject constructor() : AuthRepository {
 
     private val accounts = mutableMapOf(
         "BR002" to FakeAccount(
-            user = branchUser("BR002", "정민수", WorkContext.FIELD, UserStatus.ACTIVE),
+            user = branchUser("BR002", "정민수", WorkContext.MOBILE, UserStatus.ACTIVE),
             password = "Allright1",
         ),
         "BR004" to FakeAccount(
-            user = branchUser("BR004", "최수연", WorkContext.COUNTER, UserStatus.PENDING),
+            user = branchUser("BR004", "최수연", WorkContext.DESK, UserStatus.PENDING),
             password = TEMPORARY_PASSWORD,
         ),
         "BR003" to FakeAccount(
-            user = branchUser("BR003", "한지훈", WorkContext.COUNTER, UserStatus.SUSPENDED),
+            user = branchUser("BR003", "한지훈", WorkContext.DESK, UserStatus.SUSPENDED),
             password = "Allright1",
         ),
     )
