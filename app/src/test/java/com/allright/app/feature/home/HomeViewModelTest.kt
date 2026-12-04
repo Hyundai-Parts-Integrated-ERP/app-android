@@ -1,13 +1,19 @@
 package com.allright.app.feature.home
 
+import com.allright.app.core.model.FieldOutboundRequest
+import com.allright.app.core.model.FieldOutboundResult
 import com.allright.app.core.model.MobileSummary
+import com.allright.app.core.model.Stock
 import com.allright.app.core.model.StockMovement
 import com.allright.app.core.model.StockMovementType
+import com.allright.app.core.model.Warehouse
 import com.allright.app.core.network.ApiException
 import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.notification.NotificationRepository
 import com.allright.app.data.user.FakeAuthRepository
 import com.allright.app.testing.MainDispatcherRule
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -154,10 +160,20 @@ class HomeViewModelTest {
             MobileSummary(awaitingReceiptCount = 0, lowStockSkuCount = 0, recentMovements = emptyList())
         }
 
+        override val stockChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
         override suspend fun getMobileSummary(): MobileSummary {
             callCount++
             return result()
         }
+
+        // 홈 테스트에서는 쓰지 않는다.
+        override suspend fun getWarehouses(): List<Warehouse> = error("사용하지 않음")
+        override suspend fun getStock(sku: String, warehouseCode: String): Stock = error("사용하지 않음")
+        override suspend fun fieldOutbound(
+            request: FieldOutboundRequest,
+            idempotencyKey: String
+        ): FieldOutboundResult = error("사용하지 않음")
     }
 
     private class StubNotificationRepository : NotificationRepository {
