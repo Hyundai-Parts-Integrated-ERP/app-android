@@ -150,6 +150,21 @@ class ScanOutViewModelTest {
     }
 
     @Test
+    fun `등록 중에 다시 스캔을 눌러도 무시하고 등록 결과를 보여 준다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        assertTrue(state.isSubmitting)
+
+        viewModel.onRescan()
+        advanceUntilIdle()
+
+        assertEquals(ScanOutStep.Done, state.step)
+        assertEquals("BRK-PAD-RR-001", state.item?.sku)
+    }
+
+    @Test
     fun `다시 스캔하면 입력한 내용을 모두 지우고 스캔 단계로 돌아간다`() = runTest {
         findItem("BRK-PAD-RR-001")
         viewModel.onReasonSelect(UsageReason.REPAIR)

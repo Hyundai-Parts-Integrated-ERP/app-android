@@ -4,16 +4,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -77,36 +81,45 @@ internal fun ScanCaptureContent(
                 color = AllRightTheme.colors.surface,
             )
         }
-        Column(
+        // 화면이 낮으면(가로 모드, 분할 화면) 스크롤로 "번호로 입력"까지 내려갈 수 있게 한다.
+        // 높이가 넉넉하면 최소 높이를 화면만큼 잡아 지금처럼 가운데에 둔다.
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .fillMaxWidth(),
         ) {
-            ScanFrame()
-            Icon(
-                painter = painterResource(R.drawable.ic_barcode),
-                contentDescription = null,
-                modifier = Modifier.size(48.dp),
-                tint = AllRightTheme.colors.surface,
-            )
-            Text(
-                text = "카메라 인식은 준비 중이에요\n'번호로 입력'으로 부품 코드를 넣어 주세요",
-                style = AllRightTheme.typography.section,
-                color = AllRightTheme.colors.surface,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = "번호로 입력",
+            Column(
                 modifier = Modifier
-                    .clip(AllRightShapes.small)
-                    .clickable(role = Role.Button, onClick = onCodeInputClick)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                style = AllRightTheme.typography.bodyBold,
-                color = AllRightTheme.colors.surface,
-            )
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ScanFrame()
+                Icon(
+                    painter = painterResource(R.drawable.ic_barcode),
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    tint = AllRightTheme.colors.surface,
+                )
+                Text(
+                    text = "카메라 인식은 준비 중이에요\n'번호로 입력'으로 부품 코드를 넣어 주세요",
+                    style = AllRightTheme.typography.section,
+                    color = AllRightTheme.colors.surface,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "번호로 입력",
+                    modifier = Modifier
+                        .clip(AllRightShapes.small)
+                        .clickable(role = Role.Button, onClick = onCodeInputClick)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = AllRightTheme.typography.bodyBold,
+                    color = AllRightTheme.colors.surface,
+                )
+            }
         }
     }
 

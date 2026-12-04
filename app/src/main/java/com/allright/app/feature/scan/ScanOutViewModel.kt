@@ -152,8 +152,12 @@ class ScanOutViewModel @Inject constructor(
         }
     }
 
-    /** "다시 스캔", "다음 부품 스캔", 출고 확인에서 뒤로 가기. 처음 스캔 단계로 돌아간다. */
+    /**
+     * "다시 스캔", "다음 부품 스캔", 출고 확인에서 뒤로 가기. 처음 스캔 단계로 돌아간다.
+     * 등록 중에는 막는다. 진행 중인 요청이 끝나면서 새 스캔 화면을 완료 화면으로 덮어쓰지 않게 하려는 것이다.
+     */
     fun onRescan() {
+        if (_uiState.value.isSubmitting) return
         _uiState.value = ScanOutUiState()
     }
 
