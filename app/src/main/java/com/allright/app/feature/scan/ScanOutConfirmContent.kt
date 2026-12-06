@@ -196,7 +196,7 @@ private fun OutboundCard(
             value = uiState.memo,
             onValueChange = onMemoChange,
             label = "메모",
-            placeholder = "기타 선택 시 반드시 작성해 주세요 (200자 이내)",
+            placeholder = "기타면 꼭 작성해 주세요 (200자 이내)",
             isRequired = uiState.reason == UsageReason.OTHER,
             errorMessage = uiState.memoError,
         )
