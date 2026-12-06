@@ -105,10 +105,10 @@ internal fun ScanInConfirmContent(
                 text = "다음 부품 스캔",
                 modifier = Modifier
                     .clip(AllRightShapes.small)
-                    .clickable(role = Role.Button, onClick = onScanMoreClick)
+                    .clickable(enabled = !uiState.isSubmitting, role = Role.Button, onClick = onScanMoreClick)
                     .padding(8.dp),
                 style = AllRightTheme.typography.bodyBold,
-                color = AllRightTheme.colors.text1,
+                color = if (uiState.isSubmitting) AllRightTheme.colors.textDisabled else AllRightTheme.colors.text1,
             )
         }
     }
@@ -180,6 +180,7 @@ private fun LinesCard(
                 line = line,
                 receivedQuantity = uiState.receivedQuantityOf(line),
                 isChecked = line.lineId in uiState.checkedLineIds,
+                enabled = !uiState.isSubmitting,
                 onDecrease = { onDecrease(line.lineId) },
                 onIncrease = { onIncrease(line.lineId) },
             )
@@ -187,12 +188,13 @@ private fun LinesCard(
     }
 }
 
-/** 부품 줄 하나. 이름·코드, 확인 표시, 도착 수량, 승인 수량과의 차이. */
+/** 부품 줄 하나. 이름·코드, 확인 표시, 도착 수량, 승인 수량과의 차이. 확정 중([enabled]가 false)에는 수량을 바꿀 수 없다. */
 @Composable
 private fun LineRow(
     line: SalesOrderLine,
     receivedQuantity: Int,
     isChecked: Boolean,
+    enabled: Boolean,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
 ) {
@@ -219,8 +221,8 @@ private fun LineRow(
         QuantityStepper(
             quantity = receivedQuantity,
             caption = "승인 $approved ${line.unit}",
-            canDecrease = receivedQuantity > 0,
-            canIncrease = receivedQuantity < approved,
+            canDecrease = enabled && receivedQuantity > 0,
+            canIncrease = enabled && receivedQuantity < approved,
             onDecrease = onDecrease,
             onIncrease = onIncrease,
             title = AnnotatedString("도착 수량"),
@@ -264,7 +266,7 @@ private fun ArrivalInfoCard(
                 onSelect = onReasonSelect,
                 clickLabel = "차이 사유 고르기",
                 error = uiState.reasonError,
-                enabled = uiState.hasDiscrepancy,
+                enabled = uiState.hasDiscrepancy && !uiState.isSubmitting,
             )
         }
         HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)

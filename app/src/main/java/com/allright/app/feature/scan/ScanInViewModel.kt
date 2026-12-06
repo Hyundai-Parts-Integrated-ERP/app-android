@@ -14,6 +14,7 @@ import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.item.ItemRepository
 import com.allright.app.data.salesorder.SalesOrderRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,10 +46,13 @@ class ScanInViewModel @Inject constructor(
     private var scannedSku: String? = null
 
     /**
-     * 이 발주의 도착 확정에 쓰는 키. 발주를 열 때 만들고 확정이 끝날 때까지 다시 보낼 때도 같은 키를 쓴다.
-     * 서버가 "처리 중"으로 답해도 같은 키로 다시 보내야 두 번 입고되지 않는다.
+     * 마지막으로 보낸 도착 확정 요청과 그 키. 서버가 "처리 중"으로 답했을 때 같은 내용으로 다시 보내면 같은 키를 써서
+     * 두 번 입고되지 않게 한다. 내용이 바뀌었으면 새 키를 쓴다(같은 키면 서버가 처음 내용으로 처리한다).
      */
-    private var idempotencyKey: String? = null
+    private var lastReceipt: Pair<ReceiveRequest, String>? = null
+
+    /** 진행 중인 부품 조회나 발주 열기. 처음으로 돌아가면 취소해서 늦게 끝난 결과가 화면을 바꾸지 못하게 한다. */
+    private var loadJob: Job? = null
 
     fun onCodeInputClick() {
         _uiState.update { it.copy(isCodeInputOpen = true, codeError = null) }
@@ -76,7 +80,7 @@ class ScanInViewModel @Inject constructor(
         }
         _uiState.update { it.copy(isLookingUp = true, codeError = null) }
 
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             try {
                 val item = itemRepository.lookup(code)
                 if (!item.active) {
@@ -96,11 +100,12 @@ class ScanInViewModel @Inject constructor(
     fun onOrderSelect(soNo: String) {
         if (_uiState.value.isLookingUp) return
         _uiState.update { it.copy(isLookingUp = true) }
-        viewModelScope.launch { openOrder(soNo) }
+        loadJob = viewModelScope.launch { openOrder(soNo) }
     }
 
-    /** 도착 확인에서 "다음 부품 스캔". 발주는 그대로 두고 스캔 단계로 간다. */
+    /** 도착 확인에서 "다음 부품 스캔". 발주는 그대로 두고 스캔 단계로 간다. 확정 중에는 막는다. */
     fun onScanMoreClick() {
+        if (_uiState.value.isSubmitting) return
         _uiState.update { it.copy(step = ScanInStep.Scan, code = "", codeError = null) }
     }
 
@@ -118,10 +123,12 @@ class ScanInViewModel @Inject constructor(
     }
 
     fun onReasonSelect(reason: DiscrepancyReason) {
+        if (_uiState.value.isSubmitting) return
         _uiState.update { it.copy(discrepancyReason = reason, reasonError = null, memoError = null) }
     }
 
     fun onMemoChange(value: String) {
+        if (_uiState.value.isSubmitting) return
         _uiState.update { it.copy(memo = value.take(MAX_MEMO_LENGTH), memoError = null) }
     }
 
@@ -166,11 +173,12 @@ class ScanInViewModel @Inject constructor(
             lines = order.lines.map { ReceiveLine(it.lineId, state.receivedQuantityOf(it)) },
             version = order.version,
         )
-        val key = idempotencyKey ?: UUID.randomUUID().toString().also { idempotencyKey = it }
+        val key = lastReceipt?.takeIf { it.first == request }?.second ?: UUID.randomUUID().toString()
+        lastReceipt = request to key
         viewModelScope.launch {
             try {
                 val result = salesOrderRepository.receive(order.soNo, request, key)
-                idempotencyKey = null
+                lastReceipt = null
                 _uiState.update { it.copy(isSubmitting = false, step = ScanInStep.Done, result = result) }
             } catch (e: ApiException) {
                 handleSubmitError(e)
@@ -219,7 +227,7 @@ class ScanInViewModel @Inject constructor(
                 reset(message = MESSAGE_NO_WAREHOUSE)
                 return
             }
-            idempotencyKey = null
+            lastReceipt = null
             _uiState.update {
                 it.copy(
                     step = ScanInStep.Confirm,
@@ -258,9 +266,10 @@ class ScanInViewModel @Inject constructor(
         }
     }
 
-    /** 도착 수량을 0과 승인 수량 사이에서 바꾼다. */
+    /** 도착 수량을 0과 승인 수량 사이에서 바꾼다. 확정 중에는 바꾸지 않는다(보낸 내용과 화면이 달라지지 않게). */
     private fun changeQuantity(lineId: Long, delta: Int) {
         _uiState.update { state ->
+            if (state.isSubmitting) return@update state
             val line = state.lines.firstOrNull { it.lineId == lineId } ?: return@update state
             val quantity = (state.receivedQuantityOf(line) + delta).coerceIn(0, line.approvedQuantityOrZero)
             state.copy(receivedQuantities = state.receivedQuantities + (lineId to quantity))
@@ -293,8 +302,10 @@ class ScanInViewModel @Inject constructor(
     }
 
     private fun reset(message: String? = null) {
+        loadJob?.cancel()
+        loadJob = null
         scannedSku = null
-        idempotencyKey = null
+        lastReceipt = null
         _uiState.value = ScanInUiState(message = message)
     }
 

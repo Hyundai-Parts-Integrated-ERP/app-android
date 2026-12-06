@@ -3,7 +3,10 @@ package com.allright.app.feature.scan
 import com.allright.app.core.model.DiscrepancyReason
 import com.allright.app.core.model.ReceiveLine
 import com.allright.app.core.model.ReceiveRequest
+import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderSummary
+import com.allright.app.core.network.ApiException
+import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.item.FakeItemRepository
 import com.allright.app.data.salesorder.SalesOrderRepository
 import com.allright.app.testing.FakeStockAndOrders
@@ -219,6 +222,100 @@ class ScanInViewModelTest {
         assertTrue(state.receivedQuantities.isEmpty())
     }
 
+    @Test
+    fun `확정 중에는 도착 수량과 사유와 메모를 바꿀 수 없다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onDecrease(3002)
+        viewModel.onReasonSelect(DiscrepancyReason.DAMAGED)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        assertTrue(state.isSubmitting)
+
+        viewModel.onIncrease(3002)
+        viewModel.onReasonSelect(DiscrepancyReason.OTHER)
+        viewModel.onMemoChange("바뀐 메모")
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Done, state.step)
+        assertEquals(7, state.result?.lines?.last()?.receivedQuantity)
+        assertEquals(7, state.receivedQuantities[3002])
+        assertEquals(DiscrepancyReason.DAMAGED, state.discrepancyReason)
+        assertEquals("", state.memo)
+    }
+
+    @Test
+    fun `확정 중에는 다음 부품 스캔으로 가지 않는다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+
+        viewModel.onScanMoreClick()
+        assertEquals(ScanInStep.Confirm, state.step)
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Done, state.step)
+    }
+
+    @Test
+    fun `처리 중 응답 뒤 같은 내용으로 다시 확정하면 같은 키를 쓰고 내용이 바뀌면 새 키를 쓴다`() = runTest {
+        val repository = PendingOnceRepository(fakes.salesOrders)
+        viewModel = createViewModel(repository)
+        scan("BRK-PAD-FR-001")
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        assertEquals("재고를 반영하는 중입니다. 잠시 뒤 다시 확정해 주세요", state.message)
+
+        // 같은 내용으로 다시 확정하면 같은 키
+        repository.failNext = true
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        assertEquals(repository.keys[0], repository.keys[1])
+
+        // 수량을 바꾸면 새 키로 보내고, 바꾼 수량이 입고된다.
+        viewModel.onDecrease(3002)
+        viewModel.onReasonSelect(DiscrepancyReason.DAMAGED)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertTrue(repository.keys[2] != repository.keys[1])
+        assertEquals(ScanInStep.Done, state.step)
+        assertEquals(7, state.result?.lines?.last()?.receivedQuantity)
+    }
+
+    @Test
+    fun `부품을 찾는 중에 처음으로 돌아가면 그 조회 결과를 반영하지 않는다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onScanMoreClick()
+        viewModel.onCodeInputClick()
+        viewModel.onCodeChange("BAT-12V-60")
+        viewModel.onCodeSubmit()
+        assertTrue(state.isLookingUp)
+
+        viewModel.onRescan()
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Scan, state.step)
+        assertNull(state.order)
+    }
+
+    @Test
+    fun `발주를 여는 중에 처음으로 돌아가면 발주를 열지 않는다`() = runTest {
+        viewModel = createViewModel(TwoOrdersRepository(fakes.salesOrders))
+        scan("BRK-PAD-FR-001")
+        viewModel.onOrderSelect("SO-2026-0003")
+        assertTrue(state.isLookingUp)
+
+        viewModel.onRescan()
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Scan, state.step)
+        assertNull(state.order)
+    }
+
     /** 같은 부품이 든 입고 대기 발주가 두 건인 상황을 만든다. 나머지는 목업 그대로다. */
     private class TwoOrdersRepository(
         private val fake: SalesOrderRepository,
@@ -227,5 +324,22 @@ class ScanInViewModelTest {
             listOf("SO-2026-0002", "SO-2026-0003").map { fake.getOrder(it) }.map {
                 SalesOrderSummary(it.soNo, it.status, it.requestedAt, it.lines.size, it.lines.sumOf { line -> line.requestedQuantity })
             }
+    }
+
+    /** 첫 확정에 "처리 중(503)"으로 답하고, 보낸 키를 모두 기록한다. 나머지는 목업 그대로다. */
+    private class PendingOnceRepository(
+        private val fake: SalesOrderRepository,
+    ) : SalesOrderRepository by fake {
+        val keys = mutableListOf<String>()
+        var failNext = true
+
+        override suspend fun receive(soNo: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder {
+            keys += idempotencyKey
+            if (failNext) {
+                failNext = false
+                throw ApiException(503, ErrorCode.STOCK_RESULT_PENDING, "재고 반영 결과를 기다리는 중입니다.")
+            }
+            return fake.receive(soNo, request, idempotencyKey)
+        }
     }
 }
