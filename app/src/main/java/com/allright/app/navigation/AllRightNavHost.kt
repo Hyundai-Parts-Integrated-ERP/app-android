@@ -9,6 +9,7 @@ import androidx.navigation.toRoute
 import com.allright.app.feature.auth.LoginScreen
 import com.allright.app.feature.auth.PasswordChangeScreen
 import com.allright.app.feature.home.HomeScreen
+import com.allright.app.feature.scan.ScanInScreen
 import com.allright.app.feature.scan.ScanOutScreen
 
 /**
@@ -78,7 +79,11 @@ fun AllRightNavHost(
             PlaceholderScreen("M-NOTI", "알림", onBackClick = { navController.popBackStack() })
         }
         composable<ScanInRoute> {
-            PlaceholderScreen("M-SCAN-IN", "입고 스캔", onBackClick = { navController.popBackStack() })
+            ScanInScreen(
+                onClose = { navController.popBackStack() },
+                onHomeClick = { navController.popBackStack<HomeRoute>(inclusive = false) },
+                onShowMessage = onShowMessage,
+            )
         }
         composable<ScanOutRoute> {
             ScanOutScreen(
