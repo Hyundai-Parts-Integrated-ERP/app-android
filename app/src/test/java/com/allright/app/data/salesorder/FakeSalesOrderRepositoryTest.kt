@@ -6,6 +6,7 @@ import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
+import com.allright.app.testing.FakeStockAndOrders
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -15,7 +16,9 @@ import java.time.LocalDate
 
 class FakeSalesOrderRepositoryTest {
 
-    private val repository = FakeSalesOrderRepository()
+    private val fakes = FakeStockAndOrders()
+    private val repository = fakes.salesOrders
+    private val inventory = fakes.inventory
 
     /** SO-2026-0003: 배터리(3001) 10 EA, 브레이크 패드 전륜(3002) 8 SET */
     private fun request(
@@ -60,11 +63,31 @@ class FakeSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `같은 키로 다시 보내면 처음 결과를 돌려준다`() = runTest {
+    fun `도착을 확정하면 지점 재고가 늘고 최근 활동에 입고가 쌓인다`() = runTest {
+        repository.receive("SO-2026-0003", request(brakePad = 6, reason = DiscrepancyReason.DAMAGED), idempotencyKey = "key-1")
+
+        assertEquals(15, inventory.getStock("BAT-12V-60", "WH-BR-001").currentQuantity)
+        assertEquals(14, inventory.getStock("BRK-PAD-FR-001", "WH-BR-001").currentQuantity)
+        val latest = inventory.getMobileSummary().recentMovements.take(2)
+        assertEquals(listOf("BAT-12V-60" to 10, "BRK-PAD-FR-001" to 6), latest.map { it.sku to it.quantity })
+    }
+
+    @Test
+    fun `도착을 확정하면 홈의 도착 대기 건수가 준다`() = runTest {
+        assertEquals(2, inventory.getMobileSummary().awaitingReceiptCount)
+
+        repository.receive("SO-2026-0003", request(), idempotencyKey = "key-1")
+
+        assertEquals(1, inventory.getMobileSummary().awaitingReceiptCount)
+    }
+
+    @Test
+    fun `같은 키로 다시 보내면 처음 결과를 돌려주고 재고는 한 번만 는다`() = runTest {
         val first = repository.receive("SO-2026-0003", request(), idempotencyKey = "key-1")
         val second = repository.receive("SO-2026-0003", request(), idempotencyKey = "key-1")
 
         assertEquals(first, second)
+        assertEquals(15, inventory.getStock("BAT-12V-60", "WH-BR-001").currentQuantity)
     }
 
     @Test

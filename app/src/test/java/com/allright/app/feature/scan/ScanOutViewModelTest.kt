@@ -2,8 +2,8 @@ package com.allright.app.feature.scan
 
 import com.allright.app.core.model.FieldOutboundRequest
 import com.allright.app.core.model.UsageReason
-import com.allright.app.data.inventory.FakeInventoryRepository
 import com.allright.app.data.item.FakeItemRepository
+import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -23,7 +23,7 @@ class ScanOutViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private val inventoryRepository = FakeInventoryRepository()
+    private val inventoryRepository = FakeStockAndOrders().inventory
     private val viewModel = ScanOutViewModel(FakeItemRepository(), inventoryRepository)
 
     private val state get() = viewModel.uiState.value

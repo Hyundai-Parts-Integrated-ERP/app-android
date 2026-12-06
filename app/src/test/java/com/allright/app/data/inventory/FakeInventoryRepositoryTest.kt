@@ -4,6 +4,7 @@ import com.allright.app.core.model.FieldOutboundRequest
 import com.allright.app.core.model.UsageReason
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
+import com.allright.app.testing.FakeStockAndOrders
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -16,7 +17,7 @@ import org.junit.Test
 
 class FakeInventoryRepositoryTest {
 
-    private val repository = FakeInventoryRepository()
+    private val repository = FakeStockAndOrders().inventory
 
     private fun request(quantity: Int, reason: UsageReason = UsageReason.REPAIR, memo: String? = null) =
         FieldOutboundRequest(

@@ -8,6 +8,7 @@ import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
+import com.allright.app.data.inventory.FakeInventoryRepository
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -17,6 +18,7 @@ import javax.inject.Singleton
 
 /**
  * 서버 없이 화면을 만들기 위한 목업 저장소. 시드의 서울 강남지점(WH-BR-001) 발주 4건을 메모리에 둔다.
+ * 도착을 확정하면 재고 목업의 지점 재고를 늘린다.
  *
  * | 발주 | 상태 | 부품 |
  * |---|---|---|
@@ -26,7 +28,9 @@ import javax.inject.Singleton
  * | SO-2026-0004 | 요청 | 엔진오일 5W-30 1L 30 EA |
  */
 @Singleton
-class FakeSalesOrderRepository @Inject constructor() : SalesOrderRepository {
+class FakeSalesOrderRepository @Inject constructor(
+    private val inventory: FakeInventoryRepository,
+) : SalesOrderRepository {
 
     /** 발주 번호 → 발주 */
     private val orders = initialOrders().associateBy { it.soNo }.toMutableMap()
@@ -89,8 +93,12 @@ class FakeSalesOrderRepository @Inject constructor() : SalesOrderRepository {
         )
         orders[soNo] = updated
         processedReceipts[idempotencyKey] = updated
+        inventory.increaseByReceipt(lines)
         return updated
     }
+
+    /** 입고 대기 발주 수. 재고 목업이 홈 요약의 도착 대기 건수로 쓴다. */
+    fun arrivalWaitingCount(): Int = orders.values.count { it.status == SalesOrderStatus.ARRIVAL_WAITING }
 
     private fun SalesOrder.toSummary() = SalesOrderSummary(
         soNo = soNo,
