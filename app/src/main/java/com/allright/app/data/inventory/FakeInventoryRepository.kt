@@ -3,6 +3,7 @@ package com.allright.app.data.inventory
 import com.allright.app.core.model.FieldOutboundRequest
 import com.allright.app.core.model.FieldOutboundResult
 import com.allright.app.core.model.MobileSummary
+import com.allright.app.core.model.SalesOrderLine
 import com.allright.app.core.model.Stock
 import com.allright.app.core.model.StockMovement
 import com.allright.app.core.model.StockMovementType
@@ -11,6 +12,7 @@ import com.allright.app.core.model.Warehouse
 import com.allright.app.core.model.WarehouseType
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
+import com.allright.app.data.salesorder.FakeSalesOrderRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -18,22 +20,32 @@ import kotlinx.coroutines.flow.asSharedFlow
 import java.time.OffsetDateTime
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
  * 서버 없이 화면을 만들기 위한 목업 저장소. 지점 창고 하나와 재고를 메모리에 둔다.
- * 출고하면 재고가 줄고 최근 활동 맨 앞에 쌓인다. 앱을 다시 켜면 처음으로 돌아간다.
+ * 출고하면 재고가 줄고, 발주 도착을 확정하면 재고가 는다. 둘 다 최근 활동 맨 앞에 쌓인다.
+ * 앱을 다시 켜면 처음으로 돌아간다.
+ *
+ * 서버에서 재고 서비스는 홈 요약의 도착 대기 건수를 발주 서비스에 묻고, 발주 서비스는 도착 확정 때
+ * 재고 서비스를 부른다. 목업도 서로를 부르므로 한쪽을 [Provider]로 받아 필요할 때 꺼낸다.
  */
 @Singleton
-class FakeInventoryRepository @Inject constructor() : InventoryRepository {
+class FakeInventoryRepository @Inject constructor(
+    private val salesOrders: Provider<FakeSalesOrderRepository>,
+) : InventoryRepository {
 
-    private val warehouse = Warehouse("WH-BR-001", "강남 1지점", WarehouseType.BRANCH, active = true)
+    private val warehouse = Warehouse("WH-BR-001", "서울 강남지점", WarehouseType.BRANCH, active = true)
 
     /** 부품 코드 → 재고 */
     private val stocks = mutableMapOf(
         "BRK-PAD-RR-001" to stock("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "SET", quantity = 12, safetyStock = 10),
         "HMC-EN-10042" to stock("HMC-EN-10042", "엔진오일 필터", "EA", quantity = 8, safetyStock = 5),
         "ENG-OIL-5W30-1L" to stock("ENG-OIL-5W30-1L", "엔진오일 5W-30 1L", "EA", quantity = 0, safetyStock = 50),
+        "BRK-PAD-FR-001" to stock("BRK-PAD-FR-001", "브레이크 패드 (전륜)", "SET", quantity = 8, safetyStock = 10),
+        "BRK-FLU-DOT4-1L" to stock("BRK-FLU-DOT4-1L", "브레이크 액 DOT4 1L", "EA", quantity = 22, safetyStock = 15),
+        "BAT-12V-60" to stock("BAT-12V-60", "배터리 12V 60Ah", "EA", quantity = 5, safetyStock = 8),
     )
 
     /** 최신순 재고 변동 */
@@ -49,7 +61,7 @@ class FakeInventoryRepository @Inject constructor() : InventoryRepository {
     override suspend fun getMobileSummary(): MobileSummary {
         delay(FAKE_DELAY_MILLIS)
         return MobileSummary(
-            awaitingReceiptCount = 2,
+            awaitingReceiptCount = salesOrders.get().arrivalWaitingCount(),
             lowStockSkuCount = stocks.values.count { it.currentQuantity < it.safetyStock },
             recentMovements = movements.toList(),
         )
@@ -104,6 +116,35 @@ class FakeInventoryRepository @Inject constructor() : InventoryRepository {
         processedOutbounds[idempotencyKey] = result
         _stockChanges.tryEmit(Unit)
         return result
+    }
+
+    /**
+     * 발주 도착 확정으로 지점 재고를 늘리고 줄마다 입고 기록을 남긴다.
+     * 서버에서는 발주 서비스가 부르는 내부 API `POST /internal/stocks/increase` (Inventory 트래커 #1)다.
+     */
+    fun increaseByReceipt(lines: List<SalesOrderLine>) {
+        val now = OffsetDateTime.now().truncatedTo(ChronoUnit.MINUTES)
+        val received = lines.filter { (it.receivedQuantity ?: 0) > 0 }
+        val newMovements = received.map { line ->
+            val quantity = line.receivedQuantity ?: 0
+            val stock = stocks[line.sku] ?: stock(line.sku, line.itemName, line.unit, quantity = 0, safetyStock = 0)
+            stocks[line.sku] = stock.copy(
+                currentQuantity = stock.currentQuantity + quantity,
+                availableQuantity = stock.availableQuantity + quantity,
+                version = stock.version + 1,
+            )
+            StockMovement(
+                id = nextMovementId++,
+                occurredAt = now,
+                type = StockMovementType.INBOUND,
+                quantity = quantity,
+                sku = line.sku,
+                itemName = line.itemName,
+                unit = line.unit,
+            )
+        }
+        movements.addAll(0, newMovements)
+        _stockChanges.tryEmit(Unit)
     }
 
     private fun stock(sku: String, itemName: String, unit: String, quantity: Int, safetyStock: Int) = Stock(

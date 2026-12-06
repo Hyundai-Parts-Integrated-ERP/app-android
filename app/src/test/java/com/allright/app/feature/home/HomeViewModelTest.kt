@@ -47,7 +47,7 @@ class HomeViewModelTest {
     fun `로그인한 사용자의 지점과 이름, 직무를 보여 준다`() = runTest {
         val state = createViewModel().uiState.value
 
-        assertEquals("강남 1지점 · BR-GN01", state.branchTitle)
+        assertEquals("서울 강남지점 · WH-BR-001", state.branchTitle)
         assertEquals("정민수", state.userName)
         assertEquals("정비사", state.jobLabel)
     }

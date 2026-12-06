@@ -34,7 +34,7 @@ fun ScanOutScreen(
     BackHandler(enabled = uiState.step == ScanOutStep.Done) { onHomeClick() }
 
     when (uiState.step) {
-        ScanOutStep.Scan -> ScanCaptureContent(
+        ScanOutStep.Scan -> ScanOutCaptureContent(
             uiState = uiState,
             onClose = onClose,
             onCodeInputClick = viewModel::onCodeInputClick,

@@ -120,8 +120,8 @@ class FakeAuthRepository @Inject constructor() : AuthRepository {
             name = name,
             role = UserRole.BRANCH_STAFF,
             tenancyType = TenancyType.BRANCH,
-            tenancyCode = "BR-GN01",
-            tenancyName = "강남 1지점",
+            tenancyCode = "WH-BR-001",
+            tenancyName = "서울 강남지점",
             workContext = workContext,
             status = status,
         )

@@ -73,14 +73,14 @@ fun ScanTypeSheet(
                     ScanTypeCard(
                         chip = "IN · 도착 확정",
                         title = "입고 스캔",
-                        description = "도착한 부품을 확인하고\n내 지점 재고에 더해요",
+                        description = "도착한 부품을 확인하고\n내 지점 재고에 추가합니다",
                         selected = selected == ScanType.In,
                         onClick = { selected = ScanType.In },
                     )
                     ScanTypeCard(
                         chip = "OUT · 작업 사용",
                         title = "출고 스캔",
-                        description = "작업에 사용한 부품을\n내 지점 재고에서 빼요",
+                        description = "작업에 사용한 부품을\n내 지점 재고에서 차감합니다",
                         selected = selected == ScanType.Out,
                         onClick = { selected = ScanType.Out },
                     )

@@ -127,7 +127,7 @@ internal fun HomeContent(
 }
 
 private val PreviewUiState = HomeUiState(
-    branchTitle = "강남 1지점 · BR-GN01",
+    branchTitle = "서울 강남지점 · WH-BR-001",
     userName = "정민수",
     jobLabel = "정비사",
     unreadNotificationCount = 3,

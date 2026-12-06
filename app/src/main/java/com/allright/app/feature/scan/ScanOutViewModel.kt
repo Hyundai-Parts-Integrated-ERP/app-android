@@ -210,14 +210,14 @@ class ScanOutViewModel @Inject constructor(
         const val MAX_MEMO_LENGTH = 200
 
         const val MESSAGE_CODE_REQUIRED = "부품 코드를 입력해 주세요"
-        const val MESSAGE_ITEM_NOT_FOUND = "등록되지 않은 부품이에요. 코드를 다시 확인해 주세요"
-        const val MESSAGE_INACTIVE_ITEM = "사용이 중지된 부품이라 출고할 수 없어요"
-        const val MESSAGE_NO_WAREHOUSE = "출고할 지점 창고가 없어요. 관리자에게 문의해 주세요"
+        const val MESSAGE_ITEM_NOT_FOUND = "등록되지 않은 부품입니다. 코드를 다시 확인해 주세요"
+        const val MESSAGE_INACTIVE_ITEM = "사용이 중지된 부품이라 출고할 수 없습니다"
+        const val MESSAGE_NO_WAREHOUSE = "출고할 지점 창고가 없습니다. 관리자에게 문의해 주세요"
         const val MESSAGE_REASON_REQUIRED = "사용 사유를 골라 주세요"
         const val MESSAGE_MEMO_REQUIRED = "사유가 기타면 메모를 적어 주세요"
-        const val MESSAGE_INSUFFICIENT_STOCK = "재고가 부족해요. 현재고를 다시 불러왔어요"
-        const val MESSAGE_CONFLICT = "다른 사용자가 먼저 처리했어요. 현재고를 다시 불러왔어요"
-        const val MESSAGE_FORBIDDEN = "출고 권한이 없어요"
+        const val MESSAGE_INSUFFICIENT_STOCK = "재고가 부족합니다. 현재고를 다시 불러왔습니다"
+        const val MESSAGE_CONFLICT = "다른 사용자가 먼저 처리했습니다. 현재고를 다시 불러왔습니다"
+        const val MESSAGE_FORBIDDEN = "출고 권한이 없습니다"
 
         // 팀 공통 에러 정책의 문구
         const val MESSAGE_UNKNOWN = "일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요."

@@ -1,0 +1,345 @@
+package com.allright.app.feature.scan
+
+import com.allright.app.core.model.DiscrepancyReason
+import com.allright.app.core.model.ReceiveLine
+import com.allright.app.core.model.ReceiveRequest
+import com.allright.app.core.model.SalesOrder
+import com.allright.app.core.model.SalesOrderSummary
+import com.allright.app.core.network.ApiException
+import com.allright.app.core.network.ErrorCode
+import com.allright.app.data.item.FakeItemRepository
+import com.allright.app.data.salesorder.SalesOrderRepository
+import com.allright.app.testing.FakeStockAndOrders
+import com.allright.app.testing.MainDispatcherRule
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ScanInViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val fakes = FakeStockAndOrders()
+
+    /** 2026-12-06 10:00 (서울) */
+    private val clock = Clock.fixed(Instant.parse("2026-12-06T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+
+    private var viewModel = createViewModel(fakes.salesOrders)
+
+    private val state get() = viewModel.uiState.value
+
+    private fun createViewModel(salesOrders: SalesOrderRepository) =
+        ScanInViewModel(FakeItemRepository(), salesOrders, fakes.inventory, clock)
+
+    /** 코드 입력 창을 열고 [code]를 넣어 찾는다. */
+    private fun TestScope.scan(code: String) {
+        viewModel.onCodeInputClick()
+        viewModel.onCodeChange(code)
+        viewModel.onCodeSubmit()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `코드를 비운 채 찾으면 입력 안내를 보여 준다`() = runTest {
+        scan("  ")
+
+        assertEquals("부품 코드를 입력해 주세요", state.codeError)
+        assertEquals(ScanInStep.Scan, state.step)
+    }
+
+    @Test
+    fun `등록되지 않은 부품이면 안내하고 스캔 단계에 머문다`() = runTest {
+        scan("NO-SUCH-CODE")
+
+        assertEquals("등록되지 않은 부품입니다. 코드를 다시 확인해 주세요", state.codeError)
+        assertEquals(ScanInStep.Scan, state.step)
+    }
+
+    @Test
+    fun `사용 중지 부품이면 안내하고 스캔 단계에 머문다`() = runTest {
+        scan("OIL-FLT-OLD-01")
+
+        assertEquals("사용이 중지된 부품입니다. 관리자에게 문의해 주세요", state.codeError)
+        assertEquals(ScanInStep.Scan, state.step)
+    }
+
+    @Test
+    fun `입고 대기 발주에 없는 부품이면 안내한다`() = runTest {
+        scan("ENG-OIL-5W30-1L")
+
+        assertEquals("입고 대기 중인 발주에 없는 부품입니다", state.codeError)
+        assertEquals(ScanInStep.Scan, state.step)
+    }
+
+    @Test
+    fun `발주가 하나면 바로 도착 확인으로 가고 스캔한 줄에 확인 표시를 한다`() = runTest {
+        scan("BRK-PAD-FR-001")
+
+        assertEquals(ScanInStep.Confirm, state.step)
+        assertEquals("SO-2026-0003", state.order?.soNo)
+        assertEquals("WH-BR-001", state.warehouse?.code)
+        assertEquals(LocalDate.of(2026, 12, 6), state.receivedDate)
+        assertEquals(setOf(3002L), state.checkedLineIds)
+        assertEquals(1, state.uncheckedCount)
+        assertEquals(18, state.totalReceived)
+        assertFalse(state.hasDiscrepancy)
+    }
+
+    @Test
+    fun `발주가 여러 건이면 발주 선택으로 가고 고른 발주를 연다`() = runTest {
+        viewModel = createViewModel(TwoOrdersRepository(fakes.salesOrders))
+        scan("BRK-PAD-FR-001")
+        assertEquals(ScanInStep.SelectOrder, state.step)
+        assertEquals(2, state.orderOptions.size)
+
+        viewModel.onOrderSelect("SO-2026-0003")
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Confirm, state.step)
+        assertEquals("SO-2026-0003", state.order?.soNo)
+        assertEquals(setOf(3002L), state.checkedLineIds)
+    }
+
+    @Test
+    fun `같은 발주의 다른 부품을 스캔하면 확인 표시가 늘고 다른 발주 부품이면 안내한다`() = runTest {
+        scan("BRK-PAD-FR-001")
+
+        viewModel.onScanMoreClick()
+        scan("BAT-12V-60")
+        assertEquals(ScanInStep.Confirm, state.step)
+        assertEquals(setOf(3001L, 3002L), state.checkedLineIds)
+
+        viewModel.onScanMoreClick()
+        scan("BRK-PAD-RR-001")
+        assertEquals(ScanInStep.Scan, state.step)
+        assertEquals("이 발주에 없는 부품입니다", state.codeError)
+    }
+
+    @Test
+    fun `도착 수량은 0과 승인 수량 사이에서만 바뀐다`() = runTest {
+        scan("BRK-PAD-FR-001")
+
+        viewModel.onIncrease(3002)
+        assertEquals(8, state.receivedQuantities[3002])
+
+        repeat(10) { viewModel.onDecrease(3002) }
+        assertEquals(0, state.receivedQuantities[3002])
+        assertEquals(1, state.discrepancyCount)
+    }
+
+    @Test
+    fun `도착 수량이 다른데 사유 없이 확정하면 사유 안내를 보여 주고 확인 창을 열지 않는다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onDecrease(3002)
+
+        viewModel.onSubmitClick()
+
+        assertEquals("도착 수량이 다른 부품이 있습니다. 차이 사유를 골라 주세요", state.reasonError)
+        assertFalse(state.isConfirmDialogOpen)
+    }
+
+    @Test
+    fun `차이 사유가 기타인데 메모가 없으면 메모 안내를 보여 준다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onDecrease(3002)
+        viewModel.onReasonSelect(DiscrepancyReason.OTHER)
+
+        viewModel.onSubmitClick()
+
+        assertEquals("사유가 기타면 메모를 적어 주세요", state.memoError)
+        assertFalse(state.isConfirmDialogOpen)
+    }
+
+    @Test
+    fun `수량이 모두 같으면 사유 없이 확정하고 지점 재고가 는다`() = runTest {
+        scan("BRK-PAD-FR-001")
+
+        viewModel.onSubmitClick()
+        assertTrue(state.isConfirmDialogOpen)
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Done, state.step)
+        assertEquals("SO-2026-0003", state.result?.soNo)
+        assertEquals(16, fakes.inventory.getStock("BRK-PAD-FR-001", "WH-BR-001").currentQuantity)
+        assertEquals(1, fakes.inventory.getMobileSummary().awaitingReceiptCount)
+    }
+
+    @Test
+    fun `다른 사용자가 먼저 확정했으면 안내하고 처음 스캔으로 돌아간다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onSubmitClick()
+        // 같은 지점의 다른 정비사가 먼저 확정했다.
+        fakes.salesOrders.receive(
+            "SO-2026-0003",
+            ReceiveRequest("WH-BR-001", LocalDate.of(2026, 12, 6), null, null, listOf(ReceiveLine(3001, 10), ReceiveLine(3002, 8)), 2),
+            idempotencyKey = "other",
+        )
+
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Scan, state.step)
+        assertNull(state.order)
+        assertEquals("다른 사용자가 먼저 도착을 확정했습니다", state.message)
+    }
+
+    @Test
+    fun `확정 중에 다시 스캔을 눌러도 무시하고 확정 결과를 보여 준다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        assertTrue(state.isSubmitting)
+
+        viewModel.onRescan()
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Done, state.step)
+    }
+
+    @Test
+    fun `다시 스캔하면 발주와 입력을 모두 지운다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onDecrease(3002)
+
+        viewModel.onRescan()
+
+        assertEquals(ScanInStep.Scan, state.step)
+        assertNull(state.order)
+        assertTrue(state.receivedQuantities.isEmpty())
+    }
+
+    @Test
+    fun `확정 중에는 도착 수량과 사유와 메모를 바꿀 수 없다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onDecrease(3002)
+        viewModel.onReasonSelect(DiscrepancyReason.DAMAGED)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        assertTrue(state.isSubmitting)
+
+        viewModel.onIncrease(3002)
+        viewModel.onReasonSelect(DiscrepancyReason.OTHER)
+        viewModel.onMemoChange("바뀐 메모")
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Done, state.step)
+        assertEquals(7, state.result?.lines?.last()?.receivedQuantity)
+        assertEquals(7, state.receivedQuantities[3002])
+        assertEquals(DiscrepancyReason.DAMAGED, state.discrepancyReason)
+        assertEquals("", state.memo)
+    }
+
+    @Test
+    fun `확정 중에는 다음 부품 스캔으로 가지 않는다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+
+        viewModel.onScanMoreClick()
+        assertEquals(ScanInStep.Confirm, state.step)
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Done, state.step)
+    }
+
+    @Test
+    fun `처리 중 응답 뒤 같은 내용으로 다시 확정하면 같은 키를 쓰고 내용이 바뀌면 새 키를 쓴다`() = runTest {
+        val repository = PendingOnceRepository(fakes.salesOrders)
+        viewModel = createViewModel(repository)
+        scan("BRK-PAD-FR-001")
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        assertEquals("재고를 반영하는 중입니다. 잠시 뒤 다시 확정해 주세요", state.message)
+
+        // 같은 내용으로 다시 확정하면 같은 키
+        repository.failNext = true
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        assertEquals(repository.keys[0], repository.keys[1])
+
+        // 수량을 바꾸면 새 키로 보내고, 바꾼 수량이 입고된다.
+        viewModel.onDecrease(3002)
+        viewModel.onReasonSelect(DiscrepancyReason.DAMAGED)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertTrue(repository.keys[2] != repository.keys[1])
+        assertEquals(ScanInStep.Done, state.step)
+        assertEquals(7, state.result?.lines?.last()?.receivedQuantity)
+    }
+
+    @Test
+    fun `부품을 찾는 중에 처음으로 돌아가면 그 조회 결과를 반영하지 않는다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onScanMoreClick()
+        viewModel.onCodeInputClick()
+        viewModel.onCodeChange("BAT-12V-60")
+        viewModel.onCodeSubmit()
+        assertTrue(state.isLookingUp)
+
+        viewModel.onRescan()
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Scan, state.step)
+        assertNull(state.order)
+    }
+
+    @Test
+    fun `발주를 여는 중에 처음으로 돌아가면 발주를 열지 않는다`() = runTest {
+        viewModel = createViewModel(TwoOrdersRepository(fakes.salesOrders))
+        scan("BRK-PAD-FR-001")
+        viewModel.onOrderSelect("SO-2026-0003")
+        assertTrue(state.isLookingUp)
+
+        viewModel.onRescan()
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Scan, state.step)
+        assertNull(state.order)
+    }
+
+    /** 같은 부품이 든 입고 대기 발주가 두 건인 상황을 만든다. 나머지는 목업 그대로다. */
+    private class TwoOrdersRepository(
+        private val fake: SalesOrderRepository,
+    ) : SalesOrderRepository by fake {
+        override suspend fun getArrivalWaitingOrders(sku: String): List<SalesOrderSummary> =
+            listOf("SO-2026-0002", "SO-2026-0003").map { fake.getOrder(it) }.map {
+                SalesOrderSummary(it.soNo, it.status, it.requestedAt, it.lines.size, it.lines.sumOf { line -> line.requestedQuantity })
+            }
+    }
+
+    /** 첫 확정에 "처리 중(503)"으로 답하고, 보낸 키를 모두 기록한다. 나머지는 목업 그대로다. */
+    private class PendingOnceRepository(
+        private val fake: SalesOrderRepository,
+    ) : SalesOrderRepository by fake {
+        val keys = mutableListOf<String>()
+        var failNext = true
+
+        override suspend fun receive(soNo: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder {
+            keys += idempotencyKey
+            if (failNext) {
+                failNext = false
+                throw ApiException(503, ErrorCode.STOCK_RESULT_PENDING, "재고 반영 결과를 기다리는 중입니다.")
+            }
+            return fake.receive(soNo, request, idempotencyKey)
+        }
+    }
+}
