@@ -27,7 +27,7 @@ import javax.inject.Singleton
 @Singleton
 class FakeInventoryRepository @Inject constructor() : InventoryRepository {
 
-    private val warehouse = Warehouse("WH-BR-001", "강남 1지점", WarehouseType.BRANCH, active = true)
+    private val warehouse = Warehouse("WH-BR-001", "서울 강남지점", WarehouseType.BRANCH, active = true)
 
     /** 부품 코드 → 재고 */
     private val stocks = mutableMapOf(

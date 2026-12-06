@@ -324,7 +324,7 @@ private fun ReasonRow(
 private val REASON_BOX_WIDTH = 144.dp
 
 private val PreviewItem = Item("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "제동", "SET", 10, null, true)
-private val PreviewStock = Stock("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "SET", "WH-BR-001", "강남 1지점", 12, 12, 10, 0)
+private val PreviewStock = Stock("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "SET", "WH-BR-001", "서울 강남지점", 12, 12, 10, 0)
 
 @Preview(heightDp = 1000)
 @Composable

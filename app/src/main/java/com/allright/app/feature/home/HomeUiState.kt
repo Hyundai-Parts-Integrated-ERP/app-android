@@ -10,7 +10,7 @@ import java.time.format.DateTimeFormatter
 /**
  * M-HOME 화면 상태.
  *
- * @property branchTitle 상단바 제목. 예: "강남 1지점 · BR_GN01"
+ * @property branchTitle 상단바 제목. 예: "서울 강남지점 · WH-BR-001"
  * @property jobLabel 이름 위 칩. 예: "정비사"
  * @property unreadNotificationCount 0이면 종 배지를 숨긴다.
  */
