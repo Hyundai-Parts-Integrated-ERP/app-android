@@ -15,7 +15,7 @@ import com.allright.app.core.designsystem.theme.AllRightTheme
 
 /**
  * 입고 스캔 단계. 발주를 열기 전에는 도착한 부품으로 발주를 찾고,
- * 연 뒤에는 같은 발주의 다른 부품을 확인한다. 지금은 카메라 대신 "번호로 입력"을 쓴다.
+ * 연 뒤에는 같은 발주의 다른 부품을 확인한다. 지금은 카메라 대신 "수동 입력"을 쓴다.
  */
 @Composable
 internal fun ScanInCaptureContent(

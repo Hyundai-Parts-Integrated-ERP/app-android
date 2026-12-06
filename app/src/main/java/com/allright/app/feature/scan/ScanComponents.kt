@@ -452,11 +452,11 @@ internal fun ScanGuide(message: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 부품 코드 입력 창을 여는 "번호로 입력" 글자 버튼. */
+/** 부품 코드 입력 창을 여는 "수동 입력" 글자 버튼. */
 @Composable
 internal fun CodeInputButton(onClick: () -> Unit) {
     Text(
-        text = "번호로 입력",
+        text = "수동 입력",
         modifier = Modifier
             .clip(AllRightShapes.small)
             .clickable(role = Role.Button, onClick = onClick)
