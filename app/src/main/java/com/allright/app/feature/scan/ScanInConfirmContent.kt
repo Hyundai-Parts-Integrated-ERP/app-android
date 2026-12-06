@@ -115,7 +115,7 @@ internal fun ScanInConfirmContent(
 
     if (uiState.isConfirmDialogOpen) {
         AllRightDialog(
-            title = "도착을 확정할까요?",
+            title = "도착을 확정하시겠습니까?",
             message = "확정하면 지점 재고에 바로 반영됩니다.\n확정한 뒤에는 앱에서 고칠 수 없습니다.",
             confirmText = "확정",
             onConfirm = onConfirm,

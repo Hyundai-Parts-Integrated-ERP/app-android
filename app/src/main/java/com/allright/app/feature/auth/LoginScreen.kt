@@ -165,7 +165,7 @@ internal fun LoginContent(
 
     when (uiState.dialog) {
         LoginDialog.AccountSuspended -> AllRightDialog(
-            title = "로그인할 수 없어요",
+            title = "로그인할 수 없습니다",
             message = "정지된 계정입니다. 관리자에게 문의해 주세요.",
             confirmText = "확인",
             onConfirm = onDialogDismiss,

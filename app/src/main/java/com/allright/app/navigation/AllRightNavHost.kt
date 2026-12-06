@@ -59,7 +59,7 @@ fun AllRightNavHost(
                     } else {
                         navController.popBackStack()
                     }
-                    onShowMessage("비밀번호를 변경했어요")
+                    onShowMessage("비밀번호를 변경했습니다")
                 },
                 onNavigateToLogin = { navController.navigateClearingBackStack(LoginRoute) },
             )

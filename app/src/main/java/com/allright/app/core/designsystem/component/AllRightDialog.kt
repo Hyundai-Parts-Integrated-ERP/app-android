@@ -96,8 +96,8 @@ private const val SCRIM_ALPHA = 0.31f
 private fun AllRightDialogPreview() {
     AllRightTheme {
         AllRightDialog(
-            title = "발주를 요청할까요?",
-            message = "본사가 승인하면 서울 창고에서 보내요.",
+            title = "발주를 요청하시겠습니까?",
+            message = "본사가 승인하면 서울 창고에서 보냅니다.",
             confirmText = "요청",
             onConfirm = {},
             onDismissRequest = {},

@@ -110,7 +110,7 @@ internal fun TodayCard(
                     )
                 }
                 Text(
-                    text = "$userName 님,\n오늘 처리할 항목이에요",
+                    text = "$userName 님,\n오늘 처리할 항목입니다",
                     style = AllRightTheme.typography.title,
                     color = AllRightTheme.colors.text1,
                 )
@@ -282,13 +282,13 @@ internal fun RecentActivityCard(
                 )
             }
             HomeSummaryState.Error -> CardMessage(
-                message = "최근 활동을 불러오지 못했어요",
+                message = "최근 활동을 불러오지 못했습니다",
                 actionLabel = "다시 시도",
                 onActionClick = onRetryClick,
             )
             is HomeSummaryState.Success ->
                 if (summary.recentActivities.isEmpty()) {
-                    CardMessage(message = "최근 활동이 없어요")
+                    CardMessage(message = "최근 활동이 없습니다")
                 } else {
                     summary.recentActivities.forEachIndexed { index, activity ->
                         if (index > 0) {

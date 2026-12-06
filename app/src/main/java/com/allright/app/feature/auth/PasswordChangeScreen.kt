@@ -156,9 +156,9 @@ private fun Header(isForced: Boolean) {
         }
         Text(
             text = if (isForced) {
-                "첫 로그인이라 임시 비밀번호를 새 비밀번호로 바꿔야 계속할 수 있어요."
+                "첫 로그인이라 임시 비밀번호를 새 비밀번호로 바꿔야 계속할 수 있습니다."
             } else {
-                "현재 비밀번호를 확인한 뒤 새 비밀번호로 바꿔요."
+                "현재 비밀번호를 확인한 뒤 새 비밀번호로 변경합니다."
             },
             style = AllRightTheme.typography.body,
             color = AllRightTheme.colors.text2,

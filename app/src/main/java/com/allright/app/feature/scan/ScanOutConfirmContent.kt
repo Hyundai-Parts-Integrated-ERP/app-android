@@ -105,8 +105,8 @@ internal fun ScanOutConfirmContent(
 
     if (uiState.isConfirmDialogOpen) {
         AllRightDialog(
-            title = "출고 등록할까요?",
-            message = "등록한 뒤에는 앱에서 고칠 수 없어요.\n잘못 등록했다면 본사에 문의해 주세요.",
+            title = "출고를 등록하시겠습니까?",
+            message = "등록한 뒤에는 앱에서 고칠 수 없습니다.\n잘못 등록했다면 본사에 문의해 주세요.",
             confirmText = "등록",
             onConfirm = onConfirm,
             onDismissRequest = onConfirmDismiss,
@@ -213,7 +213,7 @@ private fun OutOfStockNotice(onOrderRequestClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "내 지점 재고가 없어요",
+            text = "내 지점 재고가 없습니다",
             modifier = Modifier.weight(1f),
             style = AllRightTheme.typography.label,
             color = AllRightTheme.colors.red,

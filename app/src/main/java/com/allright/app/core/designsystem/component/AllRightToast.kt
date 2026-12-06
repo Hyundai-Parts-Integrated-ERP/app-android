@@ -54,6 +54,6 @@ fun AllRightToast(
 @Composable
 private fun AllRightToastPreview() {
     AllRightTheme {
-        AllRightToast(message = "비밀번호를 변경했어요", modifier = Modifier.padding(20.dp))
+        AllRightToast(message = "비밀번호를 변경했습니다", modifier = Modifier.padding(20.dp))
     }
 }

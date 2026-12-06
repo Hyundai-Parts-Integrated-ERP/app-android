@@ -19,7 +19,7 @@ internal fun ScanOutDoneContent(
     val unit = result.stock.unit
 
     DoneLayout(
-        title = "출고를 등록했어요",
+        title = "출고를 등록했습니다",
         buttons = {
             AllRightButton(text = "다음 부품 스캔", onClick = onNextScanClick)
             AllRightButton(text = "홈으로", onClick = onHomeClick, style = AllRightButtonStyle.Accent)
