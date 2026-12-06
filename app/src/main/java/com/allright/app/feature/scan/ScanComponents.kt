@@ -6,36 +6,58 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.allright.app.R
+import com.allright.app.core.designsystem.component.AllRightDialog
+import com.allright.app.core.designsystem.component.AllRightTextField
 import com.allright.app.core.designsystem.component.requiredLabel
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
+import com.allright.app.core.designsystem.theme.cardShadow
 
-// 스캔 화면들이 함께 쓰는 작은 부품. 입고 스캔도 같이 쓴다.
+// 입고·출고 스캔이 함께 쓰는 부품. 화면은 기능마다 따로 두고, 겹치는 모양만 여기서 가져다 쓴다.
 
 /** 왼쪽 이름, 오른쪽 값으로 된 한 줄. */
 @Composable
@@ -63,7 +85,7 @@ internal fun InfoRow(
     }
 }
 
-/** 부품 이름과 코드·분류. 출고 확인 화면 맨 위. */
+/** 부품 이름과 코드·분류. 확인 화면 맨 위. */
 @Composable
 internal fun ItemHeader(
     name: String,
@@ -242,6 +264,195 @@ internal fun ScanFrame(modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .height(214.dp)
                 .background(AllRightTheme.colors.textDisabled.copy(alpha = 0.35f), AllRightShapes.small),
+        )
+    }
+}
+
+/**
+ * 어두운 스캔 단계의 틀. 위에는 닫기와 제목, 아래에는 [content]를 가운데에 세로로 놓는다.
+ * 화면이 낮으면(가로 모드, 분할 화면) 스크롤로 아래까지 내려갈 수 있다.
+ */
+@Composable
+internal fun ScanLayout(
+    title: String,
+    onClose: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    LightStatusBarIcons()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AllRightTheme.colors.scan)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        ScanTopBar(title = title, onClose = onClose)
+        // 높이가 넉넉하면 최소 높이를 화면만큼 잡아 가운데에 두고, 낮으면 스크롤한다.
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                content = content,
+            )
+        }
+    }
+}
+
+/** 스캔 단계 맨 위. 왼쪽 닫기, 가운데 제목. */
+@Composable
+private fun ScanTopBar(title: String, onClose: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .padding(horizontal = 4.dp),
+    ) {
+        IconButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterStart)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = "닫기",
+                tint = AllRightTheme.colors.surface,
+            )
+        }
+        Text(
+            text = title,
+            modifier = Modifier.align(Alignment.Center),
+            style = AllRightTheme.typography.section,
+            color = AllRightTheme.colors.surface,
+        )
+    }
+}
+
+/** 바코드 그림과 안내 문구. */
+@Composable
+internal fun ScanGuide(message: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_barcode),
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            tint = AllRightTheme.colors.surface,
+        )
+        Text(
+            text = message,
+            style = AllRightTheme.typography.section,
+            color = AllRightTheme.colors.surface,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** 부품 코드 입력 창을 여는 "번호로 입력" 글자 버튼. */
+@Composable
+internal fun CodeInputButton(onClick: () -> Unit) {
+    Text(
+        text = "번호로 입력",
+        modifier = Modifier
+            .clip(AllRightShapes.small)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        style = AllRightTheme.typography.bodyBold,
+        color = AllRightTheme.colors.surface,
+    )
+}
+
+/** 부품 코드나 바코드 숫자를 직접 넣는 창. 열리면 바로 입력할 수 있게 포커스를 준다. */
+@Composable
+internal fun CodeInputDialog(
+    code: String,
+    error: String?,
+    isLookingUp: Boolean,
+    onCodeChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    AllRightDialog(
+        title = "부품 코드 입력",
+        message = "부품 코드나 바코드 숫자를 입력해 주세요.",
+        confirmText = if (isLookingUp) "찾는 중" else "찾기",
+        onConfirm = onSubmit,
+        onDismissRequest = onDismiss,
+        dismissText = "취소",
+    ) {
+        AllRightTextField(
+            value = code,
+            onValueChange = onCodeChange,
+            label = "부품 코드",
+            modifier = Modifier.focusRequester(focusRequester),
+            placeholder = "예: BRK-PAD-RR-001",
+            errorMessage = error,
+            // 부품 코드는 영문·숫자라 영문 키보드로 연다.
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                keyboardType = KeyboardType.Ascii,
+                imeAction = ImeAction.Search,
+            ),
+            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+        )
+    }
+}
+
+/**
+ * 등록 완료 단계의 틀. 가운데에 체크 그림, [title], 결과 카드([cardContent])를 놓고 아래에 [buttons]를 둔다.
+ */
+@Composable
+internal fun DoneLayout(
+    title: String,
+    buttons: @Composable ColumnScope.() -> Unit,
+    cardContent: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_check_circle),
+                contentDescription = null,
+                modifier = Modifier.size(80.dp),
+                tint = AllRightTheme.colors.main,
+            )
+            Text(text = title, style = AllRightTheme.typography.heading, color = AllRightTheme.colors.text1)
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .cardShadow()
+                    .background(AllRightTheme.colors.surface, AllRightShapes.large)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = cardContent,
+            )
+        }
+        Column(
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = buttons,
         )
     }
 }
