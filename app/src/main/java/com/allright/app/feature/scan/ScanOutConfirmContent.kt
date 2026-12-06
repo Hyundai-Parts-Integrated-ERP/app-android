@@ -1,10 +1,8 @@
 package com.allright.app.feature.scan
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,28 +10,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.allright.app.R
 import com.allright.app.core.designsystem.component.AllRightBackTopBar
 import com.allright.app.core.designsystem.component.AllRightButton
 import com.allright.app.core.designsystem.component.AllRightDialog
@@ -185,10 +172,14 @@ private fun OutboundCard(
                 valueColor = AllRightTheme.colors.main,
             )
             InfoRow(label = "출고 창고", value = "${stock.warehouseName}\n(${stock.warehouseCode})")
-            ReasonRow(
-                reason = uiState.reason,
+            SelectRow(
+                label = requiredLabel("사용 사유"),
+                selected = uiState.reason,
+                options = UsageReason.entries,
+                optionLabel = { it.label },
+                onSelect = onReasonSelect,
+                clickLabel = "사용 사유 고르기",
                 error = uiState.reasonError,
-                onReasonSelect = onReasonSelect,
             )
         }
         HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
@@ -205,7 +196,7 @@ private fun OutboundCard(
             value = uiState.memo,
             onValueChange = onMemoChange,
             label = "메모",
-            placeholder = "사유가 기타면 꼭 적어 주세요",
+            placeholder = "기타 선택 시 반드시 작성해 주세요 (200자 이내)",
             isRequired = uiState.reason == UsageReason.OTHER,
             errorMessage = uiState.memoError,
         )
@@ -238,88 +229,6 @@ private fun OutOfStockNotice(onOrderRequestClick: () -> Unit) {
         )
     }
 }
-
-/**
- * 사용 사유 줄. 왼쪽은 이름, 오른쪽은 테두리가 있는 선택 칸이다.
- * 선택 칸을 누르면 그 아래에 사유 4가지 목록이 열린다.
- */
-@Composable
-private fun ReasonRow(
-    reason: UsageReason?,
-    error: String?,
-    onReasonSelect: (UsageReason) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val borderColor = when {
-        error != null -> AllRightTheme.colors.red
-        expanded -> AllRightTheme.colors.main
-        else -> AllRightTheme.colors.border
-    }
-    Column(
-        modifier = Modifier.padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        horizontalAlignment = Alignment.End,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = requiredLabel("사용 사유"),
-                modifier = Modifier.weight(1f),
-                style = AllRightTheme.typography.body,
-                color = AllRightTheme.colors.text3,
-            )
-            Box {
-                Row(
-                    modifier = Modifier
-                        .width(REASON_BOX_WIDTH)
-                        .clip(AllRightShapes.medium)
-                        .background(AllRightTheme.colors.surface)
-                        .border(1.dp, borderColor, AllRightShapes.medium)
-                        .clickable(onClickLabel = "사용 사유 고르기", role = Role.DropdownList) { expanded = true }
-                        .padding(start = 12.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = reason?.label ?: "골라 주세요",
-                        modifier = Modifier.weight(1f),
-                        style = AllRightTheme.typography.bodyBold,
-                        color = if (reason == null) AllRightTheme.colors.text3 else AllRightTheme.colors.text1,
-                    )
-                    Icon(
-                        painter = painterResource(R.drawable.ic_down),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = AllRightTheme.colors.text3,
-                    )
-                }
-                DropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                    modifier = Modifier.width(REASON_BOX_WIDTH),
-                    containerColor = AllRightTheme.colors.surface,
-                ) {
-                    UsageReason.entries.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(text = option.label, style = AllRightTheme.typography.body) },
-                            onClick = {
-                                onReasonSelect(option)
-                                expanded = false
-                            },
-                        )
-                    }
-                }
-            }
-        }
-        if (error != null) {
-            Text(text = error, style = AllRightTheme.typography.label, color = AllRightTheme.colors.red)
-        }
-    }
-}
-
-/** 선택 칸과 목록의 폭. "골라 주세요"와 화살표가 한 줄에 들어가는 크기 */
-private val REASON_BOX_WIDTH = 144.dp
 
 private val PreviewItem = Item("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "제동", "SET", 10, null, true)
 private val PreviewStock = Stock("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "SET", "WH-BR-001", "서울 강남지점", 12, 12, 10, 0)

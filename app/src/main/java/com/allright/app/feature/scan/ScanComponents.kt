@@ -3,6 +3,7 @@ package com.allright.app.feature.scan
 import android.app.Activity
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,13 +26,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -159,7 +166,7 @@ internal fun ProgressSteps(current: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** 수량 스테퍼. 1씩 늘리고 줄인다. */
+/** 수량 스테퍼. 1씩 늘리고 줄인다. 제목([title])은 기본이 빨간 * 붙은 "수량"이다. */
 @Composable
 internal fun QuantityStepper(
     quantity: Int,
@@ -169,6 +176,7 @@ internal fun QuantityStepper(
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
     modifier: Modifier = Modifier,
+    title: AnnotatedString = requiredLabel("수량"),
 ) {
     Row(
         modifier = modifier
@@ -179,7 +187,7 @@ internal fun QuantityStepper(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = requiredLabel("수량"), style = AllRightTheme.typography.bodyBold, color = AllRightTheme.colors.text1)
+            Text(text = title, style = AllRightTheme.typography.bodyBold, color = AllRightTheme.colors.text1)
             Text(text = caption, style = AllRightTheme.typography.label, color = AllRightTheme.colors.text3)
         }
         StepButton(icon = R.drawable.ic_remove, description = "수량 줄이기", enabled = canDecrease, onClick = onDecrease)
@@ -217,6 +225,95 @@ private fun StepButton(
         )
     }
 }
+
+/**
+ * 왼쪽은 이름, 오른쪽은 테두리가 있는 선택 칸인 한 줄. 선택 칸을 누르면 그 아래에 [options] 목록이 열린다.
+ * [enabled]가 false면 회색으로 보이고 눌리지 않는다.
+ */
+@Composable
+internal fun <T> SelectRow(
+    label: AnnotatedString,
+    selected: T?,
+    options: List<T>,
+    optionLabel: (T) -> String,
+    onSelect: (T) -> Unit,
+    clickLabel: String,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    enabled: Boolean = true,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val borderColor = when {
+        !enabled -> AllRightTheme.colors.border
+        error != null -> AllRightTheme.colors.red
+        expanded -> AllRightTheme.colors.main
+        else -> AllRightTheme.colors.border
+    }
+    Column(
+        modifier = modifier.padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalAlignment = Alignment.End,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f),
+                style = AllRightTheme.typography.body,
+                color = AllRightTheme.colors.text3,
+            )
+            Box {
+                Row(
+                    modifier = Modifier
+                        .width(SELECT_BOX_WIDTH)
+                        .clip(AllRightShapes.medium)
+                        .background(if (enabled) AllRightTheme.colors.surface else AllRightTheme.colors.tile)
+                        .border(1.dp, borderColor, AllRightShapes.medium)
+                        .clickable(enabled = enabled, onClickLabel = clickLabel, role = Role.DropdownList) { expanded = true }
+                        .padding(start = 12.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = selected?.let(optionLabel) ?: "선택",
+                        modifier = Modifier.weight(1f),
+                        style = AllRightTheme.typography.bodyBold,
+                        color = if (selected == null || !enabled) AllRightTheme.colors.text3 else AllRightTheme.colors.text1,
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.ic_down),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = if (enabled) AllRightTheme.colors.text3 else AllRightTheme.colors.textDisabled,
+                    )
+                }
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                    modifier = Modifier.width(SELECT_BOX_WIDTH),
+                    containerColor = AllRightTheme.colors.surface,
+                ) {
+                    options.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(text = optionLabel(option), style = AllRightTheme.typography.body) },
+                            onClick = {
+                                onSelect(option)
+                                expanded = false
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        if (error != null) {
+            Text(text = error, style = AllRightTheme.typography.label, color = AllRightTheme.colors.red)
+        }
+    }
+}
+
+/** 선택 칸과 목록의 폭. "골라 주세요"와 화살표가 한 줄에 들어가는 크기 */
+private val SELECT_BOX_WIDTH = 112.dp
 
 /** 어두운 화면에서 상태 표시줄 아이콘을 밝게 바꾸고, 화면을 떠나면 되돌린다. */
 @Composable
