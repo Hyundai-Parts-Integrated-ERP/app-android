@@ -1,57 +1,66 @@
 package com.allright.app.core.designsystem.theme
 
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
-)
+/** 화면에서 `AllRightTheme.colors.main`처럼 꺼내 쓴다. */
+object AllRightTheme {
+    val colors: AllRightColors
+        @Composable @ReadOnlyComposable get() = LocalAllRightColors.current
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
-)
+    val typography: AllRightTypography
+        @Composable @ReadOnlyComposable get() = LocalAllRightTypography.current
+}
 
 @Composable
-fun AllRightTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
+fun AllRightTheme(content: @Composable () -> Unit) {
+    val colors = AllRightColors()
+    val typography = AllRightTypography()
 
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+    CompositionLocalProvider(
+        LocalAllRightColors provides colors,
+        LocalAllRightTypography provides typography,
+    ) {
+        MaterialTheme(
+            colorScheme = colors.toColorScheme(),
+            typography = typography.toMaterialTypography(),
+            shapes = AllRightShapes,
+            content = content,
+        )
     }
-
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
 }
+
+/** Material 컴포넌트가 쓰는 색 이름에 AllRight 색을 연결한다. */
+private fun AllRightColors.toColorScheme() = lightColorScheme(
+    primary = main,
+    onPrimary = surface,
+    primaryContainer = tint,
+    onPrimaryContainer = main,
+    secondary = main,
+    onSecondary = surface,
+    secondaryContainer = secondary,
+    onSecondaryContainer = text1,
+    tertiary = main,
+    onTertiary = surface,
+    background = background,
+    onBackground = text1,
+    surface = surface,
+    onSurface = text1,
+    surfaceVariant = tile,
+    onSurfaceVariant = text3,
+    surfaceTint = surface,
+    surfaceContainerLowest = surface,
+    surfaceContainerLow = sheet,
+    surfaceContainer = surface,
+    surfaceContainerHigh = surface,
+    surfaceContainerHighest = tile,
+    outline = divider,
+    outlineVariant = border,
+    error = red,
+    onError = surface,
+    errorContainer = dangerTint,
+    onErrorContainer = red,
+)

@@ -1,0 +1,22 @@
+<!-- 출고 그림(피그마 Emoji/wrench 자리): 머리가 오른쪽 위를 향한 렌치. 색을 그대로 쓰므로 tint를 주지 않는다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 세워서 그린 뒤 45도 돌린다 -->
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="45">
+        <!-- 머리: 원에서 위쪽 U자 홈을 뺀 모양 -->
+        <path
+            android:fillColor="#B9C4D1"
+            android:pathData="M10.5,-1.38A5.2,5.2 0 1,0 13.5,-1.38L13.5,3.4A1.5,1.5 0 0,1 10.5,3.4Z" />
+        <!-- 손잡이와 끝 구멍 -->
+        <path
+            android:fillColor="#B9C4D1"
+            android:fillType="evenOdd"
+            android:pathData="M9.8,7H14.2V23A2.2,2.2 0 0,1 9.8,23ZM11.05,23A0.95,0.95 0 1,0 12.95,23A0.95,0.95 0 1,0 11.05,23Z" />
+    </group>
+</vector>

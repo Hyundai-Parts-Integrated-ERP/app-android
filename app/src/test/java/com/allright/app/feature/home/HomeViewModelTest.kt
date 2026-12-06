@@ -1,0 +1,197 @@
+package com.allright.app.feature.home
+
+import com.allright.app.core.model.FieldOutboundRequest
+import com.allright.app.core.model.FieldOutboundResult
+import com.allright.app.core.model.MobileSummary
+import com.allright.app.core.model.Stock
+import com.allright.app.core.model.StockMovement
+import com.allright.app.core.model.StockMovementType
+import com.allright.app.core.model.Warehouse
+import com.allright.app.core.network.ApiException
+import com.allright.app.data.inventory.InventoryRepository
+import com.allright.app.data.notification.NotificationRepository
+import com.allright.app.data.user.FakeAuthRepository
+import com.allright.app.testing.MainDispatcherRule
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+
+class HomeViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val authRepository = FakeAuthRepository()
+    private val inventoryRepository = StubInventoryRepository()
+    private val notificationRepository = StubNotificationRepository()
+
+    /** 서울 2026-12-03 23:59에 멈춘 시계. 테스트에서 시각을 옮길 수 있다. */
+    private val clock = MutableClock(Instant.parse("2026-12-03T14:59:00Z"), ZoneId.of("Asia/Seoul"))
+
+    private suspend fun createViewModel(): HomeViewModel {
+        authRepository.login("BR002", "Allright1")
+        return HomeViewModel(authRepository, inventoryRepository, notificationRepository, clock)
+    }
+
+    @Test
+    fun `로그인한 사용자의 지점과 이름, 직무를 보여 준다`() = runTest {
+        val state = createViewModel().uiState.value
+
+        assertEquals("서울 강남지점 · WH-BR-001", state.branchTitle)
+        assertEquals("정민수", state.userName)
+        assertEquals("정비사", state.jobLabel)
+    }
+
+    @Test
+    fun `들어오면 요약과 알림 수를 한 번씩만 불러온다`() = runTest {
+        val state = createViewModel().uiState.value
+
+        assertEquals(1, inventoryRepository.callCount)
+        assertEquals(1, notificationRepository.callCount)
+        assertEquals(3, state.unreadNotificationCount)
+    }
+
+    @Test
+    fun `도착 대기 건수와 최근 활동은 3건까지 보여 준다`() = runTest {
+        inventoryRepository.result = { summary(awaitingReceiptCount = 2, movementCount = 5) }
+
+        val summary = createViewModel().uiState.value.summary as HomeSummaryState.Success
+
+        assertEquals(2, summary.awaitingReceiptCount)
+        assertEquals(3, summary.recentActivities.size)
+    }
+
+    @Test
+    fun `도착 대기 건수만 받지 못하면 건수 없이 최근 활동을 보여 준다`() = runTest {
+        inventoryRepository.result = { summary(awaitingReceiptCount = null, movementCount = 1) }
+
+        val summary = createViewModel().uiState.value.summary as HomeSummaryState.Success
+
+        assertNull(summary.awaitingReceiptCount)
+        assertEquals(1, summary.recentActivities.size)
+    }
+
+    @Test
+    fun `요약을 불러오지 못하면 오류가 되고 다시 시도하면 보여 준다`() = runTest {
+        inventoryRepository.result = { throw ApiException(503, "SERVICE_UNAVAILABLE", "일시적인 오류") }
+        val viewModel = createViewModel()
+        assertEquals(HomeSummaryState.Error, viewModel.uiState.value.summary)
+
+        inventoryRepository.result = { summary(awaitingReceiptCount = 1, movementCount = 0) }
+        viewModel.retrySummary()
+
+        assertTrue(viewModel.uiState.value.summary is HomeSummaryState.Success)
+        assertEquals(2, inventoryRepository.callCount)
+    }
+
+    @Test
+    fun `알림 수를 불러오지 못해도 요약은 보여 주고 배지는 숨긴다`() = runTest {
+        notificationRepository.result = { throw ApiException(503, "SERVICE_UNAVAILABLE", "일시적인 오류") }
+
+        val state = createViewModel().uiState.value
+
+        assertEquals(0, state.unreadNotificationCount)
+        assertTrue(state.summary is HomeSummaryState.Success)
+    }
+
+    @Test
+    fun `날짜가 바뀐 뒤 돌아오면 다시 조회하지 않고 오늘을 어제로 바꾼다`() = runTest {
+        inventoryRepository.result = { summary(awaitingReceiptCount = 1, movementCount = 1) }
+        val viewModel = createViewModel()
+        assertEquals("오늘 23:50", recentTimeText(viewModel))
+
+        clock.now = Instant.parse("2026-12-03T15:10:00Z") // 서울 12/4 00:10
+        viewModel.refreshRelativeDates()
+
+        assertEquals("어제 23:50", recentTimeText(viewModel))
+        assertEquals(1, inventoryRepository.callCount)
+    }
+
+    @Test
+    fun `같은 날 돌아오면 최근 활동을 그대로 둔다`() = runTest {
+        inventoryRepository.result = { summary(awaitingReceiptCount = 1, movementCount = 1) }
+        val viewModel = createViewModel()
+        val before = viewModel.uiState.value.summary
+
+        viewModel.refreshRelativeDates()
+
+        assertSame(before, viewModel.uiState.value.summary)
+    }
+
+    @Test
+    fun `재고가 바뀌면 요약을 다시 불러온다`() = runTest {
+        createViewModel()
+
+        inventoryRepository.stockChanges.tryEmit(Unit)
+
+        assertEquals(2, inventoryRepository.callCount)
+    }
+
+    private fun recentTimeText(viewModel: HomeViewModel): String =
+        (viewModel.uiState.value.summary as HomeSummaryState.Success).recentActivities.first().timeText
+
+    private fun summary(awaitingReceiptCount: Int?, movementCount: Int) = MobileSummary(
+        awaitingReceiptCount = awaitingReceiptCount,
+        lowStockSkuCount = 0,
+        recentMovements = List(movementCount) { index ->
+            StockMovement(
+                id = index.toLong(),
+                occurredAt = OffsetDateTime.parse("2026-12-03T23:50:00+09:00"),
+                type = StockMovementType.INBOUND,
+                quantity = 10,
+                sku = "SKU-$index",
+                itemName = "부품 $index",
+                unit = "EA",
+            )
+        },
+    )
+
+    /** 원하는 시각으로 옮길 수 있는 시계. */
+    private class MutableClock(var now: Instant, private val zone: ZoneId) : Clock() {
+        override fun getZone(): ZoneId = zone
+        override fun withZone(zone: ZoneId): Clock = MutableClock(now, zone)
+        override fun instant(): Instant = now
+    }
+
+    private class StubInventoryRepository : InventoryRepository {
+        var callCount = 0
+        var result: () -> MobileSummary = {
+            MobileSummary(awaitingReceiptCount = 0, lowStockSkuCount = 0, recentMovements = emptyList())
+        }
+
+        override val stockChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+        override suspend fun getMobileSummary(): MobileSummary {
+            callCount++
+            return result()
+        }
+
+        // 홈 테스트에서는 쓰지 않는다.
+        override suspend fun getWarehouses(): List<Warehouse> = error("사용하지 않음")
+        override suspend fun getStock(sku: String, warehouseCode: String): Stock = error("사용하지 않음")
+        override suspend fun fieldOutbound(
+            request: FieldOutboundRequest,
+            idempotencyKey: String
+        ): FieldOutboundResult = error("사용하지 않음")
+    }
+
+    private class StubNotificationRepository : NotificationRepository {
+        var callCount = 0
+        var result: () -> Int = { 3 }
+
+        override suspend fun getUnreadCount(): Int {
+            callCount++
+            return result()
+        }
+    }
+}
