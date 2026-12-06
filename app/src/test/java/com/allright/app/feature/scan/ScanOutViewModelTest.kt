@@ -48,7 +48,7 @@ class ScanOutViewModelTest {
     fun `등록되지 않은 코드면 안내하고 스캔 단계에 머문다`() = runTest {
         findItem("NO-SUCH-CODE")
 
-        assertEquals("등록되지 않은 부품이에요. 코드를 다시 확인해 주세요", state.codeError)
+        assertEquals("등록되지 않은 부품입니다. 코드를 다시 확인해 주세요", state.codeError)
         assertEquals(ScanOutStep.Scan, state.step)
     }
 
@@ -56,7 +56,7 @@ class ScanOutViewModelTest {
     fun `사용 중지 부품은 찾아도 출고로 넘어가지 않는다`() = runTest {
         findItem("OIL-FLT-OLD-01")
 
-        assertEquals("사용이 중지된 부품이라 출고할 수 없어요", state.codeError)
+        assertEquals("사용이 중지된 부품이라 출고할 수 없습니다", state.codeError)
         assertEquals(ScanOutStep.Scan, state.step)
     }
 
