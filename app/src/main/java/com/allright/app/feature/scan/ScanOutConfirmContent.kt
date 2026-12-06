@@ -80,7 +80,6 @@ internal fun ScanOutConfirmContent(
             ProgressSteps(current = 1)
             OutboundCard(
                 uiState = uiState,
-                item = item,
                 stock = stock,
                 onDecrease = onDecrease,
                 onIncrease = onIncrease,
@@ -144,7 +143,6 @@ internal fun ScanOutConfirmContent(
 @Composable
 private fun OutboundCard(
     uiState: ScanOutUiState,
-    item: Item,
     stock: Stock,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
@@ -180,7 +178,7 @@ private fun OutboundCard(
             if (uiState.isOutOfStock) {
                 OutOfStockNotice(onOrderRequestClick = onOrderRequestClick)
             }
-            InfoRow(label = "안전재고", value = "${item.safetyStock} $unit")
+            InfoRow(label = "안전재고", value = "${stock.safetyStock} $unit")
             InfoRow(
                 label = "출고 후",
                 value = if (uiState.isOutOfStock) "-" else "${uiState.quantityAfter} $unit",
