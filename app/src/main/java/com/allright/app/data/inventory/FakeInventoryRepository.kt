@@ -38,7 +38,7 @@ class FakeInventoryRepository @Inject constructor(
 
     private val warehouse = Warehouse("WH-BR-001", "서울 강남지점", WarehouseType.BRANCH, active = true)
 
-    /** 부품 코드 → 재고 */
+    /** 부품 코드 -> 재고. 시드 `WH-BR-001`의 9종에 확인용 부품 2종을 더했다. */
     private val stocks = mutableMapOf(
         "BRK-PAD-RR-001" to stock("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "SET", quantity = 12, safetyStock = 10),
         "HMC-EN-10042" to stock("HMC-EN-10042", "엔진오일 필터", "EA", quantity = 8, safetyStock = 5),
@@ -46,6 +46,12 @@ class FakeInventoryRepository @Inject constructor(
         "BRK-PAD-FR-001" to stock("BRK-PAD-FR-001", "브레이크 패드 (전륜)", "SET", quantity = 8, safetyStock = 10),
         "BRK-FLU-DOT4-1L" to stock("BRK-FLU-DOT4-1L", "브레이크 액 DOT4 1L", "EA", quantity = 22, safetyStock = 15),
         "BAT-12V-60" to stock("BAT-12V-60", "배터리 12V 60Ah", "EA", quantity = 5, safetyStock = 8),
+        "OIL-FLT-001" to stock("OIL-FLT-001", "오일필터", "EA", quantity = 45, safetyStock = 25),
+        "AIR-FLT-002" to stock("AIR-FLT-002", "에어필터", "EA", quantity = 28, safetyStock = 20),
+        "WPR-BLD-24" to stock("WPR-BLD-24", "와이퍼 블레이드 24인치", "EA", quantity = 18, safetyStock = 15),
+        "WSH-FLU-2L" to stock("WSH-FLU-2L", "워셔액 2L", "EA", quantity = 38, safetyStock = 20),
+        // 사용이 중지됐지만 재고가 남은 부품. 시드에는 없고 비활성 표시를 확인하려고 둔다.
+        "OIL-FLT-OLD-01" to stock("OIL-FLT-OLD-01", "구형 오일 필터", "EA", quantity = 2, safetyStock = 0),
     )
 
     /** 최신순 재고 변동 */
@@ -188,7 +194,7 @@ class FakeInventoryRepository @Inject constructor(
                 occurredAt = now.minusDays(3).withHour(11).withMinute(8),
                 type = StockMovementType.INBOUND,
                 quantity = 30,
-                sku = "HMC-BR-20817",
+                sku = "BRK-PAD-RR-001",
                 itemName = "브레이크 패드 (후륜)",
                 unit = "SET",
             ),

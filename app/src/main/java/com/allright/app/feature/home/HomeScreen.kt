@@ -136,7 +136,7 @@ private val PreviewUiState = HomeUiState(
         recentActivities = listOf(
             RecentActivity(1, "에어 클리너 카트리지", "입고 · HMC-EN-10331", "+60 EA", true, "오늘 09:14"),
             RecentActivity(2, "엔진오일 필터", "출고 · HMC-EN-10042", "-4 EA", false, "어제 17:22"),
-            RecentActivity(3, "브레이크 패드 (후륜)", "입고 · HMC-BR-20817", "+30 SET", true, "5/19 11:08"),
+            RecentActivity(3, "브레이크 패드 (후륜)", "입고 · BRK-PAD-RR-001", "+30 SET", true, "5/19 11:08"),
         ),
     ),
 )
