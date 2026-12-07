@@ -41,9 +41,10 @@ data class ScanOutUiState(
 
     val quantityAfter: Int get() = (stock?.currentQuantity ?: 0) - quantity
 
-    val canDecrease: Boolean get() = quantity > 1
+    /** 등록 중에는 수량을 바꾸지 않는다(보낸 내용과 화면이 달라지지 않게). */
+    val canDecrease: Boolean get() = quantity > 1 && !isSubmitting
 
-    val canIncrease: Boolean get() = quantity < availableQuantity
+    val canIncrease: Boolean get() = quantity < availableQuantity && !isSubmitting
 
     val canSubmit: Boolean get() = stock != null && !isOutOfStock && !isSubmitting
 }

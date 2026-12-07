@@ -316,6 +316,37 @@ class ScanInViewModelTest {
         assertNull(state.order)
     }
 
+    @Test
+    fun `코드 입력 창을 닫으면 진행 중인 조회 결과를 반영하지 않는다`() = runTest {
+        viewModel.onCodeInputClick()
+        viewModel.onCodeChange("BRK-PAD-FR-001")
+        viewModel.onCodeSubmit()
+        assertTrue(state.isLookingUp)
+
+        viewModel.onCodeInputDismiss()
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Scan, state.step)
+        assertNull(state.order)
+        assertFalse(state.isLookingUp)
+    }
+
+    @Test
+    fun `도착 확인으로 돌아가면 진행 중인 조회 결과를 반영하지 않는다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onScanMoreClick()
+        viewModel.onCodeInputClick()
+        viewModel.onCodeChange("BAT-12V-60")
+        viewModel.onCodeSubmit()
+
+        viewModel.onBackToConfirm()
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Confirm, state.step)
+        assertEquals(setOf(3002L), state.checkedLineIds)
+        assertFalse(state.isLookingUp)
+    }
+
     /** 같은 부품이 든 입고 대기 발주가 두 건인 상황을 만든다. 나머지는 목업 그대로다. */
     private class TwoOrdersRepository(
         private val fake: SalesOrderRepository,

@@ -180,6 +180,7 @@ private fun OutboundCard(
                 onSelect = onReasonSelect,
                 clickLabel = "사용 사유 고르기",
                 error = uiState.reasonError,
+                enabled = !uiState.isSubmitting,
             )
         }
         HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)

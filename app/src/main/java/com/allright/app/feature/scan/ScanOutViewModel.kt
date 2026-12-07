@@ -11,6 +11,7 @@ import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.item.ItemRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,15 +35,20 @@ class ScanOutViewModel @Inject constructor(
     /** 자기 지점 출고 창고. 처음 부품을 찾을 때 한 번 불러와 둔다. */
     private var warehouse: Warehouse? = null
 
+    /** 진행 중인 부품 조회. 입력 창을 닫거나 다시 스캔하면 취소해서 늦게 끝난 결과가 화면을 바꾸지 못하게 한다. */
+    private var lookupJob: Job? = null
+
     fun onCodeInputClick() {
         _uiState.update {
             it.copy(isCodeInputOpen = true, codeError = null)
         }
     }
 
+    /** 코드 입력 창의 "취소". 찾는 중이던 조회도 멈춘다. */
     fun onCodeInputDismiss() {
+        cancelLookup()
         _uiState.update {
-            it.copy(isCodeInputOpen = false, code = "", codeError = null)
+            it.copy(isCodeInputOpen = false, code = "", codeError = null, isLookingUp = false)
         }
     }
 
@@ -63,7 +69,7 @@ class ScanOutViewModel @Inject constructor(
         }
         _uiState.update { it.copy(isLookingUp = true, codeError = null) }
 
-        viewModelScope.launch {
+        lookupJob = viewModelScope.launch {
             try {
                 val item = itemRepository.lookup(code)
                 if (!item.active) {
@@ -93,14 +99,17 @@ class ScanOutViewModel @Inject constructor(
     }
 
     fun onReasonSelect(reason: UsageReason) {
+        if (_uiState.value.isSubmitting) return
         _uiState.update { it.copy(reason = reason, reasonError = null, memoError = null) }
     }
 
     fun onWorkOrderNoChange(value: String) {
+        if (_uiState.value.isSubmitting) return
         _uiState.update { it.copy(workOrderNo = value.take(MAX_WORK_ORDER_LENGTH)) }
     }
 
     fun onMemoChange(value: String) {
+        if (_uiState.value.isSubmitting) return
         _uiState.update { it.copy(memo = value.take(MAX_MEMO_LENGTH), memoError = null) }
     }
 
@@ -158,11 +167,17 @@ class ScanOutViewModel @Inject constructor(
      */
     fun onRescan() {
         if (_uiState.value.isSubmitting) return
+        cancelLookup()
         _uiState.value = ScanOutUiState()
     }
 
     fun onMessageShown() {
         _uiState.update { it.copy(message = null) }
+    }
+
+    private fun cancelLookup() {
+        lookupJob?.cancel()
+        lookupJob = null
     }
 
     private suspend fun branchWarehouse(): Warehouse? {
