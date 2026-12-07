@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +52,8 @@ fun AllRightDialog(
                 .padding(horizontal = 24.dp)
                 .fillMaxWidth()
                 .background(AllRightTheme.colors.surface, MaterialTheme.shapes.large)
+                // 내용이 화면보다 길면(가로 화면, 큰 글꼴) 버튼까지 스크롤할 수 있게 한다.
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {

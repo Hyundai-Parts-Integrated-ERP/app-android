@@ -507,6 +507,7 @@ internal fun CodeInputDialog(
 
 /**
  * 등록 완료 단계의 틀. 가운데에 체크 그림, [title], 결과 카드([cardContent])를 놓고 아래에 [buttons]를 둔다.
+ * 화면이 낮으면(가로 모드, 큰 글꼴) 버튼은 그대로 두고 위쪽 내용만 스크롤한다.
  */
 @Composable
 internal fun DoneLayout(
@@ -520,31 +521,39 @@ internal fun DoneLayout(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        Column(
+        // 높이가 넉넉하면 최소 높이를 화면만큼 잡아 가운데에 두고 낮으면 스크롤한다.
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .fillMaxWidth(),
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_check_circle),
-                contentDescription = null,
-                modifier = Modifier.size(80.dp),
-                tint = AllRightTheme.colors.main,
-            )
-            Text(text = title, style = AllRightTheme.typography.heading, color = AllRightTheme.colors.text1)
-            Spacer(modifier = Modifier.height(8.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .cardShadow()
-                    .background(AllRightTheme.colors.surface, AllRightShapes.large)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                content = cardContent,
-            )
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_check_circle),
+                    contentDescription = null,
+                    modifier = Modifier.size(80.dp),
+                    tint = AllRightTheme.colors.main,
+                )
+                Text(text = title, style = AllRightTheme.typography.heading, color = AllRightTheme.colors.text1)
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .cardShadow()
+                        .background(AllRightTheme.colors.surface, AllRightShapes.large)
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = cardContent,
+                )
+            }
         }
         Column(
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
