@@ -9,6 +9,7 @@ import androidx.navigation.toRoute
 import com.allright.app.feature.auth.LoginScreen
 import com.allright.app.feature.auth.PasswordChangeScreen
 import com.allright.app.feature.home.HomeScreen
+import com.allright.app.feature.inventory.InventoryScreen
 import com.allright.app.feature.scan.ScanInScreen
 import com.allright.app.feature.scan.ScanOutScreen
 
@@ -72,7 +73,7 @@ fun AllRightNavHost(
                 onScanInClick = { navController.navigate(ScanInRoute) },
                 onScanOutClick = { navController.navigate(ScanOutRoute) },
                 onInventoryClick = { navController.navigateToTab(InventoryRoute) },
-                onWorkLogClick = { navController.navigate(WorkLogRoute) },
+                onWorkLogClick = { navController.navigate(WorkLogRoute()) },
             )
         }
         composable<NotificationRoute> {
@@ -94,7 +95,7 @@ fun AllRightNavHost(
             )
         }
         composable<InventoryRoute> {
-            PlaceholderScreen(screenId = "M-INVENTORY", title = "재고")
+            InventoryScreen(onWorkLogClick = { sku -> navController.navigate(WorkLogRoute(sku)) })
         }
         composable<OrderListRoute> {
             PlaceholderScreen(
@@ -122,15 +123,20 @@ fun AllRightNavHost(
                 onBackClick = { navController.popBackStack() },
             )
         }
-        composable<WorkLogRoute> {
-            PlaceholderScreen("M-WORKLOG", "내 작업 이력", onBackClick = { navController.popBackStack() })
+        composable<WorkLogRoute> { entry ->
+            val route = entry.toRoute<WorkLogRoute>()
+            PlaceholderScreen(
+                screenId = listOfNotNull("M-WORKLOG", route.sku).joinToString(" · "),
+                title = "내 작업 이력",
+                onBackClick = { navController.popBackStack() },
+            )
         }
         composable<MyRoute> {
             PlaceholderScreen(
                 screenId = "M-MY",
                 title = "마이",
                 actions = listOf(
-                    PlaceholderAction("내 작업 이력") { navController.navigate(WorkLogRoute) },
+                    PlaceholderAction("내 작업 이력") { navController.navigate(WorkLogRoute()) },
                     PlaceholderAction("비밀번호 변경") {
                         navController.navigate(PasswordChangeRoute(isForced = false))
                     },

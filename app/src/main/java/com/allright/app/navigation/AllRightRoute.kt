@@ -36,8 +36,8 @@ import kotlinx.serialization.Serializable
 /** M-ORDER-DETAIL */
 @Serializable data class OrderDetailRoute(val orderId: Long)
 
-/** M-WORKLOG */
-@Serializable data object WorkLogRoute
+/** M-WORKLOG. 재고 부품 상세에서 오면 [sku]로 그 부품만 본다. */
+@Serializable data class WorkLogRoute(val sku: String? = null)
 
 /** M-MY */
 @Serializable data object MyRoute
