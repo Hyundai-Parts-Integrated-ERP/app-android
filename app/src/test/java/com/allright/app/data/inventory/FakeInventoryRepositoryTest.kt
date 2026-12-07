@@ -166,4 +166,20 @@ class FakeInventoryRepositoryTest {
             assertEquals(ErrorCode.ITEM_NOT_FOUND, e.code)
         }
     }
+
+    @Test
+    fun `사용 중지 부품은 출고하지 않고 INACTIVE_ITEM을 던진다`() = runTest {
+        try {
+            repository.fieldOutbound(request(quantity = 1).copy(sku = "OIL-FLT-OLD-01"), idempotencyKey = "key-1")
+            fail("예외가 나야 한다")
+        } catch (e: ApiException) {
+            assertEquals(ErrorCode.INACTIVE_ITEM, e.code)
+        }
+        assertEquals(2, repository.getStock("OIL-FLT-OLD-01", "WH-BR-001").currentQuantity)
+    }
+
+    @Test
+    fun `단건 재고도 사용 중지 부품이면 사용 중지로 표시된다`() = runTest {
+        assertFalse(repository.getStock("OIL-FLT-OLD-01", "WH-BR-001").itemActive)
+    }
 }

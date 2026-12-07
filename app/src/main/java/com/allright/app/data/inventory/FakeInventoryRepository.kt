@@ -89,7 +89,8 @@ class FakeInventoryRepository @Inject constructor(
     override suspend fun getStock(sku: String, warehouseCode: String): Stock {
         delay(FAKE_DELAY_MILLIS)
         if (warehouseCode != warehouse.code) throw warehouseNotFound()
-        return stocks[sku] ?: throw ApiException(404, ErrorCode.ITEM_NOT_FOUND, "부품을 찾을 수 없습니다.")
+        return stocks[sku]?.withItemActive()
+            ?: throw ApiException(404, ErrorCode.ITEM_NOT_FOUND, "부품을 찾을 수 없습니다.")
     }
 
     override suspend fun getStocks(
@@ -104,7 +105,7 @@ class FakeInventoryRepository @Inject constructor(
             .filter { word.isEmpty() || it.sku.contains(word, ignoreCase = true) || it.itemName.contains(word) }
             .filter { statuses.isEmpty() || it.status in statuses }
             .sortedWith(compareBy<Stock> { it.currentQuantity }.thenBy { it.sku })
-            .map { it.copy(itemActive = items.find(it.sku)?.active ?: true) }
+            .map { it.withItemActive() }
         return matched.toPage(page, size)
     }
 
@@ -152,6 +153,9 @@ class FakeInventoryRepository @Inject constructor(
         if (request.warehouseCode != warehouse.code) throw warehouseNotFound()
         val stock = stocks[request.sku]
             ?: throw ApiException(404, ErrorCode.ITEM_NOT_FOUND, "부품을 찾을 수 없습니다.")
+        if (items.find(request.sku)?.active == false) {
+            throw ApiException(400, ErrorCode.INACTIVE_ITEM, "사용이 중지된 부품입니다.")
+        }
         if (request.quantity < 1 || (request.usageReason == UsageReason.OTHER && request.memo.isNullOrBlank())) {
             throw ApiException(400, ErrorCode.VALIDATION_ERROR, "입력값을 확인해 주세요.")
         }
@@ -222,6 +226,9 @@ class FakeInventoryRepository @Inject constructor(
         safetyStock = safetyStock,
         version = 0,
     )
+
+    /** 서버처럼 부품 사용 여부는 부품 목업에서 가져와 붙인다. */
+    private fun Stock.withItemActive(): Stock = copy(itemActive = items.find(sku)?.active ?: true)
 
     /** 서버 페이지 응답처럼 [page]번째 묶음만 자른다. 범위를 벗어나면 빈 목록이다. */
     private fun <T> List<T>.toPage(page: Int, size: Int): Page<T> {
