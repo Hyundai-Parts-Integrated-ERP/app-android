@@ -58,8 +58,10 @@ class ScanInViewModel @Inject constructor(
         _uiState.update { it.copy(isCodeInputOpen = true, codeError = null) }
     }
 
+    /** 코드 입력 창의 "취소". 찾는 중이던 조회도 멈춘다. */
     fun onCodeInputDismiss() {
-        _uiState.update { it.copy(isCodeInputOpen = false, code = "", codeError = null) }
+        cancelLoad()
+        _uiState.update { it.copy(isCodeInputOpen = false, code = "", codeError = null, isLookingUp = false) }
     }
 
     fun onCodeChange(value: String) {
@@ -109,9 +111,10 @@ class ScanInViewModel @Inject constructor(
         _uiState.update { it.copy(step = ScanInStep.Scan, code = "", codeError = null) }
     }
 
-    /** 발주를 연 뒤의 스캔 단계에서 도착 확인으로 돌아간다. */
+    /** 발주를 연 뒤의 스캔 단계에서 도착 확인으로 돌아간다. 찾는 중이던 조회도 멈춘다. */
     fun onBackToConfirm() {
-        _uiState.update { it.copy(step = ScanInStep.Confirm, isCodeInputOpen = false, code = "", codeError = null) }
+        cancelLoad()
+        _uiState.update { it.copy(step = ScanInStep.Confirm, isCodeInputOpen = false, code = "", codeError = null, isLookingUp = false) }
     }
 
     fun onDecrease(lineId: Long) {
@@ -301,9 +304,14 @@ class ScanInViewModel @Inject constructor(
         _uiState.update { it.copy(isSubmitting = false, message = message) }
     }
 
-    private fun reset(message: String? = null) {
+    /** 진행 중인 부품 조회나 발주 열기를 멈춘다. 늦게 끝난 결과가 화면을 바꾸지 않게 한다. */
+    private fun cancelLoad() {
         loadJob?.cancel()
         loadJob = null
+    }
+
+    private fun reset(message: String? = null) {
+        cancelLoad()
         scannedSku = null
         lastReceipt = null
         _uiState.value = ScanInUiState(message = message)

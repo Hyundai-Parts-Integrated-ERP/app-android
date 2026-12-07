@@ -175,4 +175,32 @@ class ScanOutViewModelTest {
         assertNull(state.item)
         assertNull(state.reason)
     }
+
+    @Test
+    fun `코드 입력 창을 닫으면 진행 중인 조회 결과를 반영하지 않는다`() = runTest {
+        viewModel.onCodeInputClick()
+        viewModel.onCodeChange("BRK-PAD-RR-001")
+        viewModel.onCodeSubmit()
+        assertTrue(state.isLookingUp)
+
+        viewModel.onCodeInputDismiss()
+        advanceUntilIdle()
+
+        assertEquals(ScanOutStep.Scan, state.step)
+        assertNull(state.item)
+        assertFalse(state.isLookingUp)
+    }
+
+    @Test
+    fun `다시 스캔하면 진행 중인 조회 결과를 반영하지 않는다`() = runTest {
+        viewModel.onCodeInputClick()
+        viewModel.onCodeChange("BRK-PAD-RR-001")
+        viewModel.onCodeSubmit()
+
+        viewModel.onRescan()
+        advanceUntilIdle()
+
+        assertEquals(ScanOutStep.Scan, state.step)
+        assertNull(state.item)
+    }
 }
