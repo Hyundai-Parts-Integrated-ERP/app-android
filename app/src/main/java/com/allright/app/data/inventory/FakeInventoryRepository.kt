@@ -42,7 +42,7 @@ class FakeInventoryRepository @Inject constructor(
     private val stocks = mutableMapOf(
         "BRK-PAD-RR-001" to stock("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "SET", quantity = 12, safetyStock = 10),
         "HMC-EN-10042" to stock("HMC-EN-10042", "엔진오일 필터", "EA", quantity = 8, safetyStock = 5),
-        "ENG-OIL-5W30-1L" to stock("ENG-OIL-5W30-1L", "엔진오일 5W-30 1L", "EA", quantity = 0, safetyStock = 50),
+        "ENG-OIL-5W30-1L" to stock("ENG-OIL-5W30-1L", "엔진오일 5W-30 1L", "EA", quantity = 0, safetyStock = 20),
         "BRK-PAD-FR-001" to stock("BRK-PAD-FR-001", "브레이크 패드 (전륜)", "SET", quantity = 8, safetyStock = 10),
         "BRK-FLU-DOT4-1L" to stock("BRK-FLU-DOT4-1L", "브레이크 액 DOT4 1L", "EA", quantity = 22, safetyStock = 15),
         "BAT-12V-60" to stock("BAT-12V-60", "배터리 12V 60Ah", "EA", quantity = 5, safetyStock = 8),
