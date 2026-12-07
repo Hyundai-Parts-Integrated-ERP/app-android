@@ -2,10 +2,11 @@ package com.allright.app.feature.home
 
 import androidx.compose.runtime.Immutable
 import com.allright.app.core.model.StockMovement
-import com.allright.app.core.model.StockMovementType
+import com.allright.app.core.ui.label
+import com.allright.app.core.ui.quantityText
+import com.allright.app.core.ui.toRelativeTimeText
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * M-HOME 화면 상태.
@@ -52,31 +53,12 @@ data class RecentActivity(
     val timeText: String,
 )
 
-private val TimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-private val DateTimeFormatterShort = DateTimeFormatter.ofPattern("M/d HH:mm")
-
-/** 서버 시각을 기기 시간대로 바꾸고, 오늘·어제는 날짜 대신 글자로 쓴다. */
-internal fun StockMovement.toRecentActivity(today: LocalDate, zone: ZoneId): RecentActivity {
-    val localTime = occurredAt.atZoneSameInstant(zone).toLocalDateTime()
-    val timeText = when (localTime.toLocalDate()) {
-        today -> "오늘 ${localTime.format(TimeFormatter)}"
-        today.minusDays(1) -> "어제 ${localTime.format(TimeFormatter)}"
-        else -> localTime.format(DateTimeFormatterShort)
-    }
-    return RecentActivity(
-        id = id,
-        itemName = itemName,
-        description = "${type.label} · $sku",
-        quantityText = listOfNotNull("%+d".format(quantity), unit).joinToString(" "),
-        isIncrease = quantity > 0,
-        timeText = timeText,
-    )
-}
-
-private val StockMovementType.label: String
-    get() = when (this) {
-        StockMovementType.INBOUND -> "입고"
-        StockMovementType.OUTBOUND -> "출고"
-        StockMovementType.ADJUST -> "조정"
-        StockMovementType.TRANSFER -> "이동"
-    }
+/** 재고 변동을 최근 활동 한 줄로 바꾼다. 시각은 오늘·어제를 글자로 쓴다. */
+internal fun StockMovement.toRecentActivity(today: LocalDate, zone: ZoneId): RecentActivity = RecentActivity(
+    id = id,
+    itemName = itemName,
+    description = "${type.label} · $sku",
+    quantityText = quantityText(),
+    isIncrease = quantity > 0,
+    timeText = occurredAt.toRelativeTimeText(today, zone),
+)
