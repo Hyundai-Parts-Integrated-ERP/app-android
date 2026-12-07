@@ -35,7 +35,7 @@ class ScanOutViewModel @Inject constructor(
     /** 자기 지점 출고 창고. 처음 부품을 찾을 때 한 번 불러와 둔다. */
     private var warehouse: Warehouse? = null
 
-    /** 진행 중인 부품 조회. 입력 창의 닫거나 다시 스캔하면 취소해서 늦게 끝난 결과가 화면을 바꾸지 못하게 한다. */
+    /** 진행 중인 부품 조회. 입력 창을 닫거나 다시 스캔하면 취소해서 늦게 끝난 결과가 화면을 바꾸지 못하게 한다. */
     private var lookupJob: Job? = null
 
     fun onCodeInputClick() {
@@ -99,14 +99,17 @@ class ScanOutViewModel @Inject constructor(
     }
 
     fun onReasonSelect(reason: UsageReason) {
+        if (_uiState.value.isSubmitting) return
         _uiState.update { it.copy(reason = reason, reasonError = null, memoError = null) }
     }
 
     fun onWorkOrderNoChange(value: String) {
+        if (_uiState.value.isSubmitting) return
         _uiState.update { it.copy(workOrderNo = value.take(MAX_WORK_ORDER_LENGTH)) }
     }
 
     fun onMemoChange(value: String) {
+        if (_uiState.value.isSubmitting) return
         _uiState.update { it.copy(memo = value.take(MAX_MEMO_LENGTH), memoError = null) }
     }
 

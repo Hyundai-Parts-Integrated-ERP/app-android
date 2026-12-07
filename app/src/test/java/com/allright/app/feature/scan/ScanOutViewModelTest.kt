@@ -203,4 +203,26 @@ class ScanOutViewModelTest {
         assertEquals(ScanOutStep.Scan, state.step)
         assertNull(state.item)
     }
+
+    @Test
+    fun `등록 중에는 수량과 사유와 작업번호와 메모를 바꿀 수 없다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        assertTrue(state.isSubmitting)
+
+        viewModel.onIncrease()
+        viewModel.onReasonSelect(UsageReason.OTHER)
+        viewModel.onWorkOrderNoChange("12가 3456")
+        viewModel.onMemoChange("바뀐 메모")
+        advanceUntilIdle()
+
+        assertEquals(ScanOutStep.Done, state.step)
+        assertEquals(-1, state.result?.movement?.quantity)
+        assertEquals(1, state.quantity)
+        assertEquals(UsageReason.REPAIR, state.reason)
+        assertEquals("", state.workOrderNo)
+        assertEquals("", state.memo)
+    }
 }
