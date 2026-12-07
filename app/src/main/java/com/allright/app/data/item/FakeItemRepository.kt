@@ -42,6 +42,9 @@ class FakeItemRepository @Inject constructor() : ItemRepository {
         Item("WSH-FLU-2L", "워셔액 2L", "외장·기타", "EA", 50, null, active = true),
     )
 
+    /** 다른 목업 저장소가 부품 정보를 볼 때 쓴다. 서버에서는 재고 서비스가 부품 서비스에 묻는 일이다. */
+    fun find(sku: String): Item? = items.firstOrNull { it.sku == sku }
+
     override suspend fun lookup(code: String): Item {
         delay(FAKE_DELAY_MILLIS)
         val value = code.trim()

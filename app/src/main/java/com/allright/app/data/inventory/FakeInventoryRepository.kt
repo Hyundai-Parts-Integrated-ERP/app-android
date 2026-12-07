@@ -3,15 +3,21 @@ package com.allright.app.data.inventory
 import com.allright.app.core.model.FieldOutboundRequest
 import com.allright.app.core.model.FieldOutboundResult
 import com.allright.app.core.model.MobileSummary
+import com.allright.app.core.model.Page
 import com.allright.app.core.model.SalesOrderLine
 import com.allright.app.core.model.Stock
+import com.allright.app.core.model.StockItemDetail
 import com.allright.app.core.model.StockMovement
 import com.allright.app.core.model.StockMovementType
+import com.allright.app.core.model.StockStatus
+import com.allright.app.core.model.StockSummary
 import com.allright.app.core.model.UsageReason
 import com.allright.app.core.model.Warehouse
+import com.allright.app.core.model.WarehouseStock
 import com.allright.app.core.model.WarehouseType
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
+import com.allright.app.data.item.FakeItemRepository
 import com.allright.app.data.salesorder.FakeSalesOrderRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -30,10 +36,12 @@ import javax.inject.Singleton
  *
  * 서버에서 재고 서비스는 홈 요약의 도착 대기 건수를 발주 서비스에 묻고, 발주 서비스는 도착 확정 때
  * 재고 서비스를 부른다. 목업도 서로를 부르므로 한쪽을 [Provider]로 받아 필요할 때 꺼낸다.
+ * 부품 분류와 사용 여부는 서버처럼 부품 목업([FakeItemRepository])에서 가져온다.
  */
 @Singleton
 class FakeInventoryRepository @Inject constructor(
     private val salesOrders: Provider<FakeSalesOrderRepository>,
+    private val items: FakeItemRepository,
 ) : InventoryRepository {
 
     private val warehouse = Warehouse("WH-BR-001", "서울 강남지점", WarehouseType.BRANCH, active = true)
@@ -82,6 +90,56 @@ class FakeInventoryRepository @Inject constructor(
         delay(FAKE_DELAY_MILLIS)
         if (warehouseCode != warehouse.code) throw warehouseNotFound()
         return stocks[sku] ?: throw ApiException(404, ErrorCode.ITEM_NOT_FOUND, "부품을 찾을 수 없습니다.")
+    }
+
+    override suspend fun getStocks(
+        keyword: String,
+        statuses: Set<StockStatus>,
+        page: Int,
+        size: Int,
+    ): Page<Stock> {
+        delay(FAKE_DELAY_MILLIS)
+        val word = keyword.trim()
+        val matched = stocks.values
+            .filter { word.isEmpty() || it.sku.contains(word, ignoreCase = true) || it.itemName.contains(word) }
+            .filter { statuses.isEmpty() || it.status in statuses }
+            .sortedWith(compareBy<Stock> { it.currentQuantity }.thenBy { it.sku })
+            .map { it.copy(itemActive = items.find(it.sku)?.active ?: true) }
+        return matched.toPage(page, size)
+    }
+
+    override suspend fun getStockSummary(): StockSummary {
+        delay(FAKE_DELAY_MILLIS)
+        return StockSummary(
+            totalSku = stocks.size,
+            lowStockCount = stocks.values.count { it.status == StockStatus.LOW },
+            outOfStockCount = stocks.values.count { it.status == StockStatus.OUT },
+        )
+    }
+
+    override suspend fun getStockItemDetail(sku: String): StockItemDetail {
+        delay(FAKE_DELAY_MILLIS)
+        val item = items.find(sku) ?: throw ApiException(404, ErrorCode.ITEM_NOT_FOUND, "부품을 찾을 수 없습니다.")
+        val stock = stocks[sku]
+        return StockItemDetail(
+            sku = item.sku,
+            itemName = item.name,
+            category = item.category,
+            unit = item.unit,
+            itemActive = item.active,
+            warehouses = listOfNotNull(
+                stock?.let {
+                    WarehouseStock(
+                        warehouseCode = it.warehouseCode,
+                        warehouseName = it.warehouseName,
+                        currentQuantity = it.currentQuantity,
+                        availableQuantity = it.availableQuantity,
+                        safetyStock = it.safetyStock,
+                    )
+                },
+            ),
+            recentMovements = movements.filter { it.sku == sku }.take(RECENT_MOVEMENT_COUNT),
+        )
     }
 
     override suspend fun fieldOutbound(
@@ -165,6 +223,19 @@ class FakeInventoryRepository @Inject constructor(
         version = 0,
     )
 
+    /** 서버 페이지 응답처럼 [page]번째 묶음만 자른다. 범위를 벗어나면 빈 목록이다. */
+    private fun <T> List<T>.toPage(page: Int, size: Int): Page<T> {
+        val from = (page * size).coerceAtMost(this.size)
+        val to = (from + size).coerceAtMost(this.size)
+        return Page(
+            content = subList(from, to),
+            page = page,
+            size = size,
+            totalElements = this.size.toLong(),
+            totalPages = (this.size + size - 1) / size,
+        )
+    }
+
     private fun warehouseNotFound() =
         ApiException(404, ErrorCode.WAREHOUSE_NOT_FOUND, "창고를 찾을 수 없습니다.")
 
@@ -203,5 +274,8 @@ class FakeInventoryRepository @Inject constructor(
 
     private companion object {
         const val FAKE_DELAY_MILLIS = 300L
+
+        /** 화면 정의서 M-INVENTORY: 부품 상세의 최근 이동 5건 */
+        const val RECENT_MOVEMENT_COUNT = 5
     }
 }

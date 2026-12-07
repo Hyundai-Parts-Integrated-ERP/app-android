@@ -1,6 +1,7 @@
 package com.allright.app.testing
 
 import com.allright.app.data.inventory.FakeInventoryRepository
+import com.allright.app.data.item.FakeItemRepository
 import com.allright.app.data.salesorder.FakeSalesOrderRepository
 import javax.inject.Provider
 
@@ -9,7 +10,7 @@ class FakeStockAndOrders {
     lateinit var salesOrders: FakeSalesOrderRepository
         private set
 
-    val inventory = FakeInventoryRepository(Provider { salesOrders })
+    val inventory = FakeInventoryRepository(Provider { salesOrders }, FakeItemRepository())
 
     init {
         salesOrders = FakeSalesOrderRepository(inventory)
