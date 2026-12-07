@@ -3,9 +3,13 @@ package com.allright.app.feature.home
 import com.allright.app.core.model.FieldOutboundRequest
 import com.allright.app.core.model.FieldOutboundResult
 import com.allright.app.core.model.MobileSummary
+import com.allright.app.core.model.Page
 import com.allright.app.core.model.Stock
+import com.allright.app.core.model.StockItemDetail
 import com.allright.app.core.model.StockMovement
 import com.allright.app.core.model.StockMovementType
+import com.allright.app.core.model.StockStatus
+import com.allright.app.core.model.StockSummary
 import com.allright.app.core.model.Warehouse
 import com.allright.app.core.network.ApiException
 import com.allright.app.data.inventory.InventoryRepository
@@ -179,6 +183,14 @@ class HomeViewModelTest {
         // 홈 테스트에서는 쓰지 않는다.
         override suspend fun getWarehouses(): List<Warehouse> = error("사용하지 않음")
         override suspend fun getStock(sku: String, warehouseCode: String): Stock = error("사용하지 않음")
+        override suspend fun getStocks(
+            keyword: String,
+            statuses: Set<StockStatus>,
+            page: Int,
+            size: Int,
+        ): Page<Stock> = error("사용하지 않음")
+        override suspend fun getStockSummary(): StockSummary = error("사용하지 않음")
+        override suspend fun getStockItemDetail(sku: String): StockItemDetail = error("사용하지 않음")
         override suspend fun fieldOutbound(
             request: FieldOutboundRequest,
             idempotencyKey: String
