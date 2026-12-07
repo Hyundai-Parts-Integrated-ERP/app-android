@@ -132,6 +132,7 @@ internal fun InventoryContent(
                         } else {
                             StockList(
                                 list = list,
+                                isRefreshing = uiState.isRefreshing,
                                 onLoadMore = onLoadMore,
                                 onLoadMoreRetryClick = onLoadMoreRetryClick,
                                 onStockClick = onStockClick,
@@ -157,10 +158,14 @@ private fun CenteredBox(content: @Composable () -> Unit) {
     }
 }
 
-/** 재고 카드 목록. 끝에서 [LOAD_MORE_THRESHOLD]개 안쪽이 보이면 다음 페이지를 부른다. */
+/**
+ * 재고 카드 목록. 끝에서 [LOAD_MORE_THRESHOLD]개 안쪽이 보이면 다음 페이지를 부른다.
+ * 새로고침이나 다음 페이지 조회가 끝나 다시 부를 수 있게 되면, 스크롤하지 않아도 끝 근처인지 다시 본다.
+ */
 @Composable
 private fun StockList(
     list: StockListState.Success,
+    isRefreshing: Boolean,
     onLoadMore: () -> Unit,
     onLoadMoreRetryClick: () -> Unit,
     onStockClick: (Stock) -> Unit,
@@ -173,8 +178,9 @@ private fun StockList(
             lastVisible >= info.totalItemsCount - LOAD_MORE_THRESHOLD
         }
     }
-    LaunchedEffect(isNearEnd) {
-        if (isNearEnd) onLoadMore()
+    val canLoadMore = list.hasNext && !list.isLoadingMore && !list.isLoadMoreFailed && !isRefreshing
+    LaunchedEffect(isNearEnd, canLoadMore) {
+        if (isNearEnd && canLoadMore) onLoadMore()
     }
 
     LazyColumn(

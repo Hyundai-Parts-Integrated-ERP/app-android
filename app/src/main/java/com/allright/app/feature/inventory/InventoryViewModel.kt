@@ -50,6 +50,13 @@ class InventoryViewModel @Inject constructor(
     /** 다음에 부를 페이지 번호(0부터) */
     private var nextPage = 0
 
+    /**
+     * 다음 페이지를 불러도 되면 true. 목록을 다시 부르는 중이거나 검색어 입력을 기다리는 중이면
+     * 곧 첫 페이지로 바뀔 목록이라, 지금 [nextPage]로 이어 붙이면 순서가 어긋난다.
+     */
+    private val canLoadNextPage: Boolean
+        get() = listJob?.isActive != true && searchJob?.isActive != true
+
     init {
         loadSummary()
         loadFirstPage()
@@ -103,13 +110,13 @@ class InventoryViewModel @Inject constructor(
     /** 목록 끝에 닿으면 다음 페이지. 실패한 뒤에는 [onLoadMoreRetry]로만 다시 부른다. */
     fun onLoadMore() {
         val list = _uiState.value.list as? StockListState.Success ?: return
-        if (!list.hasNext || list.isLoadingMore || list.isLoadMoreFailed || listJob?.isActive == true) return
+        if (!list.hasNext || list.isLoadingMore || list.isLoadMoreFailed || !canLoadNextPage) return
         loadNextPage()
     }
 
     fun onLoadMoreRetry() {
         val list = _uiState.value.list as? StockListState.Success ?: return
-        if (!list.isLoadMoreFailed) return
+        if (!list.isLoadMoreFailed || !canLoadNextPage) return
         loadNextPage()
     }
 

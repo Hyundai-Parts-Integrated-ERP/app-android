@@ -262,6 +262,40 @@ class InventoryViewModelTest {
         assertTrue(state.detail is StockDetailState.Success)
     }
 
+    @Test
+    fun `새로고침 중에는 다음 페이지 다시 시도를 막는다`() = runTest {
+        repository.pageSize = 4
+        createViewModel()
+        advanceUntilIdle()
+        viewModel.onLoadMore()
+        advanceUntilIdle()
+        repository.failStocks = true
+        viewModel.onLoadMore()
+        advanceUntilIdle()
+        repository.failStocks = false
+
+        viewModel.onRefresh()
+        viewModel.onLoadMoreRetry()
+        advanceUntilIdle()
+
+        assertEquals(listOf(0, 1, 2, 0), repository.stockCalls.map { it.page })
+        assertEquals(4, stocks.size)
+    }
+
+    @Test
+    fun `검색어 입력을 기다리는 중에는 다음 페이지를 부르지 않는다`() = runTest {
+        repository.pageSize = 4
+        createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onKeywordChange("브레이크")
+        viewModel.onLoadMore()
+        advanceUntilIdle()
+
+        assertEquals(listOf(0, 0), repository.stockCalls.map { it.page })
+        assertEquals(3, stocks.size)
+    }
+
     private data class StockCall(val keyword: String, val statuses: Set<StockStatus>, val page: Int)
 
     /** 부른 횟수와 조건을 기록하고, 정한 조회를 실패시킨다. 나머지는 목업 그대로다. */
