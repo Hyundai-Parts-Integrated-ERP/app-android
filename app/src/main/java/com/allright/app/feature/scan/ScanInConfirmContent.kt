@@ -33,6 +33,7 @@ import com.allright.app.core.designsystem.theme.cardShadow
 import com.allright.app.core.model.DiscrepancyReason
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderLine
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.Warehouse
 import com.allright.app.core.model.WarehouseType
@@ -73,7 +74,7 @@ internal fun ScanInConfirmContent(
             ItemHeader(
                 name = order.soNo,
                 description = listOfNotNull(
-                    "출고 창고 ${order.shippingWarehouseCode}",
+                    order.shippingWarehouseCode?.let { "출고 창고 $it" },
                     order.approvedAt?.let { "승인 ${it.format(DateFormatter)}" },
                 ).joinToString(" · "),
             )
@@ -286,11 +287,26 @@ private val DateFormatter = DateTimeFormatter.ofPattern("M/d")
 private val PreviewOrder = SalesOrder(
     soNo = "SO-2026-0003",
     status = SalesOrderStatus.APPROVED,
+    priority = SalesOrderPriority.NORMAL,
+    desiredDate = null,
     receivingWarehouseCode = "WH-BR-001",
     shippingWarehouseCode = "WH-HQ-001",
+    shippingWarehouseName = "서울 창고",
+    memo = null,
+    requestedBy = "BR002",
+    requestedByName = "정민수",
     requestedAt = OffsetDateTime.of(2026, 5, 22, 10, 0, 0, 0, ZoneOffset.ofHours(9)),
+    approvedByName = "김영희",
     approvedAt = OffsetDateTime.of(2026, 5, 23, 10, 0, 0, 0, ZoneOffset.ofHours(9)),
+    rejectedByName = null,
+    rejectedAt = null,
+    rejectReason = null,
+    rejectMemo = null,
+    canceledByName = null,
+    canceledAt = null,
+    receivedByName = null,
     receivedDate = null,
+    discrepancyReason = null,
     lines = listOf(
         SalesOrderLine(3001, "BAT-12V-60", "배터리 12V 60Ah", "EA", 10, 10, null),
         SalesOrderLine(3002, "BRK-PAD-FR-001", "브레이크 패드 (전륜)", "SET", 8, 8, null),

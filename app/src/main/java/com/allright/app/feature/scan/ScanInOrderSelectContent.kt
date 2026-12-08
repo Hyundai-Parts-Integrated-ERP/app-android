@@ -27,6 +27,7 @@ import com.allright.app.core.designsystem.component.AllRightBackTopBar
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
 import java.time.OffsetDateTime
@@ -121,8 +122,8 @@ private fun ScanInOrderSelectContentPreview() {
             uiState = ScanInUiState(
                 step = ScanInStep.SelectOrder,
                 orderOptions = listOf(
-                    SalesOrderSummary("SO-2026-0002", SalesOrderStatus.APPROVED, requestedAt.minusDays(7), 2, 25),
-                    SalesOrderSummary("SO-2026-0003", SalesOrderStatus.APPROVED, requestedAt, 2, 18),
+                    previewSummary("SO-2026-0002", requestedAt.minusDays(7), "브레이크 패드 (후륜)", totalQuantity = 25),
+                    previewSummary("SO-2026-0003", requestedAt, "배터리 12V 60Ah", totalQuantity = 18),
                 ),
             ),
             onBack = {},
@@ -130,3 +131,17 @@ private fun ScanInOrderSelectContentPreview() {
         )
     }
 }
+
+private fun previewSummary(soNo: String, requestedAt: OffsetDateTime, itemName: String, totalQuantity: Int) =
+    SalesOrderSummary(
+        soNo = soNo,
+        status = SalesOrderStatus.APPROVED,
+        priority = SalesOrderPriority.NORMAL,
+        requestedByName = "정민수",
+        requestedAt = requestedAt,
+        desiredDate = null,
+        representativeItemName = itemName,
+        lineCount = 2,
+        totalQuantity = totalQuantity,
+        statusChangedAt = requestedAt.plusDays(1),
+    )

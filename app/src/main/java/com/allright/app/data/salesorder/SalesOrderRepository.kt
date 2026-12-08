@@ -1,21 +1,61 @@
 package com.allright.app.data.salesorder
 
+import com.allright.app.core.model.Page
 import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrder
+import com.allright.app.core.model.SalesOrderCounts
+import com.allright.app.core.model.SalesOrderCreateRequest
+import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
 import com.allright.app.core.network.ApiException
+import kotlinx.coroutines.flow.Flow
 
-/** 지점 발주 조회와 도착 입고 확인. 실패하면 [ApiException]을 던진다. */
+/** 지점 발주 요청·조회·취소와 도착 입고 확인. 실패하면 [ApiException]을 던진다. */
 interface SalesOrderRepository {
 
+    /** 이 앱에서 발주를 바꾸면(요청, 취소, 도착 확정) 한 번씩 알린다. 발주 목록·상세가 다시 불러올 때 쓴다. */
+    val orderChanges: Flow<Unit>
+
     /**
-     * `GET /api/v1/sales/sales-orders?statuses={입고 대기}&sku=` (Sales 트래커 #3).
+     * `GET /api/v1/sales/sales-orders?statuses=APPROVED&sku=` (Sales 트래커 #3).
      * [sku] 부품이 든 자기 지점 입고 대기 발주. 오래된 발주부터 준다.
      */
     suspend fun getArrivalWaitingOrders(sku: String): List<SalesOrderSummary>
 
+    /**
+     * `GET /api/v1/sales/sales-orders?keyword=&statuses=&sku=&page=&size=` (Sales 트래커 #3).
+     * 서버가 자기 지점 발주만 준다. 기간은 서버 기본값(최근 90일)이고 요청일 최신순이다.
+     * [keyword]는 발주 번호·부품명 부분 일치, [sku]가 있으면 그 부품이 든 발주만 준다.
+     * 서버는 상태를 빼면 취소·반려를 숨겨서 [statuses]는 항상 채워 보낸다. [page]는 0부터 센다.
+     */
+    suspend fun getOrders(
+        keyword: String,
+        statuses: Set<SalesOrderStatus>,
+        sku: String? = null,
+        page: Int,
+        size: Int,
+    ): Page<SalesOrderSummary>
+
+    /**
+     * `GET /api/v1/sales/sales-orders/summary` (Sales 트래커 #6). 자기 지점 상태별 발주 수.
+     * 팀 명세에는 진행 중·승인 대기·입고 대기·지연 건수만 있어 전체·완료·취소·반려 건수는 서버에 요청한다.
+     */
+    suspend fun getOrderCounts(): SalesOrderCounts
+
     /** `GET /api/v1/sales/sales-orders/{soNo}` (Sales 트래커 #2). 다른 지점 발주면 SALES_ORDER_NOT_FOUND. */
     suspend fun getOrder(soNo: String): SalesOrder
+
+    /**
+     * `POST /api/v1/sales/sales-orders` (Sales 트래커 #1). 임시저장 없이 바로 승인 대기(REQUESTED)가 된다.
+     * 같은 [idempotencyKey]로 다시 보내면 서버가 처음 결과를 돌려줘서 두 번 요청되지 않는다.
+     */
+    suspend fun createOrder(request: SalesOrderCreateRequest, idempotencyKey: String): SalesOrder
+
+    /**
+     * `POST /api/v1/sales/sales-orders/{soNo}/cancel` (Sales 트래커 #9). 승인 전 요청만 취소된다.
+     * [version]이 서버와 다르면 CONCURRENT_MODIFICATION.
+     */
+    suspend fun cancelOrder(soNo: String, version: Long, idempotencyKey: String): SalesOrder
 
     /**
      * `POST /api/v1/sales/sales-orders/{soNo}/receive` (Sales 트래커 #12).

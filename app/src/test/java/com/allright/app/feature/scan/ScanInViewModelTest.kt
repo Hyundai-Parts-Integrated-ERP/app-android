@@ -9,6 +9,7 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.item.FakeItemRepository
 import com.allright.app.data.salesorder.SalesOrderRepository
+import com.allright.app.data.salesorder.toSummary
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -352,9 +353,7 @@ class ScanInViewModelTest {
         private val fake: SalesOrderRepository,
     ) : SalesOrderRepository by fake {
         override suspend fun getArrivalWaitingOrders(sku: String): List<SalesOrderSummary> =
-            listOf("SO-2026-0002", "SO-2026-0003").map { fake.getOrder(it) }.map {
-                SalesOrderSummary(it.soNo, it.status, it.requestedAt, it.lines.size, it.lines.sumOf { line -> line.requestedQuantity })
-            }
+            listOf("SO-2026-0002", "SO-2026-0003").map { fake.getOrder(it).toSummary() }
     }
 
     /** 첫 확정에 "처리 중(503)"으로 답하고, 보낸 키를 모두 기록한다. 나머지는 목업 그대로다. */
