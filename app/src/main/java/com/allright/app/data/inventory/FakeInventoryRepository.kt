@@ -89,8 +89,10 @@ class FakeInventoryRepository @Inject constructor(
     override suspend fun getStock(sku: String, warehouseCode: String): Stock {
         delay(FAKE_DELAY_MILLIS)
         if (warehouseCode != warehouse.code) throw warehouseNotFound()
-        return stocks[sku]?.withItemActive()
-            ?: throw ApiException(404, ErrorCode.ITEM_NOT_FOUND, "부품을 찾을 수 없습니다.")
+        stocks[sku]?.let { return it.withItemActive() }
+        // 서버처럼 재고 행이 없는 부품은 수량 0으로 준다. 안전재고는 부품 기본값을 쓴다.
+        val item = items.find(sku) ?: throw ApiException(404, ErrorCode.ITEM_NOT_FOUND, "부품을 찾을 수 없습니다.")
+        return stock(item.sku, item.name, item.unit, quantity = 0, safetyStock = item.safetyStock).withItemActive()
     }
 
     override suspend fun getStocks(

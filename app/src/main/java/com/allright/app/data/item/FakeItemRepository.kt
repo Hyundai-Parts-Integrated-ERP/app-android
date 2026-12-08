@@ -1,6 +1,7 @@
 package com.allright.app.data.item
 
 import com.allright.app.core.model.Item
+import com.allright.app.core.model.Page
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import kotlinx.coroutines.delay
@@ -8,8 +9,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 서버 없이 화면을 만들기 위한 목업 저장소. 부품 11개를 둔다.
- * 지점 재고가 있는 시드 부품 9종과 팀 API 예시 부품(HMC-EN-10042), 사용 중지 부품(OIL-FLT-OLD-01)이다.
+ * 서버 없이 화면을 만들기 위한 목업 저장소. 부품 12개를 둔다.
+ * 지점 재고가 있는 시드 부품 9종과 팀 API 예시 부품(HMC-EN-10042), 사용 중지 부품(OIL-FLT-OLD-01),
+ * 지점 재고가 없는 시드 부품(BRK-DSC-FR-001)이다.
  *
  * | 부품 코드 | 바코드 | 내 지점 재고 | 비고 |
  * |---|---|---|---|
@@ -24,6 +26,7 @@ import javax.inject.Singleton
  * | AIR-FLT-002 | 없음 | 28 EA | 일반 |
  * | WPR-BLD-24 | 없음 | 18 EA | 일반 |
  * | WSH-FLU-2L | 없음 | 38 EA | 일반 |
+ * | BRK-DSC-FR-001 | 없음 | 재고 행 없음 | SO-2026-0007(반려) |
  */
 @Singleton
 class FakeItemRepository @Inject constructor() : ItemRepository {
@@ -40,6 +43,7 @@ class FakeItemRepository @Inject constructor() : ItemRepository {
         Item("AIR-FLT-002", "에어필터", "엔진/필터", "EA", 60, null, active = true),
         Item("WPR-BLD-24", "와이퍼 블레이드 24인치", "외장·기타", "EA", 40, null, active = true),
         Item("WSH-FLU-2L", "워셔액 2L", "외장·기타", "EA", 50, null, active = true),
+        Item("BRK-DSC-FR-001", "브레이크 디스크 (전륜)", "제동", "EA", 10, null, active = true),
     )
 
     /** 다른 목업 저장소가 부품 정보를 볼 때 쓴다. 서버에서는 재고 서비스가 부품 서비스에 묻는 일이다. */
@@ -51,6 +55,22 @@ class FakeItemRepository @Inject constructor() : ItemRepository {
         return items.firstOrNull { it.sku == value }
             ?: items.firstOrNull { it.barcode == value }
             ?: throw ApiException(404, ErrorCode.ITEM_NOT_FOUND, "부품을 찾을 수 없습니다.")
+    }
+
+    override suspend fun searchItems(keyword: String, page: Int, size: Int): Page<Item> {
+        delay(FAKE_DELAY_MILLIS)
+        val word = keyword.trim()
+        val matched = items
+            .filter { it.active }
+            .filter { word.isEmpty() || it.sku.contains(word, ignoreCase = true) || it.name.contains(word, ignoreCase = true) }
+            .sortedBy { it.sku }
+        return Page(
+            content = matched.drop(page * size).take(size),
+            page = page,
+            size = size,
+            totalElements = matched.size.toLong(),
+            totalPages = (matched.size + size - 1) / size,
+        )
     }
 
     private companion object {

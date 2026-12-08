@@ -5,6 +5,7 @@ import com.allright.app.core.network.ErrorCode
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -31,5 +32,27 @@ class FakeItemRepositoryTest {
         } catch (e: ApiException) {
             assertEquals(ErrorCode.ITEM_NOT_FOUND, e.code)
         }
+    }
+
+    @Test
+    fun `부품명이나 부품 코드로 사용 중인 부품만 찾는다`() = runTest {
+        val byName = repository.searchItems(keyword = "브레이크", page = 0, size = 20)
+        val byCode = repository.searchItems(keyword = "oil-flt", page = 0, size = 20)
+
+        assertEquals(
+            listOf("BRK-DSC-FR-001", "BRK-FLU-DOT4-1L", "BRK-PAD-FR-001", "BRK-PAD-RR-001"),
+            byName.content.map { it.sku },
+        )
+        // 사용 중지된 OIL-FLT-OLD-01은 나오지 않는다.
+        assertEquals(listOf("OIL-FLT-001"), byCode.content.map { it.sku })
+    }
+
+    @Test
+    fun `검색어가 없으면 사용 중인 부품을 모두 페이지로 준다`() = runTest {
+        val first = repository.searchItems(keyword = "", page = 0, size = 10)
+
+        assertEquals(11L, first.totalElements)
+        assertEquals(10, first.content.size)
+        assertTrue(first.hasNext)
     }
 }
