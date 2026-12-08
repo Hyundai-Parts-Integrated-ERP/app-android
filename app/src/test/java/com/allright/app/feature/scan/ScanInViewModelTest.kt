@@ -180,7 +180,7 @@ class ScanInViewModelTest {
     }
 
     @Test
-    fun `다른 사용자가 먼저 확정했으면 안내하고 처음 스캔으로 돌아간다`() = runTest {
+    fun `다른 사용자가 먼저 처리했으면 안내하고 처음 스캔으로 돌아간다`() = runTest {
         scan("BRK-PAD-FR-001")
         viewModel.onSubmitClick()
         // 같은 지점의 다른 정비사가 먼저 확정했다.
@@ -195,7 +195,7 @@ class ScanInViewModelTest {
 
         assertEquals(ScanInStep.Scan, state.step)
         assertNull(state.order)
-        assertEquals("다른 사용자가 먼저 도착을 확정했습니다", state.message)
+        assertEquals("이미 입고됐거나 취소된 발주입니다", state.message)
     }
 
     @Test

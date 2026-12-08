@@ -288,12 +288,12 @@ class ScanInViewModel @Inject constructor(
 
     private fun handleSubmitError(e: ApiException) {
         when (e.code) {
-            ErrorCode.ALREADY_RECEIVED -> reset(message = MESSAGE_ALREADY_RECEIVED)
+            ErrorCode.INVALID_STATE_TRANSITION -> reset(message = MESSAGE_ALREADY_PROCESSED)
             ErrorCode.SALES_ORDER_NOT_FOUND -> reset(message = MESSAGE_ORDER_NOT_FOUND)
             ErrorCode.DISCREPANCY_REASON_REQUIRED -> _uiState.update {
                 it.copy(isSubmitting = false, reasonError = MESSAGE_REASON_REQUIRED)
             }
-            ErrorCode.QUANTITY_EXCEEDS_SHIPPED -> showSubmitMessage(MESSAGE_QUANTITY_EXCEEDED)
+            ErrorCode.QUANTITY_EXCEEDS_APPROVED -> showSubmitMessage(MESSAGE_QUANTITY_EXCEEDED)
             ErrorCode.STOCK_COMMAND_BUSY, ErrorCode.STOCK_RESULT_PENDING -> showSubmitMessage(MESSAGE_PENDING)
             ErrorCode.FORBIDDEN -> showSubmitMessage(MESSAGE_FORBIDDEN)
             else -> showSubmitMessage(MESSAGE_UNKNOWN)
@@ -332,7 +332,8 @@ class ScanInViewModel @Inject constructor(
         const val MESSAGE_ORDER_NOT_FOUND = "발주를 찾을 수 없습니다. 다시 스캔해 주세요"
         const val MESSAGE_REASON_REQUIRED = "도착 수량이 다른 부품이 있습니다. 차이 사유를 골라 주세요"
         const val MESSAGE_MEMO_REQUIRED = "사유가 기타면 메모를 적어 주세요"
-        const val MESSAGE_ALREADY_RECEIVED = "다른 사용자가 먼저 도착을 확정했습니다"
+        /** 다른 사용자가 먼저 도착을 확정했거나 본사가 승인을 취소했다. */
+        const val MESSAGE_ALREADY_PROCESSED = "이미 입고됐거나 취소된 발주입니다"
         const val MESSAGE_QUANTITY_EXCEEDED = "도착 수량이 승인 수량보다 많습니다. 다시 확인해 주세요"
         const val MESSAGE_PENDING = "재고를 반영하는 중입니다. 잠시 뒤 다시 확정해 주세요"
         const val MESSAGE_FORBIDDEN = "입고 권한이 없습니다"

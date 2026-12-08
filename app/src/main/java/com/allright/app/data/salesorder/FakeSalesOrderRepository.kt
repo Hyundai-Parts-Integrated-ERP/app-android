@@ -197,11 +197,8 @@ class FakeSalesOrderRepository @Inject constructor(
         processedRequests[idempotencyKey]?.let { return it }
 
         val order = orders[soNo] ?: throw orderNotFound()
-        if (order.status == SalesOrderStatus.RECEIVED) {
-            throw ApiException(409, ErrorCode.ALREADY_RECEIVED, "이미 입고 확인된 발주입니다.")
-        }
         if (order.status != SalesOrderStatus.ARRIVAL_WAITING) {
-            throw ApiException(400, ErrorCode.VALIDATION_ERROR, "입고할 수 없는 상태입니다.")
+            throw ApiException(409, ErrorCode.INVALID_STATE_TRANSITION, "입고할 수 없는 상태입니다.")
         }
         if (request.receivingWarehouseCode != order.receivingWarehouseCode) {
             throw ApiException(404, ErrorCode.WAREHOUSE_NOT_FOUND, "창고를 찾을 수 없습니다.")
@@ -214,7 +211,7 @@ class FakeSalesOrderRepository @Inject constructor(
         val lines = order.lines.map { line ->
             val quantity = received.getValue(line.lineId)
             if (quantity > (line.approvedQuantity ?: 0)) {
-                throw ApiException(400, ErrorCode.QUANTITY_EXCEEDS_SHIPPED, "도착 수량이 승인 수량보다 많습니다.")
+                throw ApiException(400, ErrorCode.QUANTITY_EXCEEDS_APPROVED, "도착 수량이 승인 수량보다 많습니다.")
             }
             line.copy(receivedQuantity = quantity)
         }

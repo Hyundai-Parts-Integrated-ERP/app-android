@@ -108,10 +108,10 @@ class FakeSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `이미 입고된 발주를 다른 키로 보내면 ALREADY_RECEIVED를 던진다`() = runTest {
+    fun `이미 입고된 발주를 다른 키로 보내면 INVALID_STATE_TRANSITION을 던진다`() = runTest {
         repository.receive("SO-2026-0003", request(), idempotencyKey = "key-1")
 
-        assertError(ErrorCode.ALREADY_RECEIVED) {
+        assertError(ErrorCode.INVALID_STATE_TRANSITION) {
             repository.receive("SO-2026-0003", request(), idempotencyKey = "key-2")
         }
     }
@@ -135,8 +135,8 @@ class FakeSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `승인 수량보다 많으면 QUANTITY_EXCEEDS_SHIPPED를 던진다`() = runTest {
-        assertError(ErrorCode.QUANTITY_EXCEEDS_SHIPPED) {
+    fun `승인 수량보다 많으면 QUANTITY_EXCEEDS_APPROVED를 던진다`() = runTest {
+        assertError(ErrorCode.QUANTITY_EXCEEDS_APPROVED) {
             repository.receive("SO-2026-0003", request(brakePad = 9), idempotencyKey = "key-1")
         }
     }
