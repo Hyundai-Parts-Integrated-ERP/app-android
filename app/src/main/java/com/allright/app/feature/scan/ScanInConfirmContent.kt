@@ -307,7 +307,7 @@ private fun ScanInConfirmContentPreview() {
             uiState = ScanInUiState(
                 step = ScanInStep.Confirm,
                 order = PreviewOrder,
-                warehouse = Warehouse("WH-BR-001", "서울 강남지점", WarehouseType.BRANCH, active = true),
+                warehouse = Warehouse("WH-BR-001", "서울 강남지점", WarehouseType.BRANCH, "WH-HQ-001", active = true),
                 receivedDate = LocalDate.of(2026, 12, 6),
                 receivedQuantities = mapOf(1 to 10, 2 to 6),
                 checkedLineNos = setOf(2),

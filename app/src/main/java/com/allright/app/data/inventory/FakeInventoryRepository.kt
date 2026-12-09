@@ -30,7 +30,7 @@ import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
- * 서버 없이 화면을 만들기 위한 목업 저장소. 지점 창고 하나와 재고를 메모리에 둔다.
+ * 서버 없이 화면을 만들기 위한 목업 저장소. 지점 창고 하나와 그 담당 본사 창고, 지점 재고를 메모리에 둔다.
  * 출고하면 재고가 줄고, 발주 도착을 확정하면 재고가 는다. 둘 다 최근 활동 맨 앞에 쌓인다.
  * 앱을 다시 켜면 처음으로 돌아간다.
  *
@@ -44,7 +44,10 @@ class FakeInventoryRepository @Inject constructor(
     private val items: FakeItemRepository,
 ) : InventoryRepository {
 
-    private val warehouse = Warehouse("WH-BR-001", "서울 강남지점", WarehouseType.BRANCH, active = true)
+    private val warehouse = Warehouse("WH-BR-001", "서울 강남지점", WarehouseType.BRANCH, "WH-HQ-001", active = true)
+
+    /** 강남지점의 담당 본사 창고. 서버처럼 창고 목록에 함께 준다. */
+    private val supplyWarehouse = Warehouse("WH-HQ-001", "서울 창고", WarehouseType.HQ, null, active = true)
 
     /** 부품 코드 -> 재고. 시드 `WH-BR-001`의 9종에 확인용 부품 2종을 더했다. */
     private val stocks = mutableMapOf(
@@ -83,7 +86,7 @@ class FakeInventoryRepository @Inject constructor(
 
     override suspend fun getWarehouses(): List<Warehouse> {
         delay(FAKE_DELAY_MILLIS)
-        return listOf(warehouse)
+        return listOf(warehouse, supplyWarehouse).sortedBy { it.code }
     }
 
     override suspend fun getStock(sku: String, warehouseCode: String): Stock {

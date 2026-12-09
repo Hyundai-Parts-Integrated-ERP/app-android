@@ -191,4 +191,13 @@ class FakeInventoryRepositoryTest {
         assertEquals(10, stock.safetyStock)
         assertEquals("브레이크 디스크 (전륜)", stock.itemName)
     }
+
+    @Test
+    fun `창고 목록은 지점 창고와 담당 본사 창고를 준다`() = runTest {
+        val warehouses = repository.getWarehouses()
+
+        assertEquals(listOf("WH-BR-001", "WH-HQ-001"), warehouses.map { it.code })
+        assertEquals("WH-HQ-001", warehouses.first().supplyWarehouseCode)
+        assertEquals("서울 창고", warehouses.last().name)
+    }
 }
