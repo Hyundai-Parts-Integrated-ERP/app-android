@@ -1,6 +1,5 @@
 package com.allright.app.feature.order
 
-import androidx.lifecycle.SavedStateHandle
 import com.allright.app.core.model.Page
 import com.allright.app.core.model.SalesOrderCounts
 import com.allright.app.core.model.SalesOrderCreateLine
@@ -19,7 +18,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,14 +33,13 @@ class OrderListViewModelTest {
 
     private val fakes = FakeStockAndOrders(clock = FIXED_CLOCK)
     private val repository = CountingRepository(fakes.salesOrders)
-    private val savedStateHandle = SavedStateHandle()
 
     private lateinit var viewModel: OrderListViewModel
     private val state get() = viewModel.uiState.value
     private val orders get() = (state.list as OrderListState.Success).orders.map { it.soNumber }
 
     private fun createViewModel() {
-        viewModel = OrderListViewModel(StubAuthRepository(), repository, savedStateHandle)
+        viewModel = OrderListViewModel(StubAuthRepository(), repository)
     }
 
     @Test
@@ -204,31 +201,31 @@ class OrderListViewModelTest {
     }
 
     @Test
-    fun `다른 화면이 탭을 정해 열면 그 탭만 한 번 조회한다`() = runTest {
-        savedStateHandle[ORDER_LIST_FILTER_KEY] = OrderFilter.ACTIVE.name
-        createViewModel()
-        advanceUntilIdle()
-
-        assertEquals(OrderFilter.ACTIVE, state.filter)
-        assertEquals(1, repository.listCalls.size)
-        assertEquals(OrderFilter.ACTIVE.statuses, repository.listCalls.single().statuses)
-        assertNull(savedStateHandle.get<String>(ORDER_LIST_FILTER_KEY))
-    }
-
-    @Test
-    fun `화면이 있을 때 탭을 정해 오면 검색어를 지우고 그 탭으로 바꾼다`() = runTest {
+    fun `다른 화면이 탭을 정해 주면 검색어를 지우고 그 탭으로 바꾼다`() = runTest {
         createViewModel()
         advanceUntilIdle()
         viewModel.onKeywordChange("배터리")
         advanceUntilIdle()
 
-        savedStateHandle[ORDER_LIST_FILTER_KEY] = OrderFilter.ACTIVE.name
+        viewModel.onFilterRequest(OrderFilter.ACTIVE)
         advanceUntilIdle()
 
         assertEquals(OrderFilter.ACTIVE, state.filter)
         assertEquals("", state.keyword)
-        assertEquals("", repository.listCalls.last().keyword)
-        assertNull(savedStateHandle.get<String>(ORDER_LIST_FILTER_KEY))
+        assertEquals("" to OrderFilter.ACTIVE.statuses, repository.listCalls.last().let { it.keyword to it.statuses })
+    }
+
+    @Test
+    fun `이미 그 탭이고 검색어가 없으면 다시 부르지 않는다`() = runTest {
+        createViewModel()
+        advanceUntilIdle()
+        viewModel.onFilterSelect(OrderFilter.ACTIVE)
+        advanceUntilIdle()
+
+        viewModel.onFilterRequest(OrderFilter.ACTIVE)
+        advanceUntilIdle()
+
+        assertEquals(2, repository.listCalls.size)
     }
 
     private data class ListCall(val keyword: String, val statuses: Set<SalesOrderStatus>, val page: Int)

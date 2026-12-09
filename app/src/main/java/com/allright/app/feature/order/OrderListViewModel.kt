@@ -1,6 +1,5 @@
 package com.allright.app.feature.order
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.allright.app.core.model.Page
@@ -14,16 +13,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-/**
- * 다른 화면이 발주 현황을 열면서 고를 탭. 발주 현황 화면 기록의 [SavedStateHandle]에
- * [OrderFilter] 이름을 넣으면 그 탭으로 바꾼다. 예: 홈 "도착 대기" → 진행 중
- */
-const val ORDER_LIST_FILTER_KEY = "orderListFilter"
 
 /**
  * M-ORDER-LIST. 들어올 때 건수와 첫 페이지를 한 번씩 불러온다. 탭 이동·화면 회전에는 다시 부르지 않는다.
@@ -35,7 +27,6 @@ const val ORDER_LIST_FILTER_KEY = "orderListFilter"
 class OrderListViewModel @Inject constructor(
     authRepository: AuthRepository,
     private val salesOrderRepository: SalesOrderRepository,
-    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -59,24 +50,12 @@ class OrderListViewModel @Inject constructor(
         get() = listJob?.isActive != true && searchJob?.isActive != true
 
     init {
-        savedStateHandle.get<String>(ORDER_LIST_FILTER_KEY)?.let { name ->
-            _uiState.update { it.copy(filter = OrderFilter.valueOf(name)) }
-            savedStateHandle[ORDER_LIST_FILTER_KEY] = null
-        }
         loadCounts()
         loadFirstPage()
         viewModelScope.launch {
             salesOrderRepository.orderChanges.collect {
                 loadCounts()
                 loadFirstPage(showLoading = false)
-            }
-        }
-        // 화면이 이미 있을 때(탭 상태를 되살린 경우) 다른 화면이 넣은 탭을 받는다.
-        viewModelScope.launch {
-            savedStateHandle.getStateFlow<String?>(ORDER_LIST_FILTER_KEY, null).filterNotNull().collect { name ->
-                savedStateHandle[ORDER_LIST_FILTER_KEY] = null
-                _uiState.update { it.copy(keyword = "") }
-                onFilterSelect(OrderFilter.valueOf(name))
             }
         }
     }
@@ -95,6 +74,15 @@ class OrderListViewModel @Inject constructor(
         if (filter == _uiState.value.filter) return
         _uiState.update { it.copy(filter = filter) }
         searchJob?.cancel()
+        loadFirstPage()
+    }
+
+    /** 다른 화면이 정해 준 탭으로 바꾼다(홈 "도착 대기" → 진행 중). 검색어는 지운다. */
+    fun onFilterRequest(filter: OrderFilter) {
+        val state = _uiState.value
+        if (state.filter == filter && state.keyword.isEmpty()) return
+        searchJob?.cancel()
+        _uiState.update { it.copy(keyword = "", filter = filter) }
         loadFirstPage()
     }
 

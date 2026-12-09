@@ -40,15 +40,25 @@ import java.time.LocalDate
  * M-ORDER-LIST 발주 현황. 카드를 누르면 상세로, 입고 대기 카드의 "입고 확인"은 도착 확인으로 간다.
  *
  * @param onReceiveClick 입고 대기 발주의 도착 확인을 연다.
+ * @param requestedFilter 다른 화면이 정해 준 탭(홈 "도착 대기" → 진행 중). 바꾼 뒤 [onRequestedFilterHandled]를 부른다.
  */
 @Composable
 fun OrderListScreen(
     onOrderClick: (soNumber: String) -> Unit,
     onReceiveClick: (soNumber: String) -> Unit,
     onRequestClick: () -> Unit,
+    requestedFilter: OrderFilter? = null,
+    onRequestedFilterHandled: () -> Unit = {},
     viewModel: OrderListViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(requestedFilter) {
+        requestedFilter?.let {
+            viewModel.onFilterRequest(it)
+            onRequestedFilterHandled()
+        }
+    }
 
     OrderListContent(
         uiState = uiState,
