@@ -13,11 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.allright.app.core.designsystem.component.AllRightBadge
@@ -27,11 +23,9 @@ import com.allright.app.core.designsystem.component.AllRightButtonStyle
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
-import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAccessor
 
@@ -45,22 +39,6 @@ internal val SalesOrderStatus.label: String
         SalesOrderStatus.RECEIVED -> "입고 완료"
         SalesOrderStatus.REJECTED -> "반려"
         SalesOrderStatus.CANCELED -> "취소"
-    }
-
-/** 상태가 바뀐 일을 부르는 말. 카드의 "05-23 승인"에 쓴다. 요청 상태는 없다. */
-internal val SalesOrderStatus.changeLabel: String?
-    get() = when (this) {
-        SalesOrderStatus.REQUESTED -> null
-        SalesOrderStatus.APPROVED -> "승인"
-        SalesOrderStatus.RECEIVED -> "입고"
-        SalesOrderStatus.REJECTED -> "반려"
-        SalesOrderStatus.CANCELED -> "취소"
-    }
-
-internal val SalesOrderPriority.label: String
-    get() = when (this) {
-        SalesOrderPriority.NORMAL -> "일반"
-        SalesOrderPriority.URGENT -> "긴급"
     }
 
 /** 상태 배지(피그마 Badge). 승인 대기는 테두리, 입고 대기는 파랑, 반려는 빨강, 나머지는 회색이다. */
@@ -109,7 +87,7 @@ internal fun OrderCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = order.soNo,
+                text = order.soNumber,
                 modifier = Modifier.weight(1f),
                 style = typography.label,
                 color = colors.text3,
@@ -124,19 +102,7 @@ internal fun OrderCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = buildAnnotatedString {
-                    if (order.priority == SalesOrderPriority.URGENT) {
-                        withStyle(SpanStyle(color = colors.red, fontWeight = FontWeight.Bold)) {
-                            append(SalesOrderPriority.URGENT.label)
-                        }
-                        append(" · ")
-                    }
-                    append(order.summaryText)
-                },
-                style = typography.label,
-                color = colors.text3,
-            )
+            Text(text = order.summaryText, style = typography.label, color = colors.text3)
         }
         if (order.status == SalesOrderStatus.ARRIVAL_WAITING) {
             AllRightButton(text = "입고 확인", onClick = onReceiveClick, style = AllRightButtonStyle.Accent)
@@ -148,18 +114,18 @@ internal fun OrderCard(
 internal val SalesOrderSummary.title: String
     get() = if (lineCount > 1) "$representativeItemName 외 ${lineCount - 1}건" else representativeItemName
 
-/** 카드 아래 줄. 예: "05-22 요청 · 05-23 승인 · 정민수" */
+/** 카드 아래 줄. 예: "05-22 요청 · 05-23 승인". 서버에는 승인일과 입고일만 있다. */
 private val SalesOrderSummary.summaryText: String
     get() = listOfNotNull(
         "${requestedAt.toMonthDayText()} 요청",
-        status.changeLabel?.let { label -> statusChangedAt?.let { "${it.toMonthDayText()} $label" } },
-        requestedByName,
+        approvedAt?.let { "${it.toMonthDayText()} 승인" },
+        receivedAt?.let { "${it.toMonthDayText()} 입고" },
     ).joinToString(" · ")
 
 @Preview(showBackground = true, backgroundColor = 0xFFF7F8FD)
 @Composable
 private fun OrderCardPreview() {
-    val requestedAt = OffsetDateTime.of(2026, 5, 22, 10, 0, 0, 0, ZoneOffset.ofHours(9))
+    val requestedAt = LocalDate.of(2026, 5, 22)
     AllRightTheme {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -167,16 +133,16 @@ private fun OrderCardPreview() {
         ) {
             OrderCard(
                 order = SalesOrderSummary(
-                    "SO-2026-0003", SalesOrderStatus.APPROVED, SalesOrderPriority.NORMAL, "정민수", requestedAt,
-                    null, "배터리 12V 60Ah", 2, 18, requestedAt.plusDays(1),
+                    "SO-2026-0003", SalesOrderStatus.APPROVED, requestedAt, requestedAt.plusDays(1), null,
+                    "BR002", 1_258_000, "배터리 12V 60Ah", 2, 18,
                 ),
                 onClick = {},
                 onReceiveClick = {},
             )
             OrderCard(
                 order = SalesOrderSummary(
-                    "SO-2026-0004", SalesOrderStatus.REQUESTED, SalesOrderPriority.URGENT, "한미영",
-                    requestedAt.plusDays(3), null, "엔진오일 5W-30 1L", 1, 30, null,
+                    "SO-2026-0004", SalesOrderStatus.REQUESTED, requestedAt.plusDays(3), null, null,
+                    "BR003", 255_000, "엔진오일 5W-30 1L", 1, 30,
                 ),
                 onClick = {},
                 onReceiveClick = {},

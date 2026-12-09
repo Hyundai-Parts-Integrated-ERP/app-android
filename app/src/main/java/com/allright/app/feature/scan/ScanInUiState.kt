@@ -17,8 +17,8 @@ enum class ScanInStep { Scan, SelectOrder, Confirm, Done }
  * @property orderOptions 스캔한 부품이 든 입고 대기 발주. 두 건 이상일 때 발주 선택 단계에서 보여 준다.
  * @property order 도착을 확인하는 발주. 발주를 고른 뒤부터 있다.
  * @property warehouse 부품을 받을 자기 지점 창고
- * @property receivedQuantities 줄(lineId)별 도착 수량. 처음에는 승인 수량이다.
- * @property checkedLineIds 스캔으로 확인한 줄
+ * @property receivedQuantities 줄(lineNo)별 도착 수량. 처음에는 승인 수량이다.
+ * @property checkedLineNos 스캔으로 확인한 줄
  * @property message 한 번 보여 주고 지우는 안내(토스트)
  */
 @Immutable
@@ -32,8 +32,8 @@ data class ScanInUiState(
     val order: SalesOrder? = null,
     val warehouse: Warehouse? = null,
     val receivedDate: LocalDate? = null,
-    val receivedQuantities: Map<Long, Int> = emptyMap(),
-    val checkedLineIds: Set<Long> = emptySet(),
+    val receivedQuantities: Map<Int, Int> = emptyMap(),
+    val checkedLineNos: Set<Int> = emptySet(),
     val discrepancyReason: DiscrepancyReason? = null,
     val reasonError: String? = null,
     val memo: String = "",
@@ -46,23 +46,22 @@ data class ScanInUiState(
     val lines: List<SalesOrderLine> get() = order?.lines.orEmpty()
 
     /** 도착 수량이 승인 수량과 다른 줄 수. 하나라도 있으면 차이 사유가 필요하다. */
-    val discrepancyCount: Int get() = lines.count { receivedQuantityOf(it) != it.approvedQuantityOrZero }
+    val discrepancyCount: Int get() = lines.count { receivedQuantityOf(it) != it.quantity }
 
     val hasDiscrepancy: Boolean get() = discrepancyCount > 0
 
     /** 아직 스캔으로 확인하지 않은 줄 수 */
-    val uncheckedCount: Int get() = lines.count { it.lineId !in checkedLineIds }
+    val uncheckedCount: Int get() = lines.count { it.lineNo !in checkedLineNos }
 
-    val totalApproved: Int get() = lines.sumOf { it.approvedQuantityOrZero }
+    /** 승인 수량 합. 본사는 수량을 고치지 않아서 요청 수량과 같다. */
+    val totalApproved: Int get() = lines.sumOf { it.quantity }
 
     val totalReceived: Int get() = lines.sumOf { receivedQuantityOf(it) }
 
     val canSubmit: Boolean get() = order != null && warehouse != null && !isSubmitting
 
-    fun receivedQuantityOf(line: SalesOrderLine): Int = receivedQuantities[line.lineId] ?: line.approvedQuantityOrZero
+    fun receivedQuantityOf(line: SalesOrderLine): Int = receivedQuantities[line.lineNo] ?: line.quantity
 }
-
-internal val SalesOrderLine.approvedQuantityOrZero: Int get() = approvedQuantity ?: 0
 
 /** 차이 사유를 화면에 쓰는 글자로 바꾼다. */
 internal val DiscrepancyReason.label: String get() = when (this) {

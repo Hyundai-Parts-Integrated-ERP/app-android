@@ -10,7 +10,10 @@ import com.allright.app.core.model.SalesOrderSummary
 import com.allright.app.core.network.ApiException
 import kotlinx.coroutines.flow.Flow
 
-/** 지점 발주 요청·조회·취소와 도착 입고 확인. 실패하면 [ApiException]을 던진다. */
+/**
+ * 지점 발주 요청·조회·취소와 도착 입고 확인. 실패하면 [ApiException]을 던진다.
+ * 서버(server-sales)에는 발주 요청 작성만 있고, 나머지는 팀 노션 Sales 명세의 경로로 둔다.
+ */
 interface SalesOrderRepository {
 
     /** 이 앱에서 발주를 바꾸면(요청, 취소, 도착 확정) 한 번씩 알린다. 발주 목록·상세가 다시 불러올 때 쓴다. */
@@ -42,24 +45,25 @@ interface SalesOrderRepository {
      */
     suspend fun getOrderCounts(): SalesOrderCounts
 
-    /** `GET /api/v1/sales/sales-orders/{soNo}` (Sales 트래커 #2). 다른 지점 발주면 SALES_ORDER_NOT_FOUND. */
-    suspend fun getOrder(soNo: String): SalesOrder
+    /** `GET /api/v1/sales/sales-orders/{soNumber}` (Sales 트래커 #2). 다른 지점 발주면 SALES_ORDER_NOT_FOUND. */
+    suspend fun getOrder(soNumber: String): SalesOrder
 
     /**
      * `POST /api/v1/sales/sales-orders` (Sales 트래커 #1). 임시저장 없이 바로 승인 대기(REQUESTED)가 된다.
-     * 같은 [idempotencyKey]로 다시 보내면 서버가 처음 결과를 돌려줘서 두 번 요청되지 않는다.
+     * 도착 창고는 로그인 지점, 출고 창고는 그 지점의 담당 창고로 서버가 정한다.
+     * 같은 [idempotencyKey]와 같은 내용으로 다시 보내면 서버가 처음 결과를 돌려줘서 두 번 요청되지 않는다.
      */
     suspend fun createOrder(request: SalesOrderCreateRequest, idempotencyKey: String): SalesOrder
 
     /**
-     * `POST /api/v1/sales/sales-orders/{soNo}/cancel` (Sales 트래커 #9). 승인 전 요청만 취소된다.
-     * [version]이 서버와 다르면 CONCURRENT_MODIFICATION.
+     * `POST /api/v1/sales/sales-orders/{soNumber}/cancel` (Sales 트래커 #9).
+     * 승인 전 요청만 취소되고, 직원은 본인 요청만 취소할 수 있다.
      */
-    suspend fun cancelOrder(soNo: String, version: Long, idempotencyKey: String): SalesOrder
+    suspend fun cancelOrder(soNumber: String, idempotencyKey: String): SalesOrder
 
     /**
-     * `POST /api/v1/sales/sales-orders/{soNo}/receive` (Sales 트래커 #12).
+     * `POST /api/v1/sales/sales-orders/{soNumber}/receive` (Sales 트래커 #12).
      * 같은 [idempotencyKey]로 다시 보내면 서버가 처음 결과를 돌려줘서 두 번 입고되지 않는다.
      */
-    suspend fun receive(soNo: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder
+    suspend fun receive(soNumber: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder
 }

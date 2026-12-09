@@ -197,7 +197,7 @@ class FakeInventoryRepository @Inject constructor(
         val received = lines.filter { (it.receivedQuantity ?: 0) > 0 }
         val newMovements = received.map { line ->
             val quantity = line.receivedQuantity ?: 0
-            val stock = stocks[line.sku] ?: stock(line.sku, line.itemName, line.unit, quantity = 0, safetyStock = 0)
+            val stock = stocks[line.sku] ?: stock(line.sku, line.name, line.unit, quantity = 0, safetyStock = 0)
             stocks[line.sku] = stock.copy(
                 currentQuantity = stock.currentQuantity + quantity,
                 availableQuantity = stock.availableQuantity + quantity,
@@ -209,7 +209,7 @@ class FakeInventoryRepository @Inject constructor(
                 type = StockMovementType.INBOUND,
                 quantity = quantity,
                 sku = line.sku,
-                itemName = line.itemName,
+                itemName = line.name,
                 unit = line.unit,
             )
         }

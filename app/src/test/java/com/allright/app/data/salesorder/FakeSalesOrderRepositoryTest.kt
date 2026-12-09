@@ -6,8 +6,8 @@ import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrderCounts
 import com.allright.app.core.model.SalesOrderCreateLine
 import com.allright.app.core.model.SalesOrderCreateRequest
-import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
+import com.allright.app.core.model.TenancyType
 import com.allright.app.core.model.UserRole
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
@@ -27,7 +27,6 @@ import org.junit.Test
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
-import java.time.OffsetDateTime
 import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -37,19 +36,17 @@ class FakeSalesOrderRepositoryTest {
     private val repository = fakes.salesOrders
     private val inventory = fakes.inventory
 
-    /** SO-2026-0003: 배터리(3001) 10 EA, 브레이크 패드 전륜(3002) 8 SET */
+    /** SO-2026-0003: 배터리(1번 줄) 10 EA, 브레이크 패드 전륜(2번 줄) 8 SET */
     private fun request(
         battery: Int = 10,
         brakePad: Int = 8,
         reason: DiscrepancyReason? = null,
         memo: String? = null,
     ) = ReceiveRequest(
-        receivingWarehouseCode = "WH-BR-001",
         receivedDate = LocalDate.of(2026, 12, 6),
         discrepancyReason = reason,
         memo = memo,
-        lines = listOf(ReceiveLine(3001, battery), ReceiveLine(3002, brakePad)),
-        version = 2,
+        lines = listOf(ReceiveLine(1, battery), ReceiveLine(2, brakePad)),
     )
 
     private suspend fun assertError(code: String, block: suspend () -> Unit) {
@@ -63,18 +60,19 @@ class FakeSalesOrderRepositoryTest {
 
     @Test
     fun `부품이 든 입고 대기 발주만 돌려준다`() = runTest {
-        assertEquals(listOf("SO-2026-0003"), repository.getArrivalWaitingOrders("BRK-PAD-FR-001").map { it.soNo })
+        assertEquals(listOf("SO-2026-0003"), repository.getArrivalWaitingOrders("BRK-PAD-FR-001").map { it.soNumber })
         // 입고 완료(SO-0001)와 요청(SO-0004) 발주의 부품은 나오지 않는다.
         assertTrue(repository.getArrivalWaitingOrders("OIL-FLT-001").isEmpty())
         assertTrue(repository.getArrivalWaitingOrders("ENG-OIL-5W30-1L").isEmpty())
     }
 
     @Test
-    fun `도착을 확정하면 입고 완료가 되고 줄별 도착 수량이 남는다`() = runTest {
+    fun `도착을 확정하면 입고 완료가 되고 줄별 도착 수량과 입고일이 남는다`() = runTest {
         val result = repository.receive("SO-2026-0003", request(), idempotencyKey = "key-1")
 
         assertEquals(SalesOrderStatus.RECEIVED, result.status)
         assertEquals(listOf(10, 8), result.lines.map { it.receivedQuantity })
+        assertEquals(LocalDate.of(2026, 12, 6), result.receivedAt)
         assertEquals(SalesOrderStatus.RECEIVED, repository.getOrder("SO-2026-0003").status)
         assertTrue(repository.getArrivalWaitingOrders("BRK-PAD-FR-001").isEmpty())
     }
@@ -105,6 +103,15 @@ class FakeSalesOrderRepositoryTest {
 
         assertEquals(first, second)
         assertEquals(15, inventory.getStock("BAT-12V-60", "WH-BR-001").currentQuantity)
+    }
+
+    @Test
+    fun `같은 키로 다른 내용을 보내면 IDEMPOTENCY_KEY_REUSED를 던진다`() = runTest {
+        repository.receive("SO-2026-0003", request(), idempotencyKey = "key-1")
+
+        assertError(ErrorCode.IDEMPOTENCY_KEY_REUSED) {
+            repository.receive("SO-2026-0003", request(brakePad = 6, reason = DiscrepancyReason.DAMAGED), idempotencyKey = "key-1")
+        }
     }
 
     @Test
@@ -154,12 +161,9 @@ class FakeSalesOrderRepositoryTest {
 
     private fun createRequest(
         lines: List<Pair<String, Int>> = listOf("ENG-OIL-5W30-1L" to 20, "BAT-12V-60" to 3),
-        warehouseCode: String = "WH-BR-001",
+        note: String? = "정비 예약이 몰려 있습니다",
     ) = SalesOrderCreateRequest(
-        receivingWarehouseCode = warehouseCode,
-        desiredDate = LocalDate.of(2026, 5, 30),
-        priority = SalesOrderPriority.NORMAL,
-        memo = "정비 예약이 몰려 있습니다",
+        note = note,
         lines = lines.map { (sku, quantity) -> SalesOrderCreateLine(sku, quantity) },
     )
 
@@ -175,18 +179,18 @@ class FakeSalesOrderRepositoryTest {
 
         assertEquals(
             listOf("SO-2026-0004", "SO-2026-0003", "SO-2026-0008", "SO-2026-0007", "SO-2026-0002", "SO-2026-0001"),
-            all.content.map { it.soNo },
+            all.content.map { it.soNumber },
         )
-        assertEquals(listOf("SO-2026-0004", "SO-2026-0003", "SO-2026-0002"), active.content.map { it.soNo })
+        assertEquals(listOf("SO-2026-0004", "SO-2026-0003", "SO-2026-0002"), active.content.map { it.soNumber })
     }
 
     @Test
     fun `검색어는 발주 번호와 부품명에서 찾는다`() = runTest {
         val byItemName = repository.getOrders(keyword = "브레이크", statuses = allStatuses, page = 0, size = 20)
-        val bySoNo = repository.getOrders(keyword = "0004", statuses = allStatuses, page = 0, size = 20)
+        val bySoNumber = repository.getOrders(keyword = "0004", statuses = allStatuses, page = 0, size = 20)
 
-        assertEquals(listOf("SO-2026-0003", "SO-2026-0007", "SO-2026-0002"), byItemName.content.map { it.soNo })
-        assertEquals(listOf("SO-2026-0004"), bySoNo.content.map { it.soNo })
+        assertEquals(listOf("SO-2026-0003", "SO-2026-0007", "SO-2026-0002"), byItemName.content.map { it.soNumber })
+        assertEquals(listOf("SO-2026-0004"), bySoNumber.content.map { it.soNumber })
     }
 
     @Test
@@ -199,26 +203,27 @@ class FakeSalesOrderRepositoryTest {
             size = 20,
         )
 
-        assertEquals(listOf("SO-2026-0004"), result.content.map { it.soNo })
+        assertEquals(listOf("SO-2026-0004"), result.content.map { it.soNumber })
     }
 
     @Test
     fun `목록은 페이지로 나눠 준다`() = runTest {
         val second = repository.getOrders(keyword = "", statuses = allStatuses, page = 1, size = 4)
 
-        assertEquals(listOf("SO-2026-0002", "SO-2026-0001"), second.content.map { it.soNo })
+        assertEquals(listOf("SO-2026-0002", "SO-2026-0001"), second.content.map { it.soNumber })
         assertEquals(6L, second.totalElements)
         assertFalse(second.hasNext)
     }
 
     @Test
-    fun `목록 한 줄에 대표 부품과 상태가 바뀐 날을 담는다`() = runTest {
+    fun `목록 한 줄에 대표 부품과 승인일과 총액을 담는다`() = runTest {
         val summary = repository.getOrders(keyword = "0003", statuses = allStatuses, page = 0, size = 20).content.single()
 
         assertEquals("배터리 12V 60Ah", summary.representativeItemName)
         assertEquals(2, summary.lineCount)
-        assertEquals("정민수", summary.requestedByName)
-        assertEquals(LocalDate.of(2026, 5, 23), summary.statusChangedAt?.toLocalDate())
+        assertEquals("BR002", summary.requestedBy)
+        assertEquals(LocalDate.of(2026, 5, 23), summary.approvedAt)
+        assertEquals(1_258_000L, summary.totalAmount)
     }
 
     @Test
@@ -236,14 +241,18 @@ class FakeSalesOrderRepositoryTest {
 
         val created = repository.createOrder(createRequest(), idempotencyKey = "key-1")
 
-        assertEquals("SO-2026-0009", created.soNo)
+        assertEquals("SO-2026-0009", created.soNumber)
         assertEquals(SalesOrderStatus.REQUESTED, created.status)
-        assertEquals("BR002" to "정민수", created.requestedBy to created.requestedByName)
-        assertEquals(OffsetDateTime.now(FIXED_CLOCK), created.requestedAt)
-        assertEquals(listOf("엔진오일 5W-30 1L" to "EA", "배터리 12V 60Ah" to "EA"), created.lines.map { it.itemName to it.unit })
-        assertEquals(null, created.shippingWarehouseCode)
+        assertEquals("BR002", created.requestedBy)
+        assertEquals(LocalDate.of(2026, 5, 27), created.requestedAt)
+        assertEquals("WH-HQ-001" to "WH-BR-001", created.fromWarehouseCode to created.toWarehouseCode)
+        assertEquals(
+            listOf(Triple(1, "엔진오일 5W-30 1L", 8_500L), Triple(2, "배터리 12V 60Ah", 95_000L)),
+            created.lines.map { Triple(it.lineNo, it.name, it.unitPrice) },
+        )
+        assertEquals(455_000L, created.totalAmount)
         val first = repository.getOrders(keyword = "", statuses = allStatuses, page = 0, size = 20).content.first()
-        assertEquals("SO-2026-0009", first.soNo)
+        assertEquals("SO-2026-0009", first.soNumber)
         assertEquals(4, repository.getOrderCounts().activeCount)
         assertEquals(1, changes.size)
     }
@@ -258,51 +267,62 @@ class FakeSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `같은 부품이 두 줄이면 DUPLICATE_LINE_ITEM을 던진다`() = runTest {
-        assertError(ErrorCode.DUPLICATE_LINE_ITEM) {
-            repository.createOrder(createRequest(listOf("BAT-12V-60" to 1, "BAT-12V-60" to 2)), idempotencyKey = "key-1")
+    fun `같은 키로 다른 발주를 요청하면 IDEMPOTENCY_KEY_REUSED를 던진다`() = runTest {
+        repository.createOrder(createRequest(), idempotencyKey = "key-1")
+
+        assertError(ErrorCode.IDEMPOTENCY_KEY_REUSED) {
+            repository.createOrder(createRequest(listOf("BAT-12V-60" to 1)), idempotencyKey = "key-1")
         }
     }
 
     @Test
-    fun `사용 중지 부품이 있으면 INACTIVE_ITEM을 던진다`() = runTest {
-        assertError(ErrorCode.INACTIVE_ITEM) {
-            repository.createOrder(createRequest(listOf("OIL-FLT-OLD-01" to 1)), idempotencyKey = "key-1")
-        }
-    }
-
-    @Test
-    fun `부품이 없거나 수량이 0이면 VALIDATION_ERROR를 던진다`() = runTest {
+    fun `줄이 없거나 수량이 0이거나 같은 부품이 두 줄이거나 비고가 길면 VALIDATION_ERROR를 던진다`() = runTest {
         assertError(ErrorCode.VALIDATION_ERROR) {
             repository.createOrder(createRequest(emptyList()), idempotencyKey = "key-1")
         }
         assertError(ErrorCode.VALIDATION_ERROR) {
             repository.createOrder(createRequest(listOf("BAT-12V-60" to 0)), idempotencyKey = "key-2")
         }
-    }
-
-    @Test
-    fun `내 지점이 아닌 창고로 요청하면 WAREHOUSE_NOT_FOUND를 던진다`() = runTest {
-        assertError(ErrorCode.WAREHOUSE_NOT_FOUND) {
-            repository.createOrder(createRequest(warehouseCode = "WH-BR-002"), idempotencyKey = "key-1")
+        assertError(ErrorCode.VALIDATION_ERROR) {
+            repository.createOrder(createRequest(listOf("BAT-12V-60" to 1, "BAT-12V-60" to 2)), idempotencyKey = "key-3")
+        }
+        assertError(ErrorCode.VALIDATION_ERROR) {
+            repository.createOrder(createRequest(note = "가".repeat(201)), idempotencyKey = "key-4")
         }
     }
 
     @Test
-    fun `본인 요청은 취소되고 취소한 사람이 남는다`() = runTest {
+    fun `없는 부품이 있으면 ITEM_NOT_FOUND를 던진다`() = runTest {
+        assertError(ErrorCode.ITEM_NOT_FOUND) {
+            repository.createOrder(createRequest(listOf("NO-SUCH-SKU" to 1)), idempotencyKey = "key-1")
+        }
+    }
+
+    @Test
+    fun `지점 소속이 아니면 요청할 수 없다`() = runTest {
+        val hq = FakeStockAndOrders(
+            auth = StubAuthRepository(branchUser("HQ001", "김영희", UserRole.HQ_MANAGER).copy(tenancyType = TenancyType.HQ)),
+        ).salesOrders
+
+        assertError(ErrorCode.FORBIDDEN) {
+            hq.createOrder(createRequest(), idempotencyKey = "key-1")
+        }
+    }
+
+    @Test
+    fun `본인 요청은 취소된다`() = runTest {
         val created = repository.createOrder(createRequest(), idempotencyKey = "key-1")
 
-        val canceled = repository.cancelOrder(created.soNo, created.version, idempotencyKey = "key-2")
+        val canceled = repository.cancelOrder(created.soNumber, idempotencyKey = "key-2")
 
         assertEquals(SalesOrderStatus.CANCELED, canceled.status)
-        assertEquals("정민수", canceled.canceledByName)
         assertEquals(3, repository.getOrderCounts().closedCount)
     }
 
     @Test
     fun `직원이 다른 사람 요청을 취소하면 FORBIDDEN을 던진다`() = runTest {
         assertError(ErrorCode.FORBIDDEN) {
-            repository.cancelOrder("SO-2026-0004", version = 1, idempotencyKey = "key-1")
+            repository.cancelOrder("SO-2026-0004", idempotencyKey = "key-1")
         }
     }
 
@@ -312,33 +332,16 @@ class FakeSalesOrderRepositoryTest {
             auth = StubAuthRepository(branchUser("BR001", "이상철", UserRole.BRANCH_MANAGER)),
         ).salesOrders
 
-        val canceled = manager.cancelOrder("SO-2026-0004", version = 1, idempotencyKey = "key-1")
+        val canceled = manager.cancelOrder("SO-2026-0004", idempotencyKey = "key-1")
 
         assertEquals(SalesOrderStatus.CANCELED, canceled.status)
-        assertEquals("이상철", canceled.canceledByName)
     }
 
     @Test
     fun `승인된 발주를 취소하면 INVALID_STATE_TRANSITION을 던진다`() = runTest {
         assertError(ErrorCode.INVALID_STATE_TRANSITION) {
-            repository.cancelOrder("SO-2026-0003", version = 2, idempotencyKey = "key-1")
+            repository.cancelOrder("SO-2026-0003", idempotencyKey = "key-1")
         }
-    }
-
-    @Test
-    fun `버전이 다르면 CONCURRENT_MODIFICATION을 던진다`() = runTest {
-        val created = repository.createOrder(createRequest(), idempotencyKey = "key-1")
-
-        assertError(ErrorCode.CONCURRENT_MODIFICATION) {
-            repository.cancelOrder(created.soNo, version = created.version + 1, idempotencyKey = "key-2")
-        }
-    }
-
-    @Test
-    fun `도착을 확정하면 입고한 사람이 남는다`() = runTest {
-        val result = repository.receive("SO-2026-0003", request(), idempotencyKey = "key-1")
-
-        assertEquals("정민수", result.receivedByName)
     }
 
     private companion object {

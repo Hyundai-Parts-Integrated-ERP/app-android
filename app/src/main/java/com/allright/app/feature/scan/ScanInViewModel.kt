@@ -99,10 +99,10 @@ class ScanInViewModel @Inject constructor(
     }
 
     /** 발주 선택 단계에서 발주 하나를 고른다. */
-    fun onOrderSelect(soNo: String) {
+    fun onOrderSelect(soNumber: String) {
         if (_uiState.value.isLookingUp) return
         _uiState.update { it.copy(isLookingUp = true) }
-        loadJob = viewModelScope.launch { openOrder(soNo) }
+        loadJob = viewModelScope.launch { openOrder(soNumber) }
     }
 
     /** 도착 확인에서 "다음 부품 스캔". 발주는 그대로 두고 스캔 단계로 간다. 확정 중에는 막는다. */
@@ -117,12 +117,12 @@ class ScanInViewModel @Inject constructor(
         _uiState.update { it.copy(step = ScanInStep.Confirm, isCodeInputOpen = false, code = "", codeError = null, isLookingUp = false) }
     }
 
-    fun onDecrease(lineId: Long) {
-        changeQuantity(lineId, delta = -1)
+    fun onDecrease(lineNo: Int) {
+        changeQuantity(lineNo, delta = -1)
     }
 
-    fun onIncrease(lineId: Long) {
-        changeQuantity(lineId, delta = 1)
+    fun onIncrease(lineNo: Int) {
+        changeQuantity(lineNo, delta = 1)
     }
 
     fun onReasonSelect(reason: DiscrepancyReason) {
@@ -163,24 +163,21 @@ class ScanInViewModel @Inject constructor(
     fun onConfirm() {
         val state = _uiState.value
         val order = state.order ?: return
-        val warehouse = state.warehouse ?: return
         val receivedDate = state.receivedDate ?: return
-        if (state.isSubmitting) return
+        if (!state.canSubmit) return
         _uiState.update { it.copy(isConfirmDialogOpen = false, isSubmitting = true) }
 
         val request = ReceiveRequest(
-            receivingWarehouseCode = warehouse.code,
             receivedDate = receivedDate,
             discrepancyReason = if (state.hasDiscrepancy) state.discrepancyReason else null,
             memo = state.memo.trim().ifEmpty { null },
-            lines = order.lines.map { ReceiveLine(it.lineId, state.receivedQuantityOf(it)) },
-            version = order.version,
+            lines = order.lines.map { ReceiveLine(it.lineNo, state.receivedQuantityOf(it)) },
         )
         val key = lastReceipt?.takeIf { it.first == request }?.second ?: UUID.randomUUID().toString()
         lastReceipt = request to key
         viewModelScope.launch {
             try {
-                val result = salesOrderRepository.receive(order.soNo, request, key)
+                val result = salesOrderRepository.receive(order.soNumber, request, key)
                 lastReceipt = null
                 _uiState.update { it.copy(isSubmitting = false, step = ScanInStep.Done, result = result) }
             } catch (e: ApiException) {
@@ -208,7 +205,7 @@ class ScanInViewModel @Inject constructor(
         scannedSku = sku
         when (orders.size) {
             0 -> _uiState.update { it.copy(isLookingUp = false, codeError = MESSAGE_NOT_IN_ORDERS) }
-            1 -> openOrder(orders.single().soNo)
+            1 -> openOrder(orders.single().soNumber)
             else -> _uiState.update {
                 it.copy(
                     step = ScanInStep.SelectOrder,
@@ -222,9 +219,9 @@ class ScanInViewModel @Inject constructor(
     }
 
     /** 발주 상세와 수신 창고를 불러와 도착 확인으로 간다. 도착 수량은 승인 수량으로 채운다. */
-    private suspend fun openOrder(soNo: String) {
+    private suspend fun openOrder(soNumber: String) {
         try {
-            val order = salesOrderRepository.getOrder(soNo)
+            val order = salesOrderRepository.getOrder(soNumber)
             val warehouse = branchWarehouse()
             if (warehouse == null) {
                 reset(message = MESSAGE_NO_WAREHOUSE)
@@ -241,8 +238,8 @@ class ScanInViewModel @Inject constructor(
                     order = order,
                     warehouse = warehouse,
                     receivedDate = LocalDate.now(clock),
-                    receivedQuantities = order.lines.associate { line -> line.lineId to line.approvedQuantityOrZero },
-                    checkedLineIds = order.lines.filter { line -> line.sku == scannedSku }.map { line -> line.lineId }.toSet(),
+                    receivedQuantities = order.lines.associate { line -> line.lineNo to line.quantity },
+                    checkedLineNos = order.lines.filter { line -> line.sku == scannedSku }.map { line -> line.lineNo }.toSet(),
                 )
             }
         } catch (e: ApiException) {
@@ -264,18 +261,18 @@ class ScanInViewModel @Inject constructor(
                 isLookingUp = false,
                 isCodeInputOpen = false,
                 code = "",
-                checkedLineIds = it.checkedLineIds + line.lineId,
+                checkedLineNos = it.checkedLineNos + line.lineNo,
             )
         }
     }
 
     /** 도착 수량을 0과 승인 수량 사이에서 바꾼다. 확정 중에는 바꾸지 않는다(보낸 내용과 화면이 달라지지 않게). */
-    private fun changeQuantity(lineId: Long, delta: Int) {
+    private fun changeQuantity(lineNo: Int, delta: Int) {
         _uiState.update { state ->
             if (state.isSubmitting) return@update state
-            val line = state.lines.firstOrNull { it.lineId == lineId } ?: return@update state
-            val quantity = (state.receivedQuantityOf(line) + delta).coerceIn(0, line.approvedQuantityOrZero)
-            state.copy(receivedQuantities = state.receivedQuantities + (lineId to quantity))
+            val line = state.lines.firstOrNull { it.lineNo == lineNo } ?: return@update state
+            val quantity = (state.receivedQuantityOf(line) + delta).coerceIn(0, line.quantity)
+            state.copy(receivedQuantities = state.receivedQuantities + (lineNo to quantity))
         }
     }
 

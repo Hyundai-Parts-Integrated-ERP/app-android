@@ -24,7 +24,7 @@ internal fun ScanInDoneContent(
             AllRightButton(text = "홈으로", onClick = onHomeClick, style = AllRightButtonStyle.Accent)
         },
     ) {
-        Text(text = result.soNo, style = AllRightTheme.typography.section, color = AllRightTheme.colors.text1)
+        Text(text = result.soNumber, style = AllRightTheme.typography.section, color = AllRightTheme.colors.text1)
         Text(
             text = "${uiState.warehouse?.name.orEmpty()} 재고에 반영했습니다",
             style = AllRightTheme.typography.label,
@@ -33,7 +33,7 @@ internal fun ScanInDoneContent(
         HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
         result.lines.forEach { line ->
             InfoRow(
-                label = line.itemName,
+                label = line.name,
                 value = "+${line.receivedQuantity ?: 0} ${line.unit}",
                 valueColor = AllRightTheme.colors.main,
             )

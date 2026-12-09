@@ -90,10 +90,10 @@ class ScanInViewModelTest {
         scan("BRK-PAD-FR-001")
 
         assertEquals(ScanInStep.Confirm, state.step)
-        assertEquals("SO-2026-0003", state.order?.soNo)
+        assertEquals("SO-2026-0003", state.order?.soNumber)
         assertEquals("WH-BR-001", state.warehouse?.code)
         assertEquals(LocalDate.of(2026, 12, 6), state.receivedDate)
-        assertEquals(setOf(3002L), state.checkedLineIds)
+        assertEquals(setOf(2), state.checkedLineNos)
         assertEquals(1, state.uncheckedCount)
         assertEquals(18, state.totalReceived)
         assertFalse(state.hasDiscrepancy)
@@ -110,8 +110,8 @@ class ScanInViewModelTest {
         advanceUntilIdle()
 
         assertEquals(ScanInStep.Confirm, state.step)
-        assertEquals("SO-2026-0003", state.order?.soNo)
-        assertEquals(setOf(3002L), state.checkedLineIds)
+        assertEquals("SO-2026-0003", state.order?.soNumber)
+        assertEquals(setOf(2), state.checkedLineNos)
     }
 
     @Test
@@ -121,7 +121,7 @@ class ScanInViewModelTest {
         viewModel.onScanMoreClick()
         scan("BAT-12V-60")
         assertEquals(ScanInStep.Confirm, state.step)
-        assertEquals(setOf(3001L, 3002L), state.checkedLineIds)
+        assertEquals(setOf(1, 2), state.checkedLineNos)
 
         viewModel.onScanMoreClick()
         scan("BRK-PAD-RR-001")
@@ -133,18 +133,18 @@ class ScanInViewModelTest {
     fun `도착 수량은 0과 승인 수량 사이에서만 바뀐다`() = runTest {
         scan("BRK-PAD-FR-001")
 
-        viewModel.onIncrease(3002)
-        assertEquals(8, state.receivedQuantities[3002])
+        viewModel.onIncrease(2)
+        assertEquals(8, state.receivedQuantities[2])
 
-        repeat(10) { viewModel.onDecrease(3002) }
-        assertEquals(0, state.receivedQuantities[3002])
+        repeat(10) { viewModel.onDecrease(2) }
+        assertEquals(0, state.receivedQuantities[2])
         assertEquals(1, state.discrepancyCount)
     }
 
     @Test
     fun `도착 수량이 다른데 사유 없이 확정하면 사유 안내를 보여 주고 확인 창을 열지 않는다`() = runTest {
         scan("BRK-PAD-FR-001")
-        viewModel.onDecrease(3002)
+        viewModel.onDecrease(2)
 
         viewModel.onSubmitClick()
 
@@ -155,7 +155,7 @@ class ScanInViewModelTest {
     @Test
     fun `차이 사유가 기타인데 메모가 없으면 메모 안내를 보여 준다`() = runTest {
         scan("BRK-PAD-FR-001")
-        viewModel.onDecrease(3002)
+        viewModel.onDecrease(2)
         viewModel.onReasonSelect(DiscrepancyReason.OTHER)
 
         viewModel.onSubmitClick()
@@ -174,7 +174,7 @@ class ScanInViewModelTest {
         advanceUntilIdle()
 
         assertEquals(ScanInStep.Done, state.step)
-        assertEquals("SO-2026-0003", state.result?.soNo)
+        assertEquals("SO-2026-0003", state.result?.soNumber)
         assertEquals(16, fakes.inventory.getStock("BRK-PAD-FR-001", "WH-BR-001").currentQuantity)
         assertEquals(1, fakes.inventory.getMobileSummary().awaitingReceiptCount)
     }
@@ -186,7 +186,7 @@ class ScanInViewModelTest {
         // 같은 지점의 다른 정비사가 먼저 확정했다.
         fakes.salesOrders.receive(
             "SO-2026-0003",
-            ReceiveRequest("WH-BR-001", LocalDate.of(2026, 12, 6), null, null, listOf(ReceiveLine(3001, 10), ReceiveLine(3002, 8)), 2),
+            ReceiveRequest(LocalDate.of(2026, 12, 6), null, null, listOf(ReceiveLine(1, 10), ReceiveLine(2, 8))),
             idempotencyKey = "other",
         )
 
@@ -214,7 +214,7 @@ class ScanInViewModelTest {
     @Test
     fun `다시 스캔하면 발주와 입력을 모두 지운다`() = runTest {
         scan("BRK-PAD-FR-001")
-        viewModel.onDecrease(3002)
+        viewModel.onDecrease(2)
 
         viewModel.onRescan()
 
@@ -226,20 +226,20 @@ class ScanInViewModelTest {
     @Test
     fun `확정 중에는 도착 수량과 사유와 메모를 바꿀 수 없다`() = runTest {
         scan("BRK-PAD-FR-001")
-        viewModel.onDecrease(3002)
+        viewModel.onDecrease(2)
         viewModel.onReasonSelect(DiscrepancyReason.DAMAGED)
         viewModel.onSubmitClick()
         viewModel.onConfirm()
         assertTrue(state.isSubmitting)
 
-        viewModel.onIncrease(3002)
+        viewModel.onIncrease(2)
         viewModel.onReasonSelect(DiscrepancyReason.OTHER)
         viewModel.onMemoChange("바뀐 메모")
         advanceUntilIdle()
 
         assertEquals(ScanInStep.Done, state.step)
         assertEquals(7, state.result?.lines?.last()?.receivedQuantity)
-        assertEquals(7, state.receivedQuantities[3002])
+        assertEquals(7, state.receivedQuantities[2])
         assertEquals(DiscrepancyReason.DAMAGED, state.discrepancyReason)
         assertEquals("", state.memo)
     }
@@ -276,7 +276,7 @@ class ScanInViewModelTest {
         assertEquals(repository.keys[0], repository.keys[1])
 
         // 수량을 바꾸면 새 키로 보내고, 바꾼 수량이 입고된다.
-        viewModel.onDecrease(3002)
+        viewModel.onDecrease(2)
         viewModel.onReasonSelect(DiscrepancyReason.DAMAGED)
         viewModel.onSubmitClick()
         viewModel.onConfirm()
@@ -344,7 +344,7 @@ class ScanInViewModelTest {
         advanceUntilIdle()
 
         assertEquals(ScanInStep.Confirm, state.step)
-        assertEquals(setOf(3002L), state.checkedLineIds)
+        assertEquals(setOf(2), state.checkedLineNos)
         assertFalse(state.isLookingUp)
     }
 
@@ -363,13 +363,13 @@ class ScanInViewModelTest {
         val keys = mutableListOf<String>()
         var failNext = true
 
-        override suspend fun receive(soNo: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder {
+        override suspend fun receive(soNumber: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder {
             keys += idempotencyKey
             if (failNext) {
                 failNext = false
                 throw ApiException(503, ErrorCode.STOCK_RESULT_PENDING, "재고 반영 결과를 기다리는 중입니다.")
             }
-            return fake.receive(soNo, request, idempotencyKey)
+            return fake.receive(soNumber, request, idempotencyKey)
         }
     }
 }
