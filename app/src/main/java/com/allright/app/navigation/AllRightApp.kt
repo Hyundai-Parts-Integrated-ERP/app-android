@@ -87,7 +87,7 @@ fun AllRightApp() {
                 isScanSheetOpen = false
                 navController.navigate(
                     when (type) {
-                        ScanType.In -> ScanInRoute
+                        ScanType.In -> ScanInRoute()
                         ScanType.Out -> ScanOutRoute
                     },
                 )

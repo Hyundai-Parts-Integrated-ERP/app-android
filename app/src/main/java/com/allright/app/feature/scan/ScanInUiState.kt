@@ -20,6 +20,7 @@ enum class ScanInStep { Scan, SelectOrder, Confirm, Done }
  * @property receivedQuantities 줄(lineNo)별 도착 수량. 처음에는 승인 수량이다.
  * @property checkedLineNos 스캔으로 확인한 줄
  * @property message 한 번 보여 주고 지우는 안내(토스트)
+ * @property isOpenedFromOrder 발주 화면에서 발주 번호로 열었으면 true. 도착 확인에서 뒤로 가면 스캔 대신 화면을 닫는다.
  */
 @Immutable
 data class ScanInUiState(
@@ -42,6 +43,7 @@ data class ScanInUiState(
     val isSubmitting: Boolean = false,
     val result: SalesOrder? = null,
     val message: String? = null,
+    val isOpenedFromOrder: Boolean = false,
 ) {
     val lines: List<SalesOrderLine> get() = order?.lines.orEmpty()
 

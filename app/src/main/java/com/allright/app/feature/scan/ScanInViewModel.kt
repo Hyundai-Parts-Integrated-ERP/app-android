@@ -1,11 +1,13 @@
 package com.allright.app.feature.scan
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.allright.app.core.model.DiscrepancyReason
 import com.allright.app.core.model.ReceiveLine
 import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrder
+import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.Warehouse
 import com.allright.app.core.model.WarehouseType
 import com.allright.app.core.network.ApiException
@@ -25,12 +27,17 @@ import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 
+/** 도착 확인을 바로 열 발주 번호. 화면 경로(`ScanInRoute`)의 값 이름과 같아야 한다. 예: 발주 화면의 "입고 확인" */
+const val SCAN_IN_SO_NUMBER_KEY = "soNumber"
+
 /**
  * M-SCAN-IN. 부품 스캔 -> (발주 선택) -> 도착 확인 -> 완료를 한 ViewModel에서 이어 간다.
  * 부품을 스캔해 승인된 발주와 맞춰 보고 발주의 모든 줄을 한 번에 확정한다.
+ * 발주 화면에서 발주 번호를 받아 열면 스캔 없이 그 발주의 도착 확인부터 시작한다.
  */
 @HiltViewModel
 class ScanInViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val itemRepository: ItemRepository,
     private val salesOrderRepository: SalesOrderRepository,
     private val inventoryRepository: InventoryRepository,
@@ -53,6 +60,13 @@ class ScanInViewModel @Inject constructor(
 
     /** 진행 중인 부품 조회나 발주 열기. 처음으로 돌아가면 취소해서 늦게 끝난 결과가 화면을 바꾸지 못하게 한다. */
     private var loadJob: Job? = null
+
+    init {
+        savedStateHandle.get<String>(SCAN_IN_SO_NUMBER_KEY)?.let { soNumber ->
+            _uiState.update { it.copy(isLookingUp = true, isOpenedFromOrder = true) }
+            loadJob = viewModelScope.launch { openOrder(soNumber) }
+        }
+    }
 
     fun onCodeInputClick() {
         _uiState.update { it.copy(isCodeInputOpen = true, codeError = null) }
@@ -218,10 +232,15 @@ class ScanInViewModel @Inject constructor(
         }
     }
 
-    /** 발주 상세와 수신 창고를 불러와 도착 확인으로 간다. 도착 수량은 승인 수량으로 채운다. */
+    /** 발주 상세와 수신 창고를 불러와 도착 확인으로 간다. 도착 수량은 승인 수량으로 채운다. 입고 대기가 아니면 처음 스캔으로 돌아간다. */
     private suspend fun openOrder(soNumber: String) {
         try {
             val order = salesOrderRepository.getOrder(soNumber)
+            // 발주 화면에서 연 사이에 다른 사용자가 확정했거나 본사가 취소했을 수 있다.
+            if (order.status != SalesOrderStatus.ARRIVAL_WAITING) {
+                reset(message = MESSAGE_ALREADY_PROCESSED)
+                return
+            }
             val warehouse = branchWarehouse()
             if (warehouse == null) {
                 reset(message = MESSAGE_NO_WAREHOUSE)

@@ -1,5 +1,6 @@
 package com.allright.app.feature.scan
 
+import androidx.lifecycle.SavedStateHandle
 import com.allright.app.core.model.DiscrepancyReason
 import com.allright.app.core.model.ReceiveLine
 import com.allright.app.core.model.ReceiveRequest
@@ -42,8 +43,14 @@ class ScanInViewModelTest {
 
     private val state get() = viewModel.uiState.value
 
-    private fun createViewModel(salesOrders: SalesOrderRepository) =
-        ScanInViewModel(FakeItemRepository(), salesOrders, fakes.inventory, clock)
+    private fun createViewModel(salesOrders: SalesOrderRepository, soNumber: String? = null) =
+        ScanInViewModel(
+            SavedStateHandle(listOfNotNull(soNumber?.let { SCAN_IN_SO_NUMBER_KEY to it }).toMap()),
+            FakeItemRepository(),
+            salesOrders,
+            fakes.inventory,
+            clock,
+        )
 
     /** 코드 입력 창을 열고 [code]를 넣어 찾는다. */
     private fun TestScope.scan(code: String) {
@@ -346,6 +353,30 @@ class ScanInViewModelTest {
         assertEquals(ScanInStep.Confirm, state.step)
         assertEquals(setOf(2), state.checkedLineNos)
         assertFalse(state.isLookingUp)
+    }
+
+    @Test
+    fun `발주 번호를 받아 열면 스캔 없이 그 발주의 도착 확인으로 간다`() = runTest {
+        viewModel = createViewModel(fakes.salesOrders, soNumber = "SO-2026-0003")
+        assertTrue(state.isLookingUp)
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Confirm, state.step)
+        assertEquals("SO-2026-0003", state.order?.soNumber)
+        assertTrue(state.isOpenedFromOrder)
+        assertFalse(state.isLookingUp)
+        // 스캔하지 않아서 확인 표시한 줄은 없다.
+        assertTrue(state.checkedLineNos.isEmpty())
+    }
+
+    @Test
+    fun `받은 발주가 입고 대기가 아니면 안내하고 처음 스캔으로 간다`() = runTest {
+        viewModel = createViewModel(fakes.salesOrders, soNumber = "SO-2026-0001")
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Scan, state.step)
+        assertNull(state.order)
+        assertEquals("이미 입고됐거나 취소된 발주입니다", state.message)
     }
 
     /** 같은 부품이 든 입고 대기 발주가 두 건인 상황을 만든다. 나머지는 목업 그대로다. */
