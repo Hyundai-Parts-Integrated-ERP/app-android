@@ -21,8 +21,9 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // 로컬 서버(Gateway). 에뮬레이터에서 10.0.2.2는 이 컴퓨터의 localhost다.
-        buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8080/\"")
+        // 로컬 서버(Gateway). 기기를 연결하고 `adb reverse tcp:8080 tcp:8080`을 실행하면 기기의 localhost:8080이
+        // 이 컴퓨터의 8080으로 이어진다. 에뮬레이터와 USB로 연결한 폰 모두 같다.
+        buildConfigField("String", "BASE_URL", "\"http://localhost:8080/\"")
     }
 
     buildTypes {
