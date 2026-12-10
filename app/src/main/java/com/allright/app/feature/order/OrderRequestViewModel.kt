@@ -143,7 +143,14 @@ class OrderRequestViewModel @Inject constructor(
     fun onConfirm() {
         val state = _uiState.value
         if (!state.canSubmit) return
-        _uiState.update { it.copy(isConfirmDialogOpen = false, isSubmitting = true) }
+        // 보낸 수량이 화면에 그대로 남도록 수량을 확정한다. 늦게 온 재고가 권장 수량으로 바꾸지 못한다.
+        _uiState.update { current ->
+            current.copy(
+                isConfirmDialogOpen = false,
+                isSubmitting = true,
+                lines = current.lines.map { it.copy(isQuantityEdited = true) },
+            )
+        }
 
         val request = SalesOrderCreateRequest(
             note = state.note.trim().ifEmpty { null },

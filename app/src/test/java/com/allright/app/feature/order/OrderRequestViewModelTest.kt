@@ -15,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -216,6 +217,21 @@ class OrderRequestViewModelTest {
         assertEquals(SalesOrderStatus.REQUESTED, created.status)
         assertEquals("정비 예약이 몰려 있습니다", created.note)
         assertEquals(listOf("BAT-12V-60" to 3), created.lines.map { it.sku to it.quantity })
+    }
+
+    @Test
+    fun `재고를 불러오기 전에 요청하면 보낸 수량을 권장 수량으로 바꾸지 않는다`() = runTest {
+        createViewModel(mapOf(ORDER_REQUEST_SKU_KEY to "ENG-OIL-5W30-1L"))
+        runCurrent()
+        assertTrue(line("ENG-OIL-5W30-1L").info is LineInfo.Loading)
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        val created = fakes.salesOrders.getOrder("SO-2026-0009")
+        assertEquals(listOf(1), created.lines.map { it.quantity })
+        assertEquals(1, line("ENG-OIL-5W30-1L").quantity)
     }
 
     @Test
