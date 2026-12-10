@@ -137,7 +137,7 @@ class OrderListViewModel @Inject constructor(
     /** @param showLoading false면 지금 목록을 둔 채로 바꿔 끼운다(새로고침, 발주 변경). */
     private fun loadFirstPage(showLoading: Boolean = true) {
         listJob?.cancel()
-        if (showLoading) _uiState.update { it.copy(list = OrderListState.Loading) }
+        _uiState.update { if (showLoading) it.copy(list = OrderListState.Loading) else it.copy(isReloading = true) }
         listJob = viewModelScope.launch {
             val list = try {
                 val page = fetchPage(0)
@@ -146,7 +146,7 @@ class OrderListViewModel @Inject constructor(
             } catch (e: ApiException) {
                 OrderListState.Error
             }
-            _uiState.update { it.copy(list = list, isRefreshing = false) }
+            _uiState.update { it.copy(list = list, isRefreshing = false, isReloading = false) }
         }
     }
 

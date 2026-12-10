@@ -11,6 +11,8 @@ import com.allright.app.core.model.SalesOrderSummary
  * @property branchName 검색 칸 위 소속. 예: "서울 강남지점"
  * @property keyword 검색 칸 글자. 조회는 입력을 멈추고 잠시 뒤에 한다.
  * @property isRefreshing 당겨서 새로고침 중이면 true. 목록은 그대로 두고 위쪽 표시만 돈다.
+ * @property isReloading 지금 목록을 둔 채로 첫 페이지를 다시 부르는 중이면 true(새로고침, 발주 변경).
+ * 곧 바뀔 목록이라 다음 페이지를 붙이지 않는다.
  */
 data class OrderListUiState(
     val branchName: String = "",
@@ -19,6 +21,7 @@ data class OrderListUiState(
     val counts: OrderCountsState = OrderCountsState.Loading,
     val list: OrderListState = OrderListState.Loading,
     val isRefreshing: Boolean = false,
+    val isReloading: Boolean = false,
 ) {
     /** 검색어나 탭을 바꿨으면 true. 0건일 때 "필터 초기화"를 보여 준다. */
     val isFiltered: Boolean

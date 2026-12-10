@@ -151,7 +151,7 @@ private fun ListHeader(
 
 /**
  * 머리말과 발주 카드 목록. 끝에서 [LOAD_MORE_THRESHOLD]개 안쪽이 보이면 다음 페이지를 부른다.
- * 새로고침이나 다음 페이지 조회가 끝나 다시 부를 수 있게 되면, 스크롤하지 않아도 끝 근처인지 다시 본다.
+ * 목록을 다시 부르거나(새로고침, 발주 변경) 다음 페이지를 부르는 일이 끝나 다시 부를 수 있게 되면, 스크롤하지 않아도 끝 근처인지 다시 본다.
  */
 @Composable
 private fun OrderList(
@@ -175,7 +175,7 @@ private fun OrderList(
         }
     }
     val canLoadMore = list is OrderListState.Success &&
-            list.hasNext && !list.isLoadingMore && !list.isLoadMoreFailed && !uiState.isRefreshing
+            list.hasNext && !list.isLoadingMore && !list.isLoadMoreFailed && !uiState.isReloading
     LaunchedEffect(isNearEnd, canLoadMore) {
         if (isNearEnd && canLoadMore) onLoadMore()
     }

@@ -15,6 +15,7 @@ import com.allright.app.testing.StubAuthRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -198,6 +199,23 @@ class OrderListViewModelTest {
         assertEquals("SO-2026-0009", orders.first())
         assertEquals("진행 중 4", state.counts.tabLabel(OrderFilter.ACTIVE))
         assertTrue(state.list is OrderListState.Success)
+    }
+
+    @Test
+    fun `발주가 바뀌어 목록을 다시 부르는 동안은 다시 부르는 중으로 표시한다`() = runTest {
+        createViewModel()
+        advanceUntilIdle()
+
+        fakes.salesOrders.createOrder(
+            SalesOrderCreateRequest(note = null, lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3))),
+            idempotencyKey = "key-1",
+        )
+        runCurrent()
+        assertTrue(state.isReloading)
+        assertTrue(state.list is OrderListState.Success)
+
+        advanceUntilIdle()
+        assertFalse(state.isReloading)
     }
 
     @Test
