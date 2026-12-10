@@ -3,6 +3,7 @@ package com.allright.app.core.network
 /** 서버 에러 코드. 문자열을 직접 쓰지 않고 이 상수로 비교한다. */
 object ErrorCode {
     const val UNAUTHORIZED = "UNAUTHORIZED"
+    const val UNAUTHENTICATED = "UNAUTHENTICATED"
     const val INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
     const val ACCOUNT_SUSPENDED = "ACCOUNT_SUSPENDED"
     const val USER_NOT_FOUND = "USER_NOT_FOUND"
@@ -22,4 +23,11 @@ object ErrorCode {
     const val QUANTITY_EXCEEDS_APPROVED = "QUANTITY_EXCEEDS_APPROVED"
     const val STOCK_COMMAND_BUSY = "STOCK_COMMAND_BUSY"
     const val STOCK_RESULT_PENDING = "STOCK_RESULT_PENDING"
+    const val SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
+
+    /** 앱이 붙이는 코드: 서버에 닿지 못함(연결 실패, 시간 초과) */
+    const val NETWORK_ERROR = "NETWORK_ERROR"
+
+    /** 앱이 붙이는 코드: 에러 본문을 읽지 못함 */
+    const val UNKNOWN = "UNKNOWN"
 }
