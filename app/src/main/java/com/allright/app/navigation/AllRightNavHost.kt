@@ -25,11 +25,13 @@ import com.allright.app.feature.splash.SplashScreen
  * 화면과 이동 경로.
  *
  * @param onShowMessage 화면을 옮긴 뒤에도 보여야 하는 완료 알림(토스트)을 띄운다.
+ * @param onLogout 로그아웃한다. 로그인 화면으로는 [AllRightApp]이 보낸다.
  */
 @Composable
 fun AllRightNavHost(
     navController: NavHostController,
     onShowMessage: (String) -> Unit,
+    onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -153,7 +155,7 @@ fun AllRightNavHost(
                     PlaceholderAction("비밀번호 변경") {
                         navController.navigate(PasswordChangeRoute(isForced = false))
                     },
-                    PlaceholderAction("로그아웃") { navController.navigateClearingBackStack(LoginRoute) },
+                    PlaceholderAction("로그아웃", onLogout),
                 ),
             )
         }
