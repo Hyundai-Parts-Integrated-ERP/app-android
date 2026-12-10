@@ -370,6 +370,19 @@ class ScanInViewModelTest {
     }
 
     @Test
+    fun `발주를 바로 여는 중에는 코드 입력 창을 열지 않는다`() = runTest {
+        viewModel = createViewModel(fakes.salesOrders, soNumber = "SO-2026-0003")
+
+        // 창이 열리면 "취소"가 발주 열기까지 멈춘다.
+        viewModel.onCodeInputClick()
+        assertFalse(state.isCodeInputOpen)
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Confirm, state.step)
+        assertEquals("SO-2026-0003", state.order?.soNumber)
+    }
+
+    @Test
     fun `받은 발주가 입고 대기가 아니면 안내하고 처음 스캔으로 간다`() = runTest {
         viewModel = createViewModel(fakes.salesOrders, soNumber = "SO-2026-0001")
         advanceUntilIdle()

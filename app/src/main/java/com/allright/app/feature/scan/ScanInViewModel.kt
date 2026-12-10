@@ -68,7 +68,9 @@ class ScanInViewModel @Inject constructor(
         }
     }
 
+    /** 발주를 바로 여는 중에는 열지 않는다. 입력 창을 닫으면 찾는 중이던 조회와 함께 발주 열기도 멈추기 때문이다. */
     fun onCodeInputClick() {
+        if (_uiState.value.isLookingUp) return
         _uiState.update { it.copy(isCodeInputOpen = true, codeError = null) }
     }
 
