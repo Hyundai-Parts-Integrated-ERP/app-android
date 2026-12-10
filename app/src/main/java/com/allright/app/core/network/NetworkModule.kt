@@ -1,6 +1,10 @@
 package com.allright.app.core.network
 
 import com.allright.app.BuildConfig
+import com.allright.app.core.network.auth.AuthInterceptor
+import com.allright.app.core.network.auth.TokenAuthenticator
+import com.allright.app.core.network.auth.TokenRefreshApi
+import com.allright.app.core.network.auth.TokenStore
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -29,8 +33,20 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient =
-        OkHttpClient.Builder()
+    fun provideOkHttpClient(tokenStore: TokenStore, json: Json): OkHttpClient =
+        createAuthenticatedClient(BuildConfig.BASE_URL, tokenStore, json)
+
+    @Provides
+    @Singleton
+    fun provideRetrofit(client: OkHttpClient, json: Json): Retrofit =
+        createRetrofit(BuildConfig.BASE_URL, client, json)
+
+    /**
+     * 토큰을 붙이고 401이면 재발급하는 클라이언트. 재발급 요청은 토큰을 붙이지 않는 [base]로 보내야
+     * 재발급 요청이 다시 재발급을 부르는 일이 없다. 둘은 연결 풀을 나눠 쓴다.
+     */
+    internal fun createAuthenticatedClient(baseUrl: String, tokenStore: TokenStore, json: Json): OkHttpClient {
+        val base = OkHttpClient.Builder()
             .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .apply {
@@ -40,12 +56,16 @@ object NetworkModule {
                 }
             }
             .build()
+        val refreshApi = createRetrofit(baseUrl, base, json).create(TokenRefreshApi::class.java)
+        return base.newBuilder()
+            .addInterceptor(AuthInterceptor(tokenStore))
+            .authenticator(TokenAuthenticator(tokenStore, refreshApi))
+            .build()
+    }
 
-    @Provides
-    @Singleton
-    fun provideRetrofit(client: OkHttpClient, json: Json): Retrofit =
+    private fun createRetrofit(baseUrl: String, client: OkHttpClient, json: Json): Retrofit =
         Retrofit.Builder()
-            .baseUrl(BuildConfig.BASE_URL)
+            .baseUrl(baseUrl)
             .client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
