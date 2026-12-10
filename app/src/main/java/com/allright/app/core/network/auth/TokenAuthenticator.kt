@@ -13,6 +13,7 @@ import java.io.IOException
  * - 여러 요청이 동시에 401을 받아도 재발급은 한 번만 한다. 먼저 들어온 요청이 재발급하는 동안 나머지는 기다렸다가
  *   새 토큰으로 다시 보낸다.
  * - 서버는 재발급할 때 refresh 토큰도 바꿔 준다. 새 refresh 토큰을 저장하지 않으면 다음 재발급이 실패한다.
+ *   기기에 저장할지는 로그인할 때 고른 "로그인 상태 유지"를 따른다.
  * - refresh 토큰까지 거절되면(401) 토큰을 지운다. 그러면 [TokenStore.tokens]가 null이 되어 로그인 화면으로 간다.
  */
 class TokenAuthenticator(
@@ -50,7 +51,7 @@ class TokenAuthenticator(
             return null
         }
         val tokens = AuthTokens(body.accessToken, body.refreshToken)
-        runBlocking { tokenStore.save(tokens) }
+        runBlocking { tokenStore.save(tokens, tokenStore.keepLoggedIn) }
         return tokens
     }
 

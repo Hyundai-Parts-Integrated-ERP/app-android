@@ -14,7 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 class StubAuthRepository(user: User? = branchUser()) : AuthRepository {
     override val currentUser: StateFlow<User?> = MutableStateFlow(user)
 
-    override suspend fun login(employeeNumber: String, password: String): LoginResult = error("쓰지 않는다")
+    override suspend fun login(employeeNumber: String, password: String, keepLoggedIn: Boolean): LoginResult =
+        error("쓰지 않는다")
 
     override suspend fun changePassword(currentPassword: String, newPassword: String) = error("쓰지 않는다")
 

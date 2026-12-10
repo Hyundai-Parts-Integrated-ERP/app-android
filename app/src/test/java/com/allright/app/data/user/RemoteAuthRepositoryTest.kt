@@ -16,6 +16,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.ConcurrentHashMap
@@ -61,10 +62,11 @@ class RemoteAuthRepositoryTest {
 
     @Test
     fun `로그인하면 토큰을 저장하고 내 정보로 근무 환경까지 채운다`() = runTest {
-        val result = repository.login("BR002", "password-1")
+        val result = repository.login("BR002", "password-1", keepLoggedIn = true)
 
         assertFalse(result.passwordChangeRequired)
         assertEquals(AuthTokens("access-1", "refresh-1"), tokenStore.tokens.value)
+        assertTrue(tokenStore.keepLoggedIn)
         assertEquals(WorkContext.MOBILE, repository.currentUser.value?.workContext)
         assertEquals("서울 강남지점", repository.currentUser.value?.tenancyName)
         assertEquals(
@@ -99,13 +101,14 @@ class RemoteAuthRepositoryTest {
 
     @Test
     fun `비밀번호를 바꾸면 새 비밀번호로 다시 로그인해 새 토큰을 받는다`() = runTest {
-        repository.login("BR002", "password-1")
+        repository.login("BR002", "password-1", keepLoggedIn = true)
         responses[PASSWORD] = { MockResponse.Builder().code(204).build() }
         responses[LOGIN] = { ok(loginBody("access-2", "refresh-2", passwordChangeRequired = false)) }
 
         repository.changePassword("password-1", "password-2")
 
         assertEquals(AuthTokens("access-2", "refresh-2"), tokenStore.tokens.value)
+        assertTrue(tokenStore.keepLoggedIn)
         assertEquals(
             listOf(
                 """PATCH /$PASSWORD {"currentPassword":"password-1","newPassword":"password-2"}""",

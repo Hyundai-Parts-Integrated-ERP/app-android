@@ -40,7 +40,7 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    /** 지금은 상태만 바꾼다. 토큰 저장(DataStore)을 만들 때 로그인 요청과 함께 쓴다. */
+    /** 켜고 로그인하면 앱을 다시 켜도 로그인된 채로 시작한다. */
     fun onKeepLoggedInChange(checked: Boolean) {
         _uiState.update { it.copy(isKeepLoggedIn = checked) }
     }
@@ -58,7 +58,7 @@ class LoginViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                val result = authRepository.login(state.employeeNumber.trim(), state.password)
+                val result = authRepository.login(state.employeeNumber.trim(), state.password, state.isKeepLoggedIn)
                 val destination = if (result.passwordChangeRequired) {
                     LoginDestination.PasswordChange
                 } else {

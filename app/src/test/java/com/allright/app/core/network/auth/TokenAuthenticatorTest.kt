@@ -13,6 +13,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
@@ -85,6 +86,7 @@ class TokenAuthenticatorTest {
 
         assertEquals(1, refreshCount.get())
         assertEquals(NEW, tokenStore.tokens.value)
+        assertTrue(tokenStore.keepLoggedIn)
         assertEquals("Bearer new-access", sentTokens.last())
     }
 

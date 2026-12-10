@@ -46,7 +46,7 @@ class FakeAuthRepository @Inject constructor() : AuthRepository {
     private val _currentUser = MutableStateFlow<User?>(null)
     override val currentUser: StateFlow<User?> = _currentUser.asStateFlow()
 
-    override suspend fun login(employeeNumber: String, password: String): LoginResult {
+    override suspend fun login(employeeNumber: String, password: String, keepLoggedIn: Boolean): LoginResult {
         delay(FAKE_DELAY_MILLIS)
         val account = accounts[employeeNumber.trim()]
         if (account == null || account.password != password) {

@@ -28,9 +28,9 @@ class RemoteAuthRepository @Inject constructor(
      * 토큰을 저장한 뒤 내 정보를 불러와 근무 환경까지 채운다.
      * 내 정보를 못 받으면 로그인을 끝까지 하지 못한 것이라 토큰을 지운다.
      */
-    override suspend fun login(employeeNumber: String, password: String): LoginResult {
+    override suspend fun login(employeeNumber: String, password: String, keepLoggedIn: Boolean): LoginResult {
         val response = apiCall { api.login(LoginRequest(employeeNumber, password)) }
-        tokenStore.save(AuthTokens(response.accessToken, response.refreshToken))
+        tokenStore.save(AuthTokens(response.accessToken, response.refreshToken), keepLoggedIn)
         val user = try {
             apiCall { api.me() }.toUser()
         } catch (e: ApiException) {
@@ -50,7 +50,7 @@ class RemoteAuthRepository @Inject constructor(
         val employeeNumber = _currentUser.value?.employeeNumber ?: throw unauthenticated()
         apiCall { api.changePassword(ChangePasswordRequest(currentPassword, newPassword)) }
         try {
-            login(employeeNumber, newPassword)
+            login(employeeNumber, newPassword, tokenStore.keepLoggedIn)
         } catch (e: ApiException) {
             tokenStore.clear()
             _currentUser.value = null

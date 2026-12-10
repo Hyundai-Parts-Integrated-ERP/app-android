@@ -11,13 +11,17 @@ class FakeTokenStore(initial: AuthTokens? = null) : TokenStore {
     private val _tokens = MutableStateFlow(initial)
     override val tokens: StateFlow<AuthTokens?> = _tokens
 
+    override var keepLoggedIn: Boolean = initial != null
+
     override suspend fun restore(): AuthTokens? = _tokens.value
 
-    override suspend fun save(tokens: AuthTokens) {
+    override suspend fun save(tokens: AuthTokens, keepLoggedIn: Boolean) {
         _tokens.value = tokens
+        this.keepLoggedIn = keepLoggedIn
     }
 
     override suspend fun clear() {
         _tokens.value = null
+        keepLoggedIn = false
     }
 }
