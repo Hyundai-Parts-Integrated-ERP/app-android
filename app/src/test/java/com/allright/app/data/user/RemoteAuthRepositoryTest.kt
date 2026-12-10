@@ -7,6 +7,8 @@ import com.allright.app.core.network.ErrorCode
 import com.allright.app.core.network.NetworkModule
 import com.allright.app.core.network.auth.AuthTokens
 import com.allright.app.testing.FakeTokenStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -50,6 +52,7 @@ class RemoteAuthRepositoryTest {
         repository = RemoteAuthRepository(
             NetworkModule.createRetrofit(baseUrl, client, json).create(AuthApi::class.java),
             tokenStore,
+            CoroutineScope(Dispatchers.Unconfined),
         )
         responses[LOGIN] = { ok(loginBody("access-1", "refresh-1", passwordChangeRequired = false)) }
         responses[ME] = { ok(ME_BODY) }
@@ -152,6 +155,44 @@ class RemoteAuthRepositoryTest {
 
         assertEquals("""POST /$LOGOUT {"refreshToken":"refresh-1"}""", requests.last())
         assertNull(tokenStore.tokens.value)
+        assertNull(repository.currentUser.value)
+    }
+
+    @Test
+    fun `저장해 둔 토큰이 있으면 내 정보를 받아 로그인 상태를 되살린다`() = runTest {
+        tokenStore.save(AuthTokens("access-1", "refresh-1"), keepLoggedIn = true)
+
+        val result = repository.restoreSession()
+
+        assertEquals(false, result?.passwordChangeRequired)
+        assertEquals("BR002", repository.currentUser.value?.employeeNumber)
+        assertEquals(listOf("GET /$ME"), requests)
+    }
+
+    @Test
+    fun `저장해 둔 토큰이 없으면 서버를 부르지 않고 되살리지 않는다`() = runTest {
+        assertNull(repository.restoreSession())
+
+        assertEquals(emptyList<String>(), requests)
+    }
+
+    @Test
+    fun `되살릴 때 서버에 닿지 못하면 토큰은 두고 되살리지 않는다`() = runTest {
+        tokenStore.save(AuthTokens("access-1", "refresh-1"), keepLoggedIn = true)
+        responses[ME] = { MockResponse.Builder().code(503).build() }
+
+        assertNull(repository.restoreSession())
+
+        assertEquals(AuthTokens("access-1", "refresh-1"), tokenStore.tokens.value)
+        assertNull(repository.currentUser.value)
+    }
+
+    @Test
+    fun `토큰이 지워지면 세션이 끝난 것이라 사용자도 지운다`() = runTest {
+        repository.login("BR002", "password-1")
+
+        tokenStore.clear()
+
         assertNull(repository.currentUser.value)
     }
 

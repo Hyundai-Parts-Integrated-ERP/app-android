@@ -18,6 +18,8 @@ import com.allright.app.feature.order.OrderListScreen
 import com.allright.app.feature.order.OrderRequestScreen
 import com.allright.app.feature.scan.ScanInScreen
 import com.allright.app.feature.scan.ScanOutScreen
+import com.allright.app.feature.splash.SplashDestination
+import com.allright.app.feature.splash.SplashScreen
 
 /**
  * 화면과 이동 경로.
@@ -36,16 +38,16 @@ fun AllRightNavHost(
         modifier = modifier,
     ) {
         composable<SplashRoute> {
-            PlaceholderScreen(
-                screenId = "SPLASH",
-                title = "스플래시",
-                actions = listOf(
-                    PlaceholderAction("로그인으로") {
-                        navController.navigate(LoginRoute) {
-                            popUpTo<SplashRoute> { inclusive = true }
-                        }
-                    },
-                ),
+            SplashScreen(
+                onNavigate = { destination ->
+                    navController.navigateClearingBackStack(
+                        when (destination) {
+                            SplashDestination.Login -> LoginRoute
+                            SplashDestination.PasswordChange -> PasswordChangeRoute(isForced = true)
+                            SplashDestination.Home -> HomeRoute
+                        },
+                    )
+                },
             )
         }
         composable<LoginRoute> {

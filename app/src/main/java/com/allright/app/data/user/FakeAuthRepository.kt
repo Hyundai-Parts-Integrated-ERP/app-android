@@ -62,6 +62,9 @@ class FakeAuthRepository @Inject constructor() : AuthRepository {
         )
     }
 
+    /** 목업은 앱을 다시 켜면 처음부터라 되살릴 세션이 없다. */
+    override suspend fun restoreSession(): LoginResult? = null
+
     override suspend fun changePassword(currentPassword: String, newPassword: String) {
         delay(FAKE_DELAY_MILLIS)
         val user = _currentUser.value

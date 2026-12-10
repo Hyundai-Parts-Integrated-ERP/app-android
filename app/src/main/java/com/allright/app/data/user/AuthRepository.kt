@@ -18,6 +18,12 @@ interface AuthRepository {
      */
     suspend fun login(employeeNumber: String, password: String, keepLoggedIn: Boolean = false): LoginResult
 
+    /**
+     * 앱을 켤 때 부른다. 저장해 둔 토큰으로 내 정보를 다시 받아 로그인 상태를 되살린다.
+     * 되살릴 세션이 없거나(로그인 상태 유지를 안 골랐거나 만료됨) 서버에 닿지 못하면 null이다.
+     */
+    suspend fun restoreSession(): LoginResult?
+
     /** `PATCH /api/v1/user/users/me/password` (트래커 #2). 성공하면 계정이 ACTIVE가 된다. */
     suspend fun changePassword(currentPassword: String, newPassword: String)
 

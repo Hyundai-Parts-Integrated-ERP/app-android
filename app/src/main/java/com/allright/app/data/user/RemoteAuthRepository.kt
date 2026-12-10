@@ -1,16 +1,20 @@
 package com.allright.app.data.user
 
+import com.allright.app.core.coroutine.ApplicationScope
 import com.allright.app.core.model.LoginResult
 import com.allright.app.core.model.User
+import com.allright.app.core.model.UserStatus
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.core.network.apiCall
 import com.allright.app.core.network.auth.AuthTokens
 import com.allright.app.core.network.auth.RefreshRequest
 import com.allright.app.core.network.auth.TokenStore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,10 +23,18 @@ import javax.inject.Singleton
 class RemoteAuthRepository @Inject constructor(
     private val api: AuthApi,
     private val tokenStore: TokenStore,
+    @param:ApplicationScope scope: CoroutineScope,
 ) : AuthRepository {
 
     private val _currentUser = MutableStateFlow<User?>(null)
     override val currentUser: StateFlow<User?> = _currentUser.asStateFlow()
+
+    init {
+        // refresh 토큰까지 만료돼 토큰이 지워지면 사용자도 지운다. 앱은 사용자가 없어진 것을 보고 처음 화면으로 간다.
+        scope.launch {
+            tokenStore.tokens.collect { if (it == null) _currentUser.value = null }
+        }
+    }
 
     /**
      * 토큰을 저장한 뒤 내 정보를 불러와 근무 환경까지 채운다.
@@ -39,6 +51,22 @@ class RemoteAuthRepository @Inject constructor(
         }
         _currentUser.value = user
         return LoginResult(user = user, passwordChangeRequired = response.passwordChangeRequired)
+    }
+
+    /**
+     * 내 정보를 받으면 로그인된 것이다. access 토큰이 만료됐으면 재발급부터 하고, refresh 토큰까지 만료됐으면
+     * 토큰이 지워져 null이 된다. 서버에 닿지 못하면 토큰은 두고 null을 돌려준다(로그인 화면에서 다시 들어온다).
+     */
+    override suspend fun restoreSession(): LoginResult? {
+        tokenStore.restore() ?: return null
+        val user = try {
+            apiCall { api.me() }.toUser()
+        } catch (e: ApiException) {
+            return null
+        }
+        _currentUser.value = user
+        // 첫 로그인 계정(임시 비밀번호)은 PENDING이다. 서버 로그인 응답의 passwordChangeRequired와 같은 기준이다.
+        return LoginResult(user = user, passwordChangeRequired = user.status == UserStatus.PENDING)
     }
 
     /**
