@@ -63,7 +63,7 @@ object NetworkModule {
             .build()
     }
 
-    private fun createRetrofit(baseUrl: String, client: OkHttpClient, json: Json): Retrofit =
+    internal fun createRetrofit(baseUrl: String, client: OkHttpClient, json: Json): Retrofit =
         Retrofit.Builder()
             .baseUrl(baseUrl)
             .client(client)
