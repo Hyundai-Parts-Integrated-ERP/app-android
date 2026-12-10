@@ -83,6 +83,11 @@ class LoginViewModel @Inject constructor(
                                 isLoggingIn = false,
                                 dialog = LoginDialog.AccountSuspended
                             )
+                        ErrorCode.NETWORK_ERROR ->
+                            it.copy(
+                                isLoggingIn = false,
+                                snackbarMessage = MESSAGE_NETWORK
+                            )
                         else ->
                             it.copy(
                                 isLoggingIn = false,
@@ -109,6 +114,7 @@ class LoginViewModel @Inject constructor(
 
         // 팀 공통 에러 정책의 문구. 표에 없는 문구는 같은 형식(상황 + 할 일, 마침표)으로 만들었다.
         const val MESSAGE_INVALID_CREDENTIALS = "사번 또는 비밀번호가 올바르지 않습니다."
+        const val MESSAGE_NETWORK = "서버에 연결할 수 없습니다. 네트워크를 확인해 주세요."
         const val MESSAGE_UNKNOWN = "일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요."
     }
 }

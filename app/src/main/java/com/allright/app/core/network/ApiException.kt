@@ -14,7 +14,7 @@ class ApiException (
     cause: Throwable? = null,
 ) : Exception(message, cause)
 
-/** 입력값 하나의 에러. 예: 비밀번호 규칙 위반이면 reason이 LENGTH, LETTER, DIGIT, SAME_AS_CURRENT. */
+/** 입력값 하나의 에러(`VALIDATION_ERROR`). 예: field가 newPassword, reason이 "크기가 8에서 64 사이여야 합니다". */
 data class FieldError(
     val field: String,
     val reason: String,

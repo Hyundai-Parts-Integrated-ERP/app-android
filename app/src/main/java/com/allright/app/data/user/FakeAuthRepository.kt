@@ -65,19 +65,21 @@ class FakeAuthRepository @Inject constructor() : AuthRepository {
     override suspend fun changePassword(currentPassword: String, newPassword: String) {
         delay(FAKE_DELAY_MILLIS)
         val user = _currentUser.value
-            ?: throw ApiException(401, ErrorCode.UNAUTHORIZED, "로그인이 필요합니다.")
+            ?: throw ApiException(401, ErrorCode.UNAUTHENTICATED, "인증이 필요합니다.")
         val account = accounts.getValue(user.employeeNumber)
         if (account.password != currentPassword) {
-            throw ApiException(400, ErrorCode.CURRENT_PASSWORD_MISMATCH, "현재 비밀번호가 올바르지 않습니다.")
+            throw ApiException(400, ErrorCode.INVALID_CURRENT_PASSWORD, "현재 비밀번호가 올바르지 않습니다.")
         }
-        val violations = passwordViolations(currentPassword, newPassword)
-        if (violations.isNotEmpty()) {
+        if (newPassword.length !in 8..64) {
             throw ApiException(
                 status = 400,
-                code = ErrorCode.PASSWORD_POLICY_VIOLATION,
-                message = "비밀번호 규칙에 맞지 않습니다.",
-                errors = violations.map { FieldError(field = "newPassword", reason = it) },
+                code = ErrorCode.VALIDATION_ERROR,
+                message = "입력값을 확인해 주세요.",
+                errors = listOf(FieldError(field = "newPassword", reason = "크기가 8에서 64 사이여야 합니다")),
             )
+        }
+        if (newPassword == currentPassword) {
+            throw ApiException(400, ErrorCode.SAME_AS_CURRENT_PASSWORD, "새 비밀번호가 현재 비밀번호와 같습니다.")
         }
         val activeUser = user.copy(status = UserStatus.ACTIVE)
         accounts[user.employeeNumber] = account.copy(user = activeUser, password = newPassword)
@@ -88,15 +90,6 @@ class FakeAuthRepository @Inject constructor() : AuthRepository {
         delay(FAKE_DELAY_MILLIS)
         _currentUser.value = null
     }
-
-    /** 서버 규칙이 정해지기 전의 임시 규칙: 8~64자, 영문과 숫자 포함, 현재 비밀번호와 다름. */
-    private fun passwordViolations(currentPassword: String, newPassword: String): List<String> =
-        buildList {
-            if (newPassword.length !in 8..64) add("LENGTH")
-            if (newPassword.none { it.isLetter() }) add("LETTER")
-            if (newPassword.none { it.isDigit() }) add("DIGIT")
-            if (newPassword == currentPassword) add("SAME_AS_CURRENT")
-        }
 
     private data class FakeAccount(
         val user: User,

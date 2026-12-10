@@ -83,19 +83,18 @@ class PasswordChangeViewModel @Inject constructor(
 
     private fun PasswordChangeUiState.withError(e: ApiException): PasswordChangeUiState =
         when (e.code) {
-            ErrorCode.CURRENT_PASSWORD_MISMATCH ->
+            ErrorCode.INVALID_CURRENT_PASSWORD ->
                 copy(isSubmitting = false, currentPasswordError = MESSAGE_CURRENT_PASSWORD_MISMATCH)
-            ErrorCode.PASSWORD_POLICY_VIOLATION -> {
-                val rules = e.errors.mapNotNull { PasswordRule.fromServerReason(it.reason) }.toSet()
-                if (rules.isEmpty()) {
-                    copy(isSubmitting = false, snackbarMessage = MESSAGE_POLICY_VIOLATION)
-                } else {
-                    copy(isSubmitting = false, violatedRules = rules)
-                }
-            }
+            ErrorCode.SAME_AS_CURRENT_PASSWORD ->
+                copy(isSubmitting = false, violatedRules = setOf(PasswordRule.DifferentFromCurrent))
+            // 서버의 길이 검사(8~64자). 앱이 먼저 막으므로 거의 오지 않는다.
+            ErrorCode.VALIDATION_ERROR ->
+                copy(isSubmitting = false, snackbarMessage = MESSAGE_POLICY_VIOLATION)
             // 화면 정의서: 토큰 만료(401)면 로그인으로 돌아간다.
-            ErrorCode.UNAUTHORIZED ->
+            ErrorCode.UNAUTHENTICATED ->
                 copy(isSubmitting = false, destination = PasswordChangeDestination.Login)
+            ErrorCode.NETWORK_ERROR ->
+                copy(isSubmitting = false, snackbarMessage = MESSAGE_NETWORK)
             else ->
                 copy(isSubmitting = false, snackbarMessage = MESSAGE_UNKNOWN)
         }
@@ -106,6 +105,7 @@ class PasswordChangeViewModel @Inject constructor(
         // 팀 공통 에러 정책의 문구 형식(상황 + 할 일, 마침표)
         const val MESSAGE_CURRENT_PASSWORD_MISMATCH = "현재 비밀번호가 일치하지 않습니다."
         const val MESSAGE_POLICY_VIOLATION = "비밀번호 규칙에 맞지 않습니다. 조건을 확인해 주세요."
+        const val MESSAGE_NETWORK = "서버에 연결할 수 없습니다. 네트워크를 확인해 주세요."
         const val MESSAGE_UNKNOWN = "일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요."
     }
 }
