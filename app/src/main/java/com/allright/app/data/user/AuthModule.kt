@@ -7,13 +7,16 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import retrofit2.Retrofit
 
-/** [AuthRepository]를 요청하면 무엇을 줄지 정한다. 서버 연동 때 이 한 줄만 바꾼다. */
+/**
+ * [AuthRepository]를 요청하면 무엇을 줄지 정한다. 로그인은 서버(server-user)를 쓴다.
+ * 서버 없이 화면만 볼 때는 [FakeAuthRepository]로 바꾸면 된다.
+ */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class AuthModule {
 
     @Binds
-    abstract fun bindAuthRepository(repository: FakeAuthRepository): AuthRepository
+    abstract fun bindAuthRepository(repository: RemoteAuthRepository): AuthRepository
 
     companion object {
         @Provides
