@@ -1,10 +1,15 @@
 package com.allright.app.core.model
 
-/** 창고. 지점 직원에게는 서버가 자기 지점 창고만 준다. */
+/**
+ * 창고. 서버 창고 응답과 같은 항목을 담는다.
+ *
+ * @property supplyWarehouseCode 지점 창고에 부품을 보내는 담당 본사 창고. 본사 창고면 null이다.
+ */
 data class Warehouse(
     val code: String,
     val name: String,
     val type: WarehouseType,
+    val supplyWarehouseCode: String?,
     val active: Boolean,
 )
 

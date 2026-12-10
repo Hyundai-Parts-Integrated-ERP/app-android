@@ -231,7 +231,7 @@ private fun OutOfStockNotice(onOrderRequestClick: () -> Unit) {
     }
 }
 
-private val PreviewItem = Item("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "제동", "SET", 10, null, true)
+private val PreviewItem = Item("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "제동", "SET", 35000, 10, null, true)
 private val PreviewStock = Stock("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "SET", "WH-BR-001", "서울 강남지점", 12, 12, 10, 0)
 
 @Preview(heightDp = 1000)

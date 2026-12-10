@@ -1,11 +1,13 @@
 package com.allright.app.feature.scan
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.allright.app.core.model.DiscrepancyReason
 import com.allright.app.core.model.ReceiveLine
 import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrder
+import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.Warehouse
 import com.allright.app.core.model.WarehouseType
 import com.allright.app.core.network.ApiException
@@ -25,12 +27,17 @@ import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 
+/** 도착 확인을 바로 열 발주 번호. 화면 경로(`ScanInRoute`)의 값 이름과 같아야 한다. 예: 발주 화면의 "입고 확인" */
+const val SCAN_IN_SO_NUMBER_KEY = "soNumber"
+
 /**
  * M-SCAN-IN. 부품 스캔 -> (발주 선택) -> 도착 확인 -> 완료를 한 ViewModel에서 이어 간다.
  * 부품을 스캔해 승인된 발주와 맞춰 보고 발주의 모든 줄을 한 번에 확정한다.
+ * 발주 화면에서 발주 번호를 받아 열면 스캔 없이 그 발주의 도착 확인부터 시작한다.
  */
 @HiltViewModel
 class ScanInViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val itemRepository: ItemRepository,
     private val salesOrderRepository: SalesOrderRepository,
     private val inventoryRepository: InventoryRepository,
@@ -54,7 +61,16 @@ class ScanInViewModel @Inject constructor(
     /** 진행 중인 부품 조회나 발주 열기. 처음으로 돌아가면 취소해서 늦게 끝난 결과가 화면을 바꾸지 못하게 한다. */
     private var loadJob: Job? = null
 
+    init {
+        savedStateHandle.get<String>(SCAN_IN_SO_NUMBER_KEY)?.let { soNumber ->
+            _uiState.update { it.copy(isLookingUp = true, isOpenedFromOrder = true) }
+            loadJob = viewModelScope.launch { openOrder(soNumber) }
+        }
+    }
+
+    /** 발주를 바로 여는 중에는 열지 않는다. 입력 창을 닫으면 찾는 중이던 조회와 함께 발주 열기도 멈추기 때문이다. */
     fun onCodeInputClick() {
+        if (_uiState.value.isLookingUp) return
         _uiState.update { it.copy(isCodeInputOpen = true, codeError = null) }
     }
 
@@ -99,10 +115,10 @@ class ScanInViewModel @Inject constructor(
     }
 
     /** 발주 선택 단계에서 발주 하나를 고른다. */
-    fun onOrderSelect(soNo: String) {
+    fun onOrderSelect(soNumber: String) {
         if (_uiState.value.isLookingUp) return
         _uiState.update { it.copy(isLookingUp = true) }
-        loadJob = viewModelScope.launch { openOrder(soNo) }
+        loadJob = viewModelScope.launch { openOrder(soNumber) }
     }
 
     /** 도착 확인에서 "다음 부품 스캔". 발주는 그대로 두고 스캔 단계로 간다. 확정 중에는 막는다. */
@@ -117,12 +133,12 @@ class ScanInViewModel @Inject constructor(
         _uiState.update { it.copy(step = ScanInStep.Confirm, isCodeInputOpen = false, code = "", codeError = null, isLookingUp = false) }
     }
 
-    fun onDecrease(lineId: Long) {
-        changeQuantity(lineId, delta = -1)
+    fun onDecrease(lineNo: Int) {
+        changeQuantity(lineNo, delta = -1)
     }
 
-    fun onIncrease(lineId: Long) {
-        changeQuantity(lineId, delta = 1)
+    fun onIncrease(lineNo: Int) {
+        changeQuantity(lineNo, delta = 1)
     }
 
     fun onReasonSelect(reason: DiscrepancyReason) {
@@ -163,24 +179,21 @@ class ScanInViewModel @Inject constructor(
     fun onConfirm() {
         val state = _uiState.value
         val order = state.order ?: return
-        val warehouse = state.warehouse ?: return
         val receivedDate = state.receivedDate ?: return
-        if (state.isSubmitting) return
+        if (!state.canSubmit) return
         _uiState.update { it.copy(isConfirmDialogOpen = false, isSubmitting = true) }
 
         val request = ReceiveRequest(
-            receivingWarehouseCode = warehouse.code,
             receivedDate = receivedDate,
             discrepancyReason = if (state.hasDiscrepancy) state.discrepancyReason else null,
             memo = state.memo.trim().ifEmpty { null },
-            lines = order.lines.map { ReceiveLine(it.lineId, state.receivedQuantityOf(it)) },
-            version = order.version,
+            lines = order.lines.map { ReceiveLine(it.lineNo, state.receivedQuantityOf(it)) },
         )
         val key = lastReceipt?.takeIf { it.first == request }?.second ?: UUID.randomUUID().toString()
         lastReceipt = request to key
         viewModelScope.launch {
             try {
-                val result = salesOrderRepository.receive(order.soNo, request, key)
+                val result = salesOrderRepository.receive(order.soNumber, request, key)
                 lastReceipt = null
                 _uiState.update { it.copy(isSubmitting = false, step = ScanInStep.Done, result = result) }
             } catch (e: ApiException) {
@@ -208,7 +221,7 @@ class ScanInViewModel @Inject constructor(
         scannedSku = sku
         when (orders.size) {
             0 -> _uiState.update { it.copy(isLookingUp = false, codeError = MESSAGE_NOT_IN_ORDERS) }
-            1 -> openOrder(orders.single().soNo)
+            1 -> openOrder(orders.single().soNumber)
             else -> _uiState.update {
                 it.copy(
                     step = ScanInStep.SelectOrder,
@@ -221,10 +234,15 @@ class ScanInViewModel @Inject constructor(
         }
     }
 
-    /** 발주 상세와 수신 창고를 불러와 도착 확인으로 간다. 도착 수량은 승인 수량으로 채운다. */
-    private suspend fun openOrder(soNo: String) {
+    /** 발주 상세와 수신 창고를 불러와 도착 확인으로 간다. 도착 수량은 승인 수량으로 채운다. 입고 대기가 아니면 처음 스캔으로 돌아간다. */
+    private suspend fun openOrder(soNumber: String) {
         try {
-            val order = salesOrderRepository.getOrder(soNo)
+            val order = salesOrderRepository.getOrder(soNumber)
+            // 발주 화면에서 연 사이에 다른 사용자가 확정했거나 본사가 취소했을 수 있다.
+            if (order.status != SalesOrderStatus.ARRIVAL_WAITING) {
+                reset(message = MESSAGE_ALREADY_PROCESSED)
+                return
+            }
             val warehouse = branchWarehouse()
             if (warehouse == null) {
                 reset(message = MESSAGE_NO_WAREHOUSE)
@@ -241,8 +259,8 @@ class ScanInViewModel @Inject constructor(
                     order = order,
                     warehouse = warehouse,
                     receivedDate = LocalDate.now(clock),
-                    receivedQuantities = order.lines.associate { line -> line.lineId to line.approvedQuantityOrZero },
-                    checkedLineIds = order.lines.filter { line -> line.sku == scannedSku }.map { line -> line.lineId }.toSet(),
+                    receivedQuantities = order.lines.associate { line -> line.lineNo to line.quantity },
+                    checkedLineNos = order.lines.filter { line -> line.sku == scannedSku }.map { line -> line.lineNo }.toSet(),
                 )
             }
         } catch (e: ApiException) {
@@ -264,18 +282,18 @@ class ScanInViewModel @Inject constructor(
                 isLookingUp = false,
                 isCodeInputOpen = false,
                 code = "",
-                checkedLineIds = it.checkedLineIds + line.lineId,
+                checkedLineNos = it.checkedLineNos + line.lineNo,
             )
         }
     }
 
     /** 도착 수량을 0과 승인 수량 사이에서 바꾼다. 확정 중에는 바꾸지 않는다(보낸 내용과 화면이 달라지지 않게). */
-    private fun changeQuantity(lineId: Long, delta: Int) {
+    private fun changeQuantity(lineNo: Int, delta: Int) {
         _uiState.update { state ->
             if (state.isSubmitting) return@update state
-            val line = state.lines.firstOrNull { it.lineId == lineId } ?: return@update state
-            val quantity = (state.receivedQuantityOf(line) + delta).coerceIn(0, line.approvedQuantityOrZero)
-            state.copy(receivedQuantities = state.receivedQuantities + (lineId to quantity))
+            val line = state.lines.firstOrNull { it.lineNo == lineNo } ?: return@update state
+            val quantity = (state.receivedQuantityOf(line) + delta).coerceIn(0, line.quantity)
+            state.copy(receivedQuantities = state.receivedQuantities + (lineNo to quantity))
         }
     }
 
@@ -288,12 +306,12 @@ class ScanInViewModel @Inject constructor(
 
     private fun handleSubmitError(e: ApiException) {
         when (e.code) {
-            ErrorCode.ALREADY_RECEIVED -> reset(message = MESSAGE_ALREADY_RECEIVED)
+            ErrorCode.INVALID_STATE_TRANSITION -> reset(message = MESSAGE_ALREADY_PROCESSED)
             ErrorCode.SALES_ORDER_NOT_FOUND -> reset(message = MESSAGE_ORDER_NOT_FOUND)
             ErrorCode.DISCREPANCY_REASON_REQUIRED -> _uiState.update {
                 it.copy(isSubmitting = false, reasonError = MESSAGE_REASON_REQUIRED)
             }
-            ErrorCode.QUANTITY_EXCEEDS_SHIPPED -> showSubmitMessage(MESSAGE_QUANTITY_EXCEEDED)
+            ErrorCode.QUANTITY_EXCEEDS_APPROVED -> showSubmitMessage(MESSAGE_QUANTITY_EXCEEDED)
             ErrorCode.STOCK_COMMAND_BUSY, ErrorCode.STOCK_RESULT_PENDING -> showSubmitMessage(MESSAGE_PENDING)
             ErrorCode.FORBIDDEN -> showSubmitMessage(MESSAGE_FORBIDDEN)
             else -> showSubmitMessage(MESSAGE_UNKNOWN)
@@ -332,7 +350,8 @@ class ScanInViewModel @Inject constructor(
         const val MESSAGE_ORDER_NOT_FOUND = "발주를 찾을 수 없습니다. 다시 스캔해 주세요"
         const val MESSAGE_REASON_REQUIRED = "도착 수량이 다른 부품이 있습니다. 차이 사유를 골라 주세요"
         const val MESSAGE_MEMO_REQUIRED = "사유가 기타면 메모를 적어 주세요"
-        const val MESSAGE_ALREADY_RECEIVED = "다른 사용자가 먼저 도착을 확정했습니다"
+        /** 다른 사용자가 먼저 도착을 확정했거나 본사가 승인을 취소했다. */
+        const val MESSAGE_ALREADY_PROCESSED = "이미 입고됐거나 취소된 발주입니다"
         const val MESSAGE_QUANTITY_EXCEEDED = "도착 수량이 승인 수량보다 많습니다. 다시 확인해 주세요"
         const val MESSAGE_PENDING = "재고를 반영하는 중입니다. 잠시 뒤 다시 확정해 주세요"
         const val MESSAGE_FORBIDDEN = "입고 권한이 없습니다"

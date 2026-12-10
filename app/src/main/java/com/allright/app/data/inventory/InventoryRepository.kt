@@ -21,7 +21,10 @@ interface InventoryRepository {
     /** `GET /api/v1/inventory/mobile/summary` (Inventory 트래커 #23). 자기 지점 기준이다. */
     suspend fun getMobileSummary(): MobileSummary
 
-    /** `GET /api/v1/inventory/warehouses` (Inventory 트래커 #4). 서버가 소속에 맞는 창고만 준다. */
+    /**
+     * `GET /api/v1/inventory/warehouses` (Inventory 트래커 #4). 서버는 소속과 관계없이 창고 전체를 코드 순으로 준다.
+     * 본사 창고 이름(발주의 출고 창고 등)도 여기서 찾는다.
+     */
     suspend fun getWarehouses(): List<Warehouse>
 
     /** `GET /api/v1/inventory/stocks/{sku}/{warehouseCode}` (Inventory 트래커 #12). 재고가 없으면 수량 0으로 온다. */

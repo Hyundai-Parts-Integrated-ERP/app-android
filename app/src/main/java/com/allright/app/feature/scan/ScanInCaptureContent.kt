@@ -32,7 +32,7 @@ internal fun ScanInCaptureContent(
     ScanLayout(title = "입고 스캔", onClose = if (order == null) onClose else onBackToConfirm) {
         if (order != null) {
             Text(
-                text = "${order.soNo} · ${uiState.lines.size - uiState.uncheckedCount}/${uiState.lines.size} 확인",
+                text = "${order.soNumber} · ${uiState.lines.size - uiState.uncheckedCount}/${uiState.lines.size} 확인",
                 modifier = Modifier
                     .background(AllRightTheme.colors.surface.copy(alpha = 0.12f), AllRightShapes.small)
                     .padding(horizontal = 12.dp, vertical = 6.dp),

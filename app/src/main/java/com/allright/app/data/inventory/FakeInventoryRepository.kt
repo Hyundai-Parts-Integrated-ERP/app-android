@@ -30,7 +30,7 @@ import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
- * 서버 없이 화면을 만들기 위한 목업 저장소. 지점 창고 하나와 재고를 메모리에 둔다.
+ * 서버 없이 화면을 만들기 위한 목업 저장소. 지점 창고 하나와 그 담당 본사 창고, 지점 재고를 메모리에 둔다.
  * 출고하면 재고가 줄고, 발주 도착을 확정하면 재고가 는다. 둘 다 최근 활동 맨 앞에 쌓인다.
  * 앱을 다시 켜면 처음으로 돌아간다.
  *
@@ -44,7 +44,10 @@ class FakeInventoryRepository @Inject constructor(
     private val items: FakeItemRepository,
 ) : InventoryRepository {
 
-    private val warehouse = Warehouse("WH-BR-001", "서울 강남지점", WarehouseType.BRANCH, active = true)
+    private val warehouse = Warehouse("WH-BR-001", "서울 강남지점", WarehouseType.BRANCH, "WH-HQ-001", active = true)
+
+    /** 강남지점의 담당 본사 창고. 서버처럼 창고 목록에 함께 준다. */
+    private val supplyWarehouse = Warehouse("WH-HQ-001", "서울 창고", WarehouseType.HQ, null, active = true)
 
     /** 부품 코드 -> 재고. 시드 `WH-BR-001`의 9종에 확인용 부품 2종을 더했다. */
     private val stocks = mutableMapOf(
@@ -83,14 +86,16 @@ class FakeInventoryRepository @Inject constructor(
 
     override suspend fun getWarehouses(): List<Warehouse> {
         delay(FAKE_DELAY_MILLIS)
-        return listOf(warehouse)
+        return listOf(warehouse, supplyWarehouse).sortedBy { it.code }
     }
 
     override suspend fun getStock(sku: String, warehouseCode: String): Stock {
         delay(FAKE_DELAY_MILLIS)
         if (warehouseCode != warehouse.code) throw warehouseNotFound()
-        return stocks[sku]?.withItemActive()
-            ?: throw ApiException(404, ErrorCode.ITEM_NOT_FOUND, "부품을 찾을 수 없습니다.")
+        stocks[sku]?.let { return it.withItemActive() }
+        // 서버처럼 재고 행이 없는 부품은 수량 0으로 준다. 안전재고는 부품 기본값을 쓴다.
+        val item = items.find(sku) ?: throw ApiException(404, ErrorCode.ITEM_NOT_FOUND, "부품을 찾을 수 없습니다.")
+        return stock(item.sku, item.name, item.unit, quantity = 0, safetyStock = item.safetyStock).withItemActive()
     }
 
     override suspend fun getStocks(
@@ -195,7 +200,7 @@ class FakeInventoryRepository @Inject constructor(
         val received = lines.filter { (it.receivedQuantity ?: 0) > 0 }
         val newMovements = received.map { line ->
             val quantity = line.receivedQuantity ?: 0
-            val stock = stocks[line.sku] ?: stock(line.sku, line.itemName, line.unit, quantity = 0, safetyStock = 0)
+            val stock = stocks[line.sku] ?: stock(line.sku, line.name, line.unit, quantity = 0, safetyStock = 0)
             stocks[line.sku] = stock.copy(
                 currentQuantity = stock.currentQuantity + quantity,
                 availableQuantity = stock.availableQuantity + quantity,
@@ -207,7 +212,7 @@ class FakeInventoryRepository @Inject constructor(
                 type = StockMovementType.INBOUND,
                 quantity = quantity,
                 sku = line.sku,
-                itemName = line.itemName,
+                itemName = line.name,
                 unit = line.unit,
             )
         }

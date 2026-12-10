@@ -10,7 +10,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 /**
  * M-SCAN-IN 입고 스캔. 스캔 -> (발주 선택) -> 도착 확인 -> 완료를 한 화면 안에서 단계로 바꾼다.
  *
- * @param onClose 처음 스캔 단계의 닫기
+ * @param onClose 처음 스캔 단계의 닫기. 발주 화면에서 바로 열었으면 도착 확인의 뒤로 가기도 이것이다.
  * @param onShowMessage 화면 아래 안내(토스트)를 띄운다.
  */
 @Composable
@@ -30,9 +30,14 @@ fun ScanInScreen(
     }
     // 시스템 뒤로 가기: 발주를 연 뒤의 스캔이면 도착 확인으로, 발주 선택·도착 확인이면 처음 스캔으로, 완료면 홈으로 간다.
     BackHandler(enabled = uiState.step == ScanInStep.Scan && uiState.order != null) { viewModel.onBackToConfirm() }
-    BackHandler(enabled = uiState.step == ScanInStep.SelectOrder || uiState.step == ScanInStep.Confirm) {
-        viewModel.onRescan()
+    // 발주 화면에서 바로 연 도착 확인이면 처음 스캔 대신 화면을 닫고 발주 화면으로 돌아간다. 확정 중에는 막는다.
+    val onBackFromConfirm: () -> Unit = if (uiState.isOpenedFromOrder) {
+        { if (!uiState.isSubmitting) onClose() }
+    } else {
+        viewModel::onRescan
     }
+    BackHandler(enabled = uiState.step == ScanInStep.SelectOrder) { viewModel.onRescan() }
+    BackHandler(enabled = uiState.step == ScanInStep.Confirm) { onBackFromConfirm() }
     BackHandler(enabled = uiState.step == ScanInStep.Done) { onHomeClick() }
 
     when (uiState.step) {
@@ -52,7 +57,7 @@ fun ScanInScreen(
         )
         ScanInStep.Confirm -> ScanInConfirmContent(
             uiState = uiState,
-            onBack = viewModel::onRescan,
+            onBack = onBackFromConfirm,
             onDecrease = viewModel::onDecrease,
             onIncrease = viewModel::onIncrease,
             onReasonSelect = viewModel::onReasonSelect,

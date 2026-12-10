@@ -1,6 +1,7 @@
 package com.allright.app.navigation
 
 import androidx.navigation.NavController
+import com.allright.app.feature.order.OrderFilter
 
 /**
  * 하단 탭 이동. 홈 위의 화면을 정리하되 각 탭의 상태는 저장했다가 돌아오면 되살린다.
@@ -19,4 +20,19 @@ fun NavController.navigateClearingBackStack(route: Any) {
     navigate(route) {
         popUpTo(graph.id) { inclusive = true }
     }
+}
+
+/**
+ * 다른 화면이 발주 현황을 열면서 고를 탭. 발주 현황 화면 기록의 `savedStateHandle`에 [OrderFilter] 이름을 넣으면
+ * 화면 연결(`AllRightNavHost`)이 꺼내 발주 현황에 넘긴다. 예: 홈 "도착 대기" → 진행 중
+ */
+const val ORDER_LIST_FILTER_KEY = "orderListFilter"
+
+/**
+ * 발주 현황으로 간다. 이미 화면 기록에 있으면 그 위의 화면을 닫고, 없으면 하단 탭으로 연다.
+ * [filter]를 주면 그 탭을 골라 둔다.
+ */
+fun NavController.navigateToOrderList(filter: OrderFilter? = null) {
+    if (!popBackStack<OrderListRoute>(inclusive = false)) navigateToTab(OrderListRoute)
+    if (filter != null) currentBackStackEntry?.savedStateHandle?.set(ORDER_LIST_FILTER_KEY, filter.name)
 }

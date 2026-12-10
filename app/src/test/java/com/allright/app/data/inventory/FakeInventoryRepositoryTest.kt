@@ -182,4 +182,22 @@ class FakeInventoryRepositoryTest {
     fun `단건 재고도 사용 중지 부품이면 사용 중지로 표시된다`() = runTest {
         assertFalse(repository.getStock("OIL-FLT-OLD-01", "WH-BR-001").itemActive)
     }
+
+    @Test
+    fun `지점 재고 행이 없는 부품은 수량 0과 부품 안전재고로 준다`() = runTest {
+        val stock = repository.getStock("BRK-DSC-FR-001", "WH-BR-001")
+
+        assertEquals(0, stock.currentQuantity)
+        assertEquals(10, stock.safetyStock)
+        assertEquals("브레이크 디스크 (전륜)", stock.itemName)
+    }
+
+    @Test
+    fun `창고 목록은 지점 창고와 담당 본사 창고를 준다`() = runTest {
+        val warehouses = repository.getWarehouses()
+
+        assertEquals(listOf("WH-BR-001", "WH-HQ-001"), warehouses.map { it.code })
+        assertEquals("WH-HQ-001", warehouses.first().supplyWarehouseCode)
+        assertEquals("서울 창고", warehouses.last().name)
+    }
 }

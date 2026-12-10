@@ -1,7 +1,9 @@
 package com.allright.app.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -10,6 +12,10 @@ import com.allright.app.feature.auth.LoginScreen
 import com.allright.app.feature.auth.PasswordChangeScreen
 import com.allright.app.feature.home.HomeScreen
 import com.allright.app.feature.inventory.InventoryScreen
+import com.allright.app.feature.order.OrderDetailScreen
+import com.allright.app.feature.order.OrderFilter
+import com.allright.app.feature.order.OrderListScreen
+import com.allright.app.feature.order.OrderRequestScreen
 import com.allright.app.feature.scan.ScanInScreen
 import com.allright.app.feature.scan.ScanOutScreen
 
@@ -69,8 +75,8 @@ fun AllRightNavHost(
         composable<HomeRoute> {
             HomeScreen(
                 onNotificationClick = { navController.navigate(NotificationRoute) },
-                onAwaitingReceiptClick = { navController.navigateToTab(OrderListRoute) },
-                onScanInClick = { navController.navigate(ScanInRoute) },
+                onAwaitingReceiptClick = { navController.navigateToOrderList(OrderFilter.ACTIVE) },
+                onScanInClick = { navController.navigate(ScanInRoute()) },
                 onScanOutClick = { navController.navigate(ScanOutRoute) },
                 onInventoryClick = { navController.navigateToTab(InventoryRoute) },
                 onWorkLogClick = { navController.navigate(WorkLogRoute()) },
@@ -90,37 +96,42 @@ fun AllRightNavHost(
             ScanOutScreen(
                 onClose = { navController.popBackStack() },
                 onHomeClick = { navController.popBackStack<HomeRoute>(inclusive = false) },
-                onOrderRequestClick = { navController.navigate(OrderRequestRoute) },
+                onOrderRequestClick = { sku -> navController.navigate(OrderRequestRoute(sku = sku)) },
                 onShowMessage = onShowMessage,
             )
         }
         composable<InventoryRoute> {
             InventoryScreen(onWorkLogClick = { sku -> navController.navigate(WorkLogRoute(sku)) })
         }
-        composable<OrderListRoute> {
-            PlaceholderScreen(
-                screenId = "M-ORDER-LIST",
-                title = "발주 현황",
-                actions = listOf(
-                    PlaceholderAction("발주 요청") { navController.navigate(OrderRequestRoute) },
-                    PlaceholderAction("발주 상세") { navController.navigate(OrderDetailRoute(orderId = 1)) },
-                ),
+        composable<OrderListRoute> { entry ->
+            // 화면 기록의 savedStateHandle은 ViewModel이 받는 것과 달라서, 여기서 꺼내 화면에 넘긴다.
+            val requestedFilter by entry.savedStateHandle
+                .getStateFlow<String?>(ORDER_LIST_FILTER_KEY, null)
+                .collectAsStateWithLifecycle()
+            OrderListScreen(
+                onOrderClick = { soNumber -> navController.navigate(OrderDetailRoute(soNumber)) },
+                onReceiveClick = { soNumber -> navController.navigate(ScanInRoute(soNumber)) },
+                onRequestClick = { navController.navigate(OrderRequestRoute()) },
+                requestedFilter = requestedFilter?.let(OrderFilter::valueOf),
+                onRequestedFilterHandled = { entry.savedStateHandle[ORDER_LIST_FILTER_KEY] = null },
             )
         }
         composable<OrderRequestRoute> {
-            PlaceholderScreen(
-                screenId = "M-ORDER",
-                title = "발주 요청",
+            OrderRequestScreen(
                 onBackClick = { navController.popBackStack() },
-                actions = listOf(PlaceholderAction("요청 완료") { navController.popBackStack() }),
+                onDone = {
+                    navController.navigateToOrderList()
+                    onShowMessage("발주를 요청했습니다")
+                },
+                onShowMessage = onShowMessage,
             )
         }
-        composable<OrderDetailRoute> { entry ->
-            val route = entry.toRoute<OrderDetailRoute>()
-            PlaceholderScreen(
-                screenId = "M-ORDER-DETAIL · ${route.orderId}",
-                title = "발주 상세",
+        composable<OrderDetailRoute> {
+            OrderDetailScreen(
                 onBackClick = { navController.popBackStack() },
+                onReceiveClick = { soNumber -> navController.navigate(ScanInRoute(soNumber)) },
+                onRequestAgainClick = { soNumber -> navController.navigate(OrderRequestRoute(copyFrom = soNumber)) },
+                onShowMessage = onShowMessage,
             )
         }
         composable<WorkLogRoute> { entry ->

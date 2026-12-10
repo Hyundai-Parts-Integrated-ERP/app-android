@@ -29,8 +29,7 @@ import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /** 발주 선택 단계. 스캔한 부품이 든 입고 대기 발주가 두 건 이상이면 도착한 발주를 고른다. */
@@ -66,7 +65,7 @@ internal fun ScanInOrderSelectContent(
                 OrderOptionCard(
                     order = order,
                     enabled = !uiState.isLookingUp,
-                    onClick = { onOrderSelect(order.soNo) },
+                    onClick = { onOrderSelect(order.soNumber) },
                 )
             }
         }
@@ -94,7 +93,7 @@ private fun OrderOptionCard(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(text = order.soNo, style = AllRightTheme.typography.bodyBold, color = AllRightTheme.colors.text1)
+            Text(text = order.soNumber, style = AllRightTheme.typography.bodyBold, color = AllRightTheme.colors.text1)
             Text(
                 text = "요청 ${order.requestedAt.format(DateFormatter)} · 부품 ${order.lineCount}종 · ${order.totalQuantity}개",
                 style = AllRightTheme.typography.label,
@@ -115,14 +114,14 @@ private val DateFormatter = DateTimeFormatter.ofPattern("M/d")
 @Preview(heightDp = 600)
 @Composable
 private fun ScanInOrderSelectContentPreview() {
-    val requestedAt = OffsetDateTime.of(2026, 5, 22, 10, 0, 0, 0, ZoneOffset.ofHours(9))
+    val requestedAt = LocalDate.of(2026, 5, 22)
     AllRightTheme {
         ScanInOrderSelectContent(
             uiState = ScanInUiState(
                 step = ScanInStep.SelectOrder,
                 orderOptions = listOf(
-                    SalesOrderSummary("SO-2026-0002", SalesOrderStatus.APPROVED, requestedAt.minusDays(7), 2, 25),
-                    SalesOrderSummary("SO-2026-0003", SalesOrderStatus.APPROVED, requestedAt, 2, 18),
+                    previewSummary("SO-2026-0002", requestedAt.minusDays(7), "브레이크 패드 (후륜)", totalQuantity = 25),
+                    previewSummary("SO-2026-0003", requestedAt, "배터리 12V 60Ah", totalQuantity = 18),
                 ),
             ),
             onBack = {},
@@ -130,3 +129,17 @@ private fun ScanInOrderSelectContentPreview() {
         )
     }
 }
+
+private fun previewSummary(soNumber: String, requestedAt: LocalDate, itemName: String, totalQuantity: Int) =
+    SalesOrderSummary(
+        soNumber = soNumber,
+        status = SalesOrderStatus.APPROVED,
+        requestedAt = requestedAt,
+        approvedAt = requestedAt.plusDays(1),
+        receivedAt = null,
+        requestedBy = "BR002",
+        totalAmount = 0,
+        representativeItemName = itemName,
+        lineCount = 2,
+        totalQuantity = totalQuantity,
+    )

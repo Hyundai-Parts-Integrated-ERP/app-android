@@ -1,7 +1,6 @@
 package com.allright.app.core.model
 
 import java.time.LocalDate
-import java.time.OffsetDateTime
 
 /**
  * 지점 발주 상태. 출고 단계 없이 요청 -> 승인 -> 입고 완료로 간다.
@@ -15,69 +14,121 @@ enum class SalesOrderStatus {
     CANCELED;
 
     companion object {
-        /** 지점이 도착을 확인할 상태. 팀 API 예시는 SHIPPED라 서버 연결 때 이 값만 확인한다. */
+        /** 지점이 도착을 확인할 상태. 팀이 출고(SHIPPED) 없는 3단계로 정해서 승인이 곧 입고 대기다. */
         val ARRIVAL_WAITING = APPROVED
     }
 }
 
-/** 발주 목록 한 줄. 서버 발주 목록 응답에서 앱이 쓰는 항목만 담는다. */
+/**
+ * 발주 목록 한 줄. 서버 발주 표(시드 `sales_orders.csv`)의 열에 목록에서 쓰는 줄 요약을 더했다.
+ *
+ * @property requestedBy 요청자 사번
+ * @property representativeItemName 첫 줄 부품 이름. 카드 제목 "배터리 12V 60Ah 외 1건"에 쓴다.
+ */
 data class SalesOrderSummary(
-    val soNo: String,
+    val soNumber: String,
     val status: SalesOrderStatus,
-    val requestedAt: OffsetDateTime,
+    val requestedAt: LocalDate,
+    val approvedAt: LocalDate?,
+    val receivedAt: LocalDate?,
+    val requestedBy: String,
+    val totalAmount: Long,
+    val representativeItemName: String,
     val lineCount: Int,
     val totalQuantity: Int,
 )
 
-/** 발주 상세. 서버 발주 상세 응답에서 앱이 쓰는 항목만 담는다. */
-data class SalesOrder(
-    val soNo: String,
-    val status: SalesOrderStatus,
-    /** 부품을 받을 지점 창고 */
-    val receivingWarehouseCode: String,
-    /** 부품을 보내는 본사 창고 */
-    val shippingWarehouseCode: String,
-    val requestedAt: OffsetDateTime,
-    val approvedAt: OffsetDateTime?,
-    val receivedDate: LocalDate?,
-    val lines: List<SalesOrderLine>,
-    /** 같은 발주를 여러 사람이 동시에 바꾸는지 서버가 확인할 때 쓰는 번호 */
-    val version: Long,
+/**
+ * 탭에 붙이는 상태별 발주 수. 자기 지점 기준이다.
+ *
+ * @property activeCount 진행 중(승인 대기 + 입고 대기)
+ * @property closedCount 취소 + 반려
+ */
+data class SalesOrderCounts(
+    val totalCount: Int,
+    val activeCount: Int,
+    val receivedCount: Int,
+    val closedCount: Int,
 )
 
-/** 발주 부품 한 줄. */
+/**
+ * 발주. 서버 발주 응답과 같은 항목을 담는다. 열은 시드 `sales_orders.csv`와 같다.
+ *
+ * @property fromWarehouseCode 부품을 보내는 본사 창고. 요청 지점의 담당 창고로 요청할 때 정해진다.
+ * @property toWarehouseCode 부품을 받을 지점 창고(요청 지점)
+ * @property requestedBy 요청자 사번. 직원은 본인 요청만 취소할 수 있어서 비교에 쓴다.
+ * @property approvedBy 승인한 본사 사번. 승인 전이면 null
+ * @property totalAmount 줄마다 단가 × 수량을 더한 값(원)
+ * @property note 지점이 본사에 남긴 비고
+ */
+data class SalesOrder(
+    val soNumber: String,
+    val status: SalesOrderStatus,
+    val fromWarehouseCode: String,
+    val toWarehouseCode: String,
+    val requestedAt: LocalDate,
+    val approvedAt: LocalDate?,
+    val receivedAt: LocalDate?,
+    val requestedBy: String,
+    val approvedBy: String?,
+    val totalAmount: Long,
+    val note: String?,
+    val lines: List<SalesOrderLine>,
+)
+
+/**
+ * 발주 부품 한 줄. 열은 시드 `sales_order_lines.csv`와 같다.
+ * 본사는 수량을 고치지 않고 승인해서 [quantity]가 곧 승인 수량이다.
+ *
+ * @property name 요청할 때의 부품 이름
+ * @property unit 수량 단위. 서버 응답에는 아직 없어 서버에 추가를 요청한다.
+ * @property unitPrice 요청할 때의 단가(원)
+ * @property receivedQuantity 도착 확인한 수량(시드 `fulfilled_quantity`). 도착 확인 전이면 null
+ */
 data class SalesOrderLine(
-    val lineId: Long,
+    val lineNo: Int,
     val sku: String,
-    val itemName: String,
+    val name: String,
     val unit: String,
-    val requestedQuantity: Int,
-    /** 승인 전이면 null */
-    val approvedQuantity: Int?,
-    /** 도착 확인 전이면 null */
+    val unitPrice: Long,
+    val quantity: Int,
     val receivedQuantity: Int?,
 )
 
-/** 도착 수량이 승인 수량과 다를 때의 사유. 기타(OTHER)면 메모가 필요하다. */
+/** 발주 요청. 요청 지점·요청자·창고는 서버가 로그인 정보로 채운다. */
+data class SalesOrderCreateRequest(
+    /** 200자까지 */
+    val note: String?,
+    val lines: List<SalesOrderCreateLine>,
+)
+
+/** 요청할 부품 한 줄. */
+data class SalesOrderCreateLine(
+    val sku: String,
+    val quantity: Int,
+)
+
+/** 도착 수량이 요청 수량과 다를 때의 사유. 기타(OTHER)면 메모가 필요하다. */
 enum class DiscrepancyReason {
     MISSING,
     DAMAGED,
     OTHER,
 }
 
-/** 도착 입고 확인 요청. 발주의 모든 줄을 한 번에 보낸다. */
+/**
+ * 도착 입고 확인 요청. 발주의 모든 줄을 한 번에 보낸다.
+ * 서버 API가 아직 없어 화면 정의서 SO-06 항목(도착 일자, 차이 사유, 메모)으로 만들었다.
+ */
 data class ReceiveRequest(
-    val receivingWarehouseCode: String,
     val receivedDate: LocalDate,
     /** 도착 수량이 다른 줄이 하나라도 있으면 필요하다. */
     val discrepancyReason: DiscrepancyReason?,
     val memo: String?,
     val lines: List<ReceiveLine>,
-    val version: Long,
 )
 
 /** 줄별 도착 수량. */
 data class ReceiveLine(
-    val lineId: Long,
+    val lineNo: Int,
     val receivedQuantity: Int,
 )

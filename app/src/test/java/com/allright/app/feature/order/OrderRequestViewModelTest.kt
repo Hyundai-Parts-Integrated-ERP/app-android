@@ -1,0 +1,308 @@
+package com.allright.app.feature.order
+
+import androidx.lifecycle.SavedStateHandle
+import com.allright.app.core.model.SalesOrder
+import com.allright.app.core.model.SalesOrderCreateRequest
+import com.allright.app.core.model.SalesOrderStatus
+import com.allright.app.core.model.Stock
+import com.allright.app.core.network.ApiException
+import com.allright.app.data.inventory.InventoryRepository
+import com.allright.app.data.salesorder.SalesOrderRepository
+import com.allright.app.testing.FakeStockAndOrders
+import com.allright.app.testing.MainDispatcherRule
+import com.allright.app.testing.StubAuthRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class OrderRequestViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val fakes = FakeStockAndOrders(clock = FIXED_CLOCK)
+
+    private lateinit var viewModel: OrderRequestViewModel
+    private val state get() = viewModel.uiState.value
+
+    private fun createViewModel(
+        args: Map<String, String> = emptyMap(),
+        salesOrders: SalesOrderRepository = fakes.salesOrders,
+        inventory: InventoryRepository = fakes.inventory,
+    ) {
+        viewModel = OrderRequestViewModel(
+            SavedStateHandle(args),
+            StubAuthRepository(),
+            salesOrders,
+            inventory,
+            fakes.items,
+        )
+    }
+
+    private fun line(sku: String) = state.lines.single { it.sku == sku }
+
+    private fun info(sku: String) = line(sku).info as LineInfo.Loaded
+
+    /** 시트를 열고 부품 코드로 찾아 담는다. */
+    private fun TestScope.addPart(sku: String) {
+        viewModel.onAddPartClick()
+        advanceUntilIdle()
+        viewModel.onPartSelect(state.partSheet!!.results!!.single { it.sku == sku })
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `받는 지점과 출고 창고를 보여 준다`() = runTest {
+        createViewModel()
+        advanceUntilIdle()
+
+        assertEquals("서울 강남지점 (WH-BR-001)", state.branchName)
+        assertEquals("서울 창고", state.shippingWarehouseName)
+        assertTrue(state.lines.isEmpty())
+        assertFalse(state.canSubmit)
+    }
+
+    @Test
+    fun `출고에서 넘겨받은 부품을 담고 재고와 진행 중인 발주로 권장 수량을 채운다`() = runTest {
+        createViewModel(mapOf(ORDER_REQUEST_SKU_KEY to "ENG-OIL-5W30-1L"))
+        advanceUntilIdle()
+
+        val line = line("ENG-OIL-5W30-1L")
+        assertEquals("엔진오일 5W-30 1L" to "EA", line.name to line.unit)
+        // 현재고 0, 안전재고 20이라 20개를 권한다.
+        assertEquals(20, line.quantity)
+        assertEquals(0 to 20, info("ENG-OIL-5W30-1L").currentQuantity to info("ENG-OIL-5W30-1L").safetyStock)
+        assertEquals(
+            listOf(OpenOrder("SO-2026-0004", SalesOrderStatus.REQUESTED, 30)),
+            info("ENG-OIL-5W30-1L").openOrders,
+        )
+        assertTrue(state.hasOpenOrders)
+    }
+
+    @Test
+    fun `새로 요청은 이전 발주의 부품과 수량을 그대로 담는다`() = runTest {
+        createViewModel(mapOf(ORDER_REQUEST_COPY_FROM_KEY to "SO-2026-0007"))
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("ENG-OIL-5W30-1L" to 20, "BRK-DSC-FR-001" to 10),
+            state.lines.map { it.sku to it.quantity },
+        )
+        // 재고 행이 없는 부품도 현재고 0으로 불러온다.
+        assertEquals(0, info("BRK-DSC-FR-001").currentQuantity)
+    }
+
+    @Test
+    fun `부품 추가 시트는 사용 중인 부품과 내 지점 현재고를 보여 주고 담은 부품은 뺀다`() = runTest {
+        createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onAddPartClick()
+        advanceUntilIdle()
+        val options = state.partSheet!!.results!!
+        assertEquals(11, options.size)
+        assertEquals(12, options.single { it.sku == "BRK-PAD-RR-001" }.currentQuantity)
+        assertEquals(0, options.single { it.sku == "BRK-DSC-FR-001" }.currentQuantity)
+        assertTrue(options.none { it.sku == "OIL-FLT-OLD-01" })
+
+        viewModel.onPartSelect(options.single { it.sku == "BAT-12V-60" })
+        advanceUntilIdle()
+        viewModel.onAddPartClick()
+        advanceUntilIdle()
+
+        assertTrue(state.partSheet!!.results!!.none { it.sku == "BAT-12V-60" })
+    }
+
+    @Test
+    fun `시트 검색어는 입력을 멈추고 300ms 뒤에 찾는다`() = runTest {
+        createViewModel()
+        viewModel.onAddPartClick()
+        advanceUntilIdle()
+
+        viewModel.onPartKeywordChange("브레")
+        viewModel.onPartKeywordChange("브레이크")
+        advanceTimeBy(299)
+        assertEquals(11, state.partSheet!!.results!!.size)
+
+        advanceUntilIdle()
+        assertEquals(
+            listOf("BRK-DSC-FR-001", "BRK-FLU-DOT4-1L", "BRK-PAD-FR-001", "BRK-PAD-RR-001"),
+            state.partSheet!!.results!!.map { it.sku },
+        )
+    }
+
+    @Test
+    fun `시트에서 고르면 시트를 닫고 줄을 담는다`() = runTest {
+        createViewModel()
+        advanceUntilIdle()
+
+        addPart("BAT-12V-60")
+
+        assertNull(state.partSheet)
+        // 현재고 5, 안전재고 8이라 3개를 권하고, 입고 대기 SO-2026-0003에 10개가 있다.
+        assertEquals(3, line("BAT-12V-60").quantity)
+        assertEquals(
+            listOf(OpenOrder("SO-2026-0003", SalesOrderStatus.APPROVED, 10)),
+            info("BAT-12V-60").openOrders,
+        )
+    }
+
+    @Test
+    fun `수량은 1보다 작아지지 않고 바꾼 뒤에는 권장 수량으로 덮어쓰지 않는다`() = runTest {
+        createViewModel()
+        advanceUntilIdle()
+        addPart("OIL-FLT-001")
+        // 현재고 45가 안전재고 25보다 많아 1개에서 시작한다.
+        assertEquals(1, line("OIL-FLT-001").quantity)
+
+        viewModel.onDecrease("OIL-FLT-001")
+        assertEquals(1, line("OIL-FLT-001").quantity)
+        viewModel.onIncrease("OIL-FLT-001")
+        viewModel.onIncrease("OIL-FLT-001")
+
+        assertEquals(3, line("OIL-FLT-001").quantity)
+        assertTrue(line("OIL-FLT-001").isQuantityEdited)
+    }
+
+    @Test
+    fun `줄을 빼면 목록에서 없어진다`() = runTest {
+        createViewModel(mapOf(ORDER_REQUEST_SKU_KEY to "BAT-12V-60"))
+        advanceUntilIdle()
+
+        viewModel.onRemoveLine("BAT-12V-60")
+
+        assertTrue(state.lines.isEmpty())
+        assertFalse(state.canSubmit)
+    }
+
+    @Test
+    fun `재고를 못 받으면 줄에 실패를 표시하고 수량은 1로 둔다`() = runTest {
+        createViewModel(
+            mapOf(ORDER_REQUEST_SKU_KEY to "BAT-12V-60"),
+            inventory = NoStockRepository(fakes.inventory),
+        )
+        advanceUntilIdle()
+
+        assertEquals(LineInfo.Error, line("BAT-12V-60").info)
+        assertEquals(1, line("BAT-12V-60").quantity)
+    }
+
+    @Test
+    fun `확인 창에서 요청하면 승인 대기 발주가 생기고 화면을 마친다`() = runTest {
+        createViewModel(mapOf(ORDER_REQUEST_SKU_KEY to "BAT-12V-60"))
+        advanceUntilIdle()
+        viewModel.onNoteChange("  정비 예약이 몰려 있습니다  ")
+
+        viewModel.onSubmitClick()
+        assertTrue(state.isConfirmDialogOpen)
+        viewModel.onConfirm()
+        assertTrue(state.isSubmitting)
+        advanceUntilIdle()
+
+        assertTrue(state.isDone)
+        val created = fakes.salesOrders.getOrder("SO-2026-0009")
+        assertEquals(SalesOrderStatus.REQUESTED, created.status)
+        assertEquals("정비 예약이 몰려 있습니다", created.note)
+        assertEquals(listOf("BAT-12V-60" to 3), created.lines.map { it.sku to it.quantity })
+    }
+
+    @Test
+    fun `재고를 불러오기 전에 요청하면 보낸 수량을 권장 수량으로 바꾸지 않는다`() = runTest {
+        createViewModel(mapOf(ORDER_REQUEST_SKU_KEY to "ENG-OIL-5W30-1L"))
+        runCurrent()
+        assertTrue(line("ENG-OIL-5W30-1L").info is LineInfo.Loading)
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        val created = fakes.salesOrders.getOrder("SO-2026-0009")
+        assertEquals(listOf(1), created.lines.map { it.quantity })
+        assertEquals(1, line("ENG-OIL-5W30-1L").quantity)
+    }
+
+    @Test
+    fun `요청에 실패하면 안내하고 같은 내용은 같은 키로 다시 보낸다`() = runTest {
+        val failing = FailingCreateRepository(fakes.salesOrders)
+        createViewModel(mapOf(ORDER_REQUEST_SKU_KEY to "BAT-12V-60"), salesOrders = failing)
+        advanceUntilIdle()
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        assertEquals("발주를 요청하지 못했습니다. 다시 시도해 주세요", state.message)
+        assertFalse(state.isDone)
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        viewModel.onIncrease("BAT-12V-60")
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        // 첫 두 번은 같은 내용이라 같은 키, 수량을 바꾼 세 번째는 새 키다.
+        assertEquals(failing.keys[0], failing.keys[1])
+        assertTrue(failing.keys[2] != failing.keys[1])
+    }
+
+    @Test
+    fun `입력한 것이 있으면 나가기 전에 확인 창을 연다`() = runTest {
+        createViewModel()
+        advanceUntilIdle()
+        assertTrue(viewModel.onLeaveRequest())
+
+        viewModel.onNoteChange("메모")
+
+        assertFalse(viewModel.onLeaveRequest())
+        assertTrue(state.isLeaveDialogOpen)
+        viewModel.onLeaveDismiss()
+        assertFalse(state.isLeaveDialogOpen)
+    }
+
+    @Test
+    fun `비고는 200자까지만 받는다`() = runTest {
+        createViewModel()
+
+        viewModel.onNoteChange("가".repeat(201))
+
+        assertEquals(200, state.note.length)
+    }
+
+    /** 요청을 모두 "일시적 오류"로 실패시키고, 보낸 키를 기록한다. */
+    private class FailingCreateRepository(
+        private val fake: SalesOrderRepository,
+    ) : SalesOrderRepository by fake {
+        val keys = mutableListOf<String>()
+
+        override suspend fun createOrder(request: SalesOrderCreateRequest, idempotencyKey: String): SalesOrder {
+            keys += idempotencyKey
+            throw ApiException(503, "SERVICE_UNAVAILABLE", "일시적인 오류")
+        }
+    }
+
+    private class NoStockRepository(
+        private val fake: InventoryRepository,
+    ) : InventoryRepository by fake {
+        override suspend fun getStock(sku: String, warehouseCode: String): Stock =
+            throw ApiException(503, "SERVICE_UNAVAILABLE", "일시적인 오류")
+    }
+
+    private companion object {
+        /** 2026-05-27 12:20 (서울) */
+        val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-05-27T03:20:00Z"), ZoneId.of("Asia/Seoul"))
+    }
+}
