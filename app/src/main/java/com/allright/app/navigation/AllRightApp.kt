@@ -35,10 +35,12 @@ fun AllRightApp(sessionViewModel: SessionViewModel = hiltViewModel()) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val isLoggedIn by sessionViewModel.isLoggedIn.collectAsStateWithLifecycle()
     val destination = backStackEntry?.destination
+    var isScanSheetOpen by rememberSaveable { mutableStateOf(false) }
 
     // 로그인 뒤 화면인데 사용자가 없으면(로그아웃, 세션 만료, 앱이 정리됐다가 다시 열림) 스플래시로 돌아간다.
-    // 스플래시가 저장해 둔 세션을 되살려 보고 홈이나 로그인으로 보낸다.
+    // 스플래시가 저장해 둔 세션을 되살려 보고 홈이나 로그인으로 보낸다. 로그인 뒤에만 쓰는 스캔 시트도 닫는다.
     LaunchedEffect(isLoggedIn, destination) {
+        if (!isLoggedIn) isScanSheetOpen = false
         val isBeforeLogin = destination == null ||
             destination.hasRoute(SplashRoute::class) ||
             destination.hasRoute(LoginRoute::class)
@@ -47,7 +49,6 @@ fun AllRightApp(sessionViewModel: SessionViewModel = hiltViewModel()) {
     val currentTab = BottomTab.entries.firstOrNull { tab ->
         tab.route != null && backStackEntry?.destination?.hasRoute(tab.route::class) == true
     }
-    var isScanSheetOpen by rememberSaveable { mutableStateOf(false) }
     val toastHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
