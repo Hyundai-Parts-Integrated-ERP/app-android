@@ -1,8 +1,12 @@
 package com.allright.app.feature.auth
 
+import com.allright.app.core.network.ApiException
+import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.user.FakeAuthRepository
 import com.allright.app.testing.MainDispatcherRule
+import com.allright.app.testing.ScriptedAuthRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -104,6 +108,43 @@ class PasswordChangeViewModelTest {
 
         assertEquals(PasswordChangeDestination.Login, state.destination)
         assertNull(repository.currentUser.value)
+    }
+
+    @Test
+    fun `서버가 현재와 같은 비밀번호라고 하면 그 규칙을 표시한다`() = runTest {
+        val viewModel = changeWithServerError(ErrorCode.SAME_AS_CURRENT_PASSWORD)
+
+        assertEquals(setOf(PasswordRule.DifferentFromCurrent), viewModel.uiState.value.violatedRules)
+        assertFalse(viewModel.uiState.value.isSubmitting)
+    }
+
+    @Test
+    fun `서버가 입력값 오류라고 하면 규칙 안내를 보여 준다`() = runTest {
+        val viewModel = changeWithServerError(ErrorCode.VALIDATION_ERROR)
+
+        assertEquals("비밀번호 규칙에 맞지 않습니다. 조건을 확인해 주세요.", viewModel.uiState.value.snackbarMessage)
+        assertNull(viewModel.uiState.value.destination)
+    }
+
+    @Test
+    fun `서버에 닿지 못하면 연결 안내를 보여 주고 화면에 머문다`() = runTest {
+        val viewModel = changeWithServerError(ErrorCode.NETWORK_ERROR)
+
+        assertEquals("서버에 연결할 수 없습니다. 네트워크를 확인해 주세요.", viewModel.uiState.value.snackbarMessage)
+        assertFalse(viewModel.uiState.value.isSubmitting)
+        assertNull(viewModel.uiState.value.destination)
+    }
+
+    /** 규칙을 지킨 비밀번호로 변경을 누르고, 서버가 [code] 에러로 답한 뒤의 ViewModel */
+    private fun TestScope.changeWithServerError(code: String): PasswordChangeViewModel {
+        val scripted = ScriptedAuthRepository().apply { error = ApiException(400, code, "오류") }
+        val viewModel = PasswordChangeViewModel(scripted)
+        viewModel.onCurrentPasswordChange("current-1")
+        viewModel.onNewPasswordChange("newpass99")
+        viewModel.onConfirmPasswordChange("newpass99")
+        viewModel.changePassword()
+        advanceUntilIdle()
+        return viewModel
     }
 
     private suspend fun loginAsFirstTimeUser() {

@@ -344,6 +344,14 @@ class FakeSalesOrderRepositoryTest {
         }
     }
 
+    @Test
+    fun `로그인하지 않은 채 요청하거나 취소하면 UNAUTHENTICATED를 던진다`() = runTest {
+        val signedOut = FakeStockAndOrders(auth = StubAuthRepository(user = null), clock = FIXED_CLOCK).salesOrders
+
+        assertError(ErrorCode.UNAUTHENTICATED) { signedOut.createOrder(createRequest(), idempotencyKey = "key-1") }
+        assertError(ErrorCode.UNAUTHENTICATED) { signedOut.cancelOrder("SO-2026-0004", idempotencyKey = "key-1") }
+    }
+
     private companion object {
         /** 2026-05-27 12:20 (서울) */
         val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-05-27T03:20:00Z"), ZoneId.of("Asia/Seoul"))
