@@ -50,13 +50,22 @@ class FakeAuthRepositoryTest {
     }
 
     @Test
-    fun `규칙에 맞지 않는 새 비밀번호는 이유를 모두 알려 준다`() = runTest {
+    fun `새 비밀번호가 8자보다 짧으면 VALIDATION_ERROR`() = runTest {
         repository.login("BR002", "Allright1")
 
         val error = captureApiException { repository.changePassword("Allright1", "short") }
 
-        assertEquals(ErrorCode.PASSWORD_POLICY_VIOLATION, error.code)
-        assertEquals(listOf("LENGTH", "DIGIT"), error.errors.map { it.reason })
+        assertEquals(ErrorCode.VALIDATION_ERROR, error.code)
+        assertEquals(listOf("newPassword"), error.errors.map { it.field })
+    }
+
+    @Test
+    fun `새 비밀번호가 현재와 같으면 SAME_AS_CURRENT_PASSWORD`() = runTest {
+        repository.login("BR002", "Allright1")
+
+        val error = captureApiException { repository.changePassword("Allright1", "Allright1") }
+
+        assertEquals(ErrorCode.SAME_AS_CURRENT_PASSWORD, error.code)
     }
 
     private suspend fun captureApiException(block: suspend () -> Unit): ApiException {

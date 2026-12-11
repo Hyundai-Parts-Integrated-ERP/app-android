@@ -40,7 +40,7 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    /** 지금은 상태만 바꾼다. 토큰 저장(DataStore)을 만들 때 로그인 요청과 함께 쓴다. */
+    /** 켜고 로그인하면 앱을 다시 켜도 로그인된 채로 시작한다. */
     fun onKeepLoggedInChange(checked: Boolean) {
         _uiState.update { it.copy(isKeepLoggedIn = checked) }
     }
@@ -58,7 +58,7 @@ class LoginViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                val result = authRepository.login(state.employeeNumber.trim(), state.password)
+                val result = authRepository.login(state.employeeNumber.trim(), state.password, state.isKeepLoggedIn)
                 val destination = if (result.passwordChangeRequired) {
                     LoginDestination.PasswordChange
                 } else {
@@ -82,6 +82,11 @@ class LoginViewModel @Inject constructor(
                             it.copy(
                                 isLoggingIn = false,
                                 dialog = LoginDialog.AccountSuspended
+                            )
+                        ErrorCode.NETWORK_ERROR ->
+                            it.copy(
+                                isLoggingIn = false,
+                                snackbarMessage = MESSAGE_NETWORK
                             )
                         else ->
                             it.copy(
@@ -109,6 +114,7 @@ class LoginViewModel @Inject constructor(
 
         // 팀 공통 에러 정책의 문구. 표에 없는 문구는 같은 형식(상황 + 할 일, 마침표)으로 만들었다.
         const val MESSAGE_INVALID_CREDENTIALS = "사번 또는 비밀번호가 올바르지 않습니다."
+        const val MESSAGE_NETWORK = "서버에 연결할 수 없습니다. 네트워크를 확인해 주세요."
         const val MESSAGE_UNKNOWN = "일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요."
     }
 }

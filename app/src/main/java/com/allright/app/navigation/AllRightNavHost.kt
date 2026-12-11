@@ -18,16 +18,20 @@ import com.allright.app.feature.order.OrderListScreen
 import com.allright.app.feature.order.OrderRequestScreen
 import com.allright.app.feature.scan.ScanInScreen
 import com.allright.app.feature.scan.ScanOutScreen
+import com.allright.app.feature.splash.SplashDestination
+import com.allright.app.feature.splash.SplashScreen
 
 /**
  * 화면과 이동 경로.
  *
  * @param onShowMessage 화면을 옮긴 뒤에도 보여야 하는 완료 알림(토스트)을 띄운다.
+ * @param onLogout 로그아웃한다. 로그인 화면으로는 [AllRightApp]이 보낸다.
  */
 @Composable
 fun AllRightNavHost(
     navController: NavHostController,
     onShowMessage: (String) -> Unit,
+    onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -36,16 +40,16 @@ fun AllRightNavHost(
         modifier = modifier,
     ) {
         composable<SplashRoute> {
-            PlaceholderScreen(
-                screenId = "SPLASH",
-                title = "스플래시",
-                actions = listOf(
-                    PlaceholderAction("로그인으로") {
-                        navController.navigate(LoginRoute) {
-                            popUpTo<SplashRoute> { inclusive = true }
-                        }
-                    },
-                ),
+            SplashScreen(
+                onNavigate = { destination ->
+                    navController.navigateClearingBackStack(
+                        when (destination) {
+                            SplashDestination.Login -> LoginRoute
+                            SplashDestination.PasswordChange -> PasswordChangeRoute(isForced = true)
+                            SplashDestination.Home -> HomeRoute
+                        },
+                    )
+                },
             )
         }
         composable<LoginRoute> {
@@ -151,7 +155,7 @@ fun AllRightNavHost(
                     PlaceholderAction("비밀번호 변경") {
                         navController.navigate(PasswordChangeRoute(isForced = false))
                     },
-                    PlaceholderAction("로그아웃") { navController.navigateClearingBackStack(LoginRoute) },
+                    PlaceholderAction("로그아웃", onLogout),
                 ),
             )
         }

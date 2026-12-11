@@ -1,7 +1,10 @@
 package com.allright.app.feature.auth
 
+import com.allright.app.core.network.ApiException
+import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.user.FakeAuthRepository
 import com.allright.app.testing.MainDispatcherRule
+import com.allright.app.testing.ScriptedAuthRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -85,6 +88,40 @@ class LoginViewModelTest {
         advanceUntilIdle()
 
         assertEquals(LoginDialog.AccountSuspended, state.dialog)
+    }
+
+    @Test
+    fun `로그인 상태 유지 값을 저장소에 그대로 넘긴다`() = runTest {
+        val scripted = ScriptedAuthRepository(user = null)
+        val viewModel = LoginViewModel(scripted)
+        viewModel.onEmployeeNumberChange("BR002")
+        viewModel.onPasswordChange("password-1")
+
+        viewModel.login()
+        advanceUntilIdle()
+        viewModel.onKeepLoggedInChange(true)
+        viewModel.login()
+        advanceUntilIdle()
+
+        assertEquals(listOf(false, true), scripted.keepLoggedInArgs)
+    }
+
+    @Test
+    fun `서버에 닿지 못하면 로딩을 멈추고 연결 안내를 보여 준다`() = runTest {
+        val scripted = ScriptedAuthRepository(user = null).apply {
+            error = ApiException(0, ErrorCode.NETWORK_ERROR, "서버에 연결할 수 없습니다.")
+        }
+        val viewModel = LoginViewModel(scripted)
+        viewModel.onEmployeeNumberChange("BR002")
+        viewModel.onPasswordChange("password-1")
+
+        viewModel.login()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoggingIn)
+        assertEquals("서버에 연결할 수 없습니다. 네트워크를 확인해 주세요.", state.snackbarMessage)
+        assertNull(state.destination)
     }
 
     private fun typeCredentials(employeeNumber: String, password: String) {

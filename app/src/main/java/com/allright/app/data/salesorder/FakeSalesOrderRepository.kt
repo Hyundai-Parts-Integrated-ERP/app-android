@@ -226,7 +226,7 @@ class FakeSalesOrderRepository @Inject constructor(
     }
 
     private fun currentUser(): User = authRepository.currentUser.value
-        ?: throw ApiException(401, ErrorCode.UNAUTHORIZED, "로그인이 필요합니다.")
+        ?: throw ApiException(401, ErrorCode.UNAUTHENTICATED, "로그인이 필요합니다.")
 
     private fun orderNotFound() =
         ApiException(404, ErrorCode.SALES_ORDER_NOT_FOUND, "발주를 찾을 수 없습니다.")
