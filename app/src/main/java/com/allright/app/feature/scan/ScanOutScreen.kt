@@ -11,13 +11,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * M-SCAN-OUT 출고 스캔. 스캔 → 출고 확인 → 등록 완료를 한 화면 안에서 단계로 바꾼다.
  *
  * @param onClose 스캔 단계의 닫기
+ * @param onOrderRequestClick 재고가 없을 때 그 부품이 담긴 발주 요청을 연다.
  * @param onShowMessage 화면 아래 안내(토스트)를 띄운다.
  */
 @Composable
 fun ScanOutScreen(
     onClose: () -> Unit,
     onHomeClick: () -> Unit,
-    onOrderRequestClick: () -> Unit,
+    onOrderRequestClick: (sku: String) -> Unit,
     onShowMessage: (String) -> Unit,
     viewModel: ScanOutViewModel = hiltViewModel(),
 ) {
@@ -50,7 +51,7 @@ fun ScanOutScreen(
             onReasonSelect = viewModel::onReasonSelect,
             onWorkOrderNoChange = viewModel::onWorkOrderNoChange,
             onMemoChange = viewModel::onMemoChange,
-            onOrderRequestClick = onOrderRequestClick,
+            onOrderRequestClick = { uiState.item?.sku?.let(onOrderRequestClick) },
             onSubmitClick = viewModel::onSubmitClick,
             onConfirm = viewModel::onConfirm,
             onConfirmDismiss = viewModel::onConfirmDismiss,

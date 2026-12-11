@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.allright.app.R
+import com.allright.app.core.designsystem.component.AllRightImageTile
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
@@ -172,7 +173,7 @@ internal fun ScanCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ImageTile(image = image, background = AllRightTheme.colors.surface)
+            AllRightImageTile(image = image, background = AllRightTheme.colors.surface)
             Icon(
                 painter = painterResource(R.drawable.ic_right),
                 contentDescription = null,
@@ -316,7 +317,7 @@ private fun RecentActivityRow(activity: RecentActivity) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ImageTile(
+        AllRightImageTile(
             image = if (activity.isIncrease) R.drawable.ic_inbox else R.drawable.ic_wrench,
             background = AllRightTheme.colors.tint,
         )
@@ -379,26 +380,6 @@ private fun CardMessage(
                 color = AllRightTheme.colors.main,
             )
         }
-    }
-}
-
-/** 둥근 사각형 안의 여러 색 그림. 피그마의 EmojiTile이다. 그림 색을 그대로 쓰려고 [Image]로 그린다. */
-@Composable
-private fun ImageTile(
-    @DrawableRes image: Int,
-    background: Color,
-) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .background(background, AllRightShapes.medium),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            painter = painterResource(image),
-            contentDescription = null,
-            modifier = Modifier.size(22.dp),
-        )
     }
 }
 

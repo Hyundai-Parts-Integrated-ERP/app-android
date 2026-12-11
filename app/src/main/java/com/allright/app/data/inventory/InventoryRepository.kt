@@ -3,7 +3,11 @@ package com.allright.app.data.inventory
 import com.allright.app.core.model.FieldOutboundRequest
 import com.allright.app.core.model.FieldOutboundResult
 import com.allright.app.core.model.MobileSummary
+import com.allright.app.core.model.Page
 import com.allright.app.core.model.Stock
+import com.allright.app.core.model.StockItemDetail
+import com.allright.app.core.model.StockStatus
+import com.allright.app.core.model.StockSummary
 import com.allright.app.core.model.Warehouse
 import com.allright.app.core.network.ApiException
 import kotlinx.coroutines.flow.Flow
@@ -17,11 +21,30 @@ interface InventoryRepository {
     /** `GET /api/v1/inventory/mobile/summary` (Inventory 트래커 #23). 자기 지점 기준이다. */
     suspend fun getMobileSummary(): MobileSummary
 
-    /** `GET /api/v1/inventory/warehouses` (Inventory 트래커 #4). 서버가 소속에 맞는 창고만 준다. */
+    /**
+     * `GET /api/v1/inventory/warehouses` (Inventory 트래커 #4). 서버는 소속과 관계없이 창고 전체를 코드 순으로 준다.
+     * 본사 창고 이름(발주의 출고 창고 등)도 여기서 찾는다.
+     */
     suspend fun getWarehouses(): List<Warehouse>
 
     /** `GET /api/v1/inventory/stocks/{sku}/{warehouseCode}` (Inventory 트래커 #12). 재고가 없으면 수량 0으로 온다. */
     suspend fun getStock(sku: String, warehouseCode: String): Stock
+
+    /**
+     * `GET /api/v1/inventory/stocks` (Inventory 트래커 #3). 서버가 자기 지점 창고 재고만 준다.
+     * [keyword]는 부품명·부품 코드 부분 일치, [statuses]가 비어 있으면 모든 상태다.
+     * 현재고가 적은 순(`sort=currentQuantity,asc`)이고 [page]는 0부터 센다.
+     */
+    suspend fun getStocks(keyword: String, statuses: Set<StockStatus>, page: Int, size: Int): Page<Stock>
+
+    /** `GET /api/v1/inventory/stocks/summary` (Inventory 트래커 #10). 자기 지점 기준 부족·없음 부품 수. */
+    suspend fun getStockSummary(): StockSummary
+
+    /**
+     * `GET /api/v1/inventory/stocks/items/{sku}` (Inventory 트래커 #11).
+     * 창고별 재고와 최근 이동 5건. 없는 부품이면 ITEM_NOT_FOUND.
+     */
+    suspend fun getStockItemDetail(sku: String): StockItemDetail
 
     /**
      * `POST /api/v1/inventory/field/outbound` (Inventory 트래커 #19).

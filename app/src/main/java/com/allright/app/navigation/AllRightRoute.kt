@@ -18,8 +18,8 @@ import kotlinx.serialization.Serializable
 /** M-NOTI */
 @Serializable data object NotificationRoute
 
-/** M-SCAN-IN */
-@Serializable data object ScanInRoute
+/** M-SCAN-IN. 발주 화면에서 오면 [soNumber] 발주의 도착 확인부터 연다. */
+@Serializable data class ScanInRoute(val soNumber: String? = null)
 
 /** M-SCAN-OUT */
 @Serializable data object ScanOutRoute
@@ -30,14 +30,16 @@ import kotlinx.serialization.Serializable
 /** M-ORDER-LIST */
 @Serializable data object OrderListRoute
 
-/** M-ORDER */
-@Serializable data object OrderRequestRoute
+/**
+ * M-ORDER. 출고의 재고 없음에서 오면 [sku] 부품을, 반려·취소 상세의 "새로 요청"이면 [copyFrom] 발주의 부품을 담아 연다.
+ */
+@Serializable data class OrderRequestRoute(val sku: String? = null, val copyFrom: String? = null)
 
 /** M-ORDER-DETAIL */
-@Serializable data class OrderDetailRoute(val orderId: Long)
+@Serializable data class OrderDetailRoute(val soNumber: String)
 
-/** M-WORKLOG */
-@Serializable data object WorkLogRoute
+/** M-WORKLOG. 재고 부품 상세에서 오면 [sku]로 그 부품만 본다. */
+@Serializable data class WorkLogRoute(val sku: String? = null)
 
 /** M-MY */
 @Serializable data object MyRoute

@@ -37,8 +37,6 @@ import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.Warehouse
 import com.allright.app.core.model.WarehouseType
 import java.time.LocalDate
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
@@ -49,8 +47,8 @@ import java.time.format.DateTimeFormatter
 internal fun ScanInConfirmContent(
     uiState: ScanInUiState,
     onBack: () -> Unit,
-    onDecrease: (Long) -> Unit,
-    onIncrease: (Long) -> Unit,
+    onDecrease: (lineNo: Int) -> Unit,
+    onIncrease: (lineNo: Int) -> Unit,
     onReasonSelect: (DiscrepancyReason) -> Unit,
     onMemoChange: (String) -> Unit,
     onScanMoreClick: () -> Unit,
@@ -71,9 +69,9 @@ internal fun ScanInConfirmContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ItemHeader(
-                name = order.soNo,
+                name = order.soNumber,
                 description = listOfNotNull(
-                    "출고 창고 ${order.shippingWarehouseCode}",
+                    "출고 창고 ${order.fromWarehouseCode}",
                     order.approvedAt?.let { "승인 ${it.format(DateFormatter)}" },
                 ).joinToString(" · "),
             )
@@ -128,7 +126,7 @@ internal fun ScanInConfirmContent(
                     .background(AllRightTheme.colors.tile, AllRightShapes.medium)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                InfoRow(label = "발주", value = order.soNo)
+                InfoRow(label = "발주", value = order.soNumber)
                 InfoRow(label = "부품", value = "${uiState.lines.size}종")
                 InfoRow(label = "수량이 다른 부품", value = "${uiState.discrepancyCount}종")
                 uiState.discrepancyReason?.takeIf { uiState.hasDiscrepancy }?.let {
@@ -150,8 +148,8 @@ internal fun ScanInConfirmContent(
 @Composable
 private fun LinesCard(
     uiState: ScanInUiState,
-    onDecrease: (Long) -> Unit,
-    onIncrease: (Long) -> Unit,
+    onDecrease: (lineNo: Int) -> Unit,
+    onIncrease: (lineNo: Int) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -179,10 +177,10 @@ private fun LinesCard(
             LineRow(
                 line = line,
                 receivedQuantity = uiState.receivedQuantityOf(line),
-                isChecked = line.lineId in uiState.checkedLineIds,
+                isChecked = line.lineNo in uiState.checkedLineNos,
                 enabled = !uiState.isSubmitting,
-                onDecrease = { onDecrease(line.lineId) },
-                onIncrease = { onIncrease(line.lineId) },
+                onDecrease = { onDecrease(line.lineNo) },
+                onIncrease = { onIncrease(line.lineNo) },
             )
         }
     }
@@ -198,12 +196,12 @@ private fun LineRow(
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
 ) {
-    val approved = line.approvedQuantityOrZero
+    val approved = line.quantity
     val difference = receivedQuantity - approved
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = line.itemName, style = AllRightTheme.typography.bodyBold, color = AllRightTheme.colors.text1)
+                Text(text = line.name, style = AllRightTheme.typography.bodyBold, color = AllRightTheme.colors.text1)
                 Text(text = line.sku, style = AllRightTheme.typography.label, color = AllRightTheme.colors.text3)
             }
             Text(
@@ -284,18 +282,21 @@ private fun ArrivalInfoCard(
 private val DateFormatter = DateTimeFormatter.ofPattern("M/d")
 
 private val PreviewOrder = SalesOrder(
-    soNo = "SO-2026-0003",
+    soNumber = "SO-2026-0003",
     status = SalesOrderStatus.APPROVED,
-    receivingWarehouseCode = "WH-BR-001",
-    shippingWarehouseCode = "WH-HQ-001",
-    requestedAt = OffsetDateTime.of(2026, 5, 22, 10, 0, 0, 0, ZoneOffset.ofHours(9)),
-    approvedAt = OffsetDateTime.of(2026, 5, 23, 10, 0, 0, 0, ZoneOffset.ofHours(9)),
-    receivedDate = null,
+    fromWarehouseCode = "WH-HQ-001",
+    toWarehouseCode = "WH-BR-001",
+    requestedAt = LocalDate.of(2026, 5, 22),
+    approvedAt = LocalDate.of(2026, 5, 23),
+    receivedAt = null,
+    requestedBy = "BR002",
+    approvedBy = "HQ001",
+    totalAmount = 1_258_000,
+    note = null,
     lines = listOf(
-        SalesOrderLine(3001, "BAT-12V-60", "배터리 12V 60Ah", "EA", 10, 10, null),
-        SalesOrderLine(3002, "BRK-PAD-FR-001", "브레이크 패드 (전륜)", "SET", 8, 8, null),
+        SalesOrderLine(1, "BAT-12V-60", "배터리 12V 60Ah", "EA", 95_000, 10, null),
+        SalesOrderLine(2, "BRK-PAD-FR-001", "브레이크 패드 (전륜)", "SET", 38_500, 8, null),
     ),
-    version = 2,
 )
 
 @Preview(heightDp = 1200)
@@ -306,10 +307,10 @@ private fun ScanInConfirmContentPreview() {
             uiState = ScanInUiState(
                 step = ScanInStep.Confirm,
                 order = PreviewOrder,
-                warehouse = Warehouse("WH-BR-001", "서울 강남지점", WarehouseType.BRANCH, active = true),
+                warehouse = Warehouse("WH-BR-001", "서울 강남지점", WarehouseType.BRANCH, "WH-HQ-001", active = true),
                 receivedDate = LocalDate.of(2026, 12, 6),
-                receivedQuantities = mapOf(3001L to 10, 3002L to 6),
-                checkedLineIds = setOf(3002L),
+                receivedQuantities = mapOf(1 to 10, 2 to 6),
+                checkedLineNos = setOf(2),
                 discrepancyReason = DiscrepancyReason.DAMAGED,
             ),
             onBack = {},

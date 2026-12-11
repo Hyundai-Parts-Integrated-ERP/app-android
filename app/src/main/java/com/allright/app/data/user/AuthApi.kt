@@ -1,0 +1,77 @@
+package com.allright.app.data.user
+
+import com.allright.app.core.model.TenancyType
+import com.allright.app.core.model.UserRole
+import com.allright.app.core.model.UserStatus
+import com.allright.app.core.model.WorkContext
+import com.allright.app.core.network.auth.RefreshRequest
+import kotlinx.serialization.Serializable
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.PATCH
+import retrofit2.http.POST
+
+/** server-user의 앱 인증·내 정보 API. 재발급은 토큰 없는 클라이언트가 따로 부른다([com.allright.app.core.network.auth.TokenRefreshApi]). */
+interface AuthApi {
+
+    /** 트래커 #1. 토큰 없이 보낸다. */
+    @POST("api/v1/user/auth/app/login")
+    suspend fun login(@Body body: LoginRequest): AppLoginResponse
+
+    /** 로그인 응답에는 근무 환경이 없어서 로그인 직후 한 번 더 부른다. */
+    @GET("api/v1/user/users/me")
+    suspend fun me(): MyInfoResponse
+
+    /** 트래커 #2. 성공하면 204이고, 서버가 이 사용자의 refresh 토큰을 모두 폐기한다. */
+    @PATCH("api/v1/user/users/me/password")
+    suspend fun changePassword(@Body body: ChangePasswordRequest)
+
+    /** 트래커 #12. 204. Gateway가 토큰을 검사하므로 access 토큰이 살아 있어야 한다. */
+    @POST("api/v1/user/auth/app/logout")
+    suspend fun logout(@Body body: RefreshRequest)
+}
+
+@Serializable
+data class LoginRequest(
+    val employeeNumber: String,
+    val password: String,
+)
+
+@Serializable
+data class AppLoginResponse(
+    val accessToken: String,
+    val refreshToken: String,
+    val passwordChangeRequired: Boolean,
+    val user: LoginUserResponse,
+)
+
+/** 로그인 응답의 사용자. [MyInfoResponse]와 달리 근무 환경이 없다. */
+@Serializable
+data class LoginUserResponse(
+    val employeeNumber: String,
+    val name: String,
+    val role: UserRole,
+    val tenancyType: TenancyType,
+    val tenancyCode: String? = null,
+    val tenancyName: String? = null,
+    val status: UserStatus,
+)
+
+/** `GET /users/me`. 이메일·직책·마지막 로그인 시각 등도 오지만 앱이 쓰는 것만 받는다. */
+@Serializable
+data class MyInfoResponse(
+    val employeeNumber: String,
+    val name: String,
+    val role: UserRole,
+    val tenancyType: TenancyType,
+    val tenancyCode: String? = null,
+    val tenancyName: String? = null,
+    val workContext: WorkContext? = null,
+    val status: UserStatus,
+)
+
+@Serializable
+data class ChangePasswordRequest(
+    val currentPassword: String,
+    val newPassword: String,
+)

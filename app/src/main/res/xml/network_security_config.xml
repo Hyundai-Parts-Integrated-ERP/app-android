@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 배포 앱은 HTTPS만 쓴다. 개발용 HTTP 허용은 debug/res/xml에 있다. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
