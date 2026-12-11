@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,6 +32,9 @@ class RemoteAuthRepository @Inject constructor(
 
     private val _currentUser = MutableStateFlow<User?>(null)
     override val currentUser: StateFlow<User?> = _currentUser.asStateFlow()
+
+    /** 로그아웃의 "토큰 삭제 + 사용자 비움"과 재로그인의 "세션 확인 + 사용자 설정"이 섞이지 않게 한다. */
+    private val userLock = Mutex()
 
     init {
         // refresh 토큰까지 만료돼 토큰이 지워지면 사용자도 지운다. 앱은 사용자가 없어진 것을 보고 처음 화면으로 간다.
@@ -81,15 +86,32 @@ class RemoteAuthRepository @Inject constructor(
      */
     override suspend fun changePassword(currentPassword: String, newPassword: String) {
         val employeeNumber = _currentUser.value?.employeeNumber ?: throw unauthenticated()
+        val session = tokenStore.session ?: throw unauthenticated()
         apiCall { api.changePassword(ChangePasswordRequest(currentPassword, newPassword)) }
-        withContext(NonCancellable) {
-            try {
-                login(employeeNumber, newPassword, tokenStore.keepLoggedIn)
-            } catch (e: ApiException) {
-                tokenStore.clear()
-                _currentUser.value = null
-                throw unauthenticated()
-            }
+        withContext(NonCancellable) { relogin(session.id, employeeNumber, newPassword) }
+    }
+
+    /**
+     * 비밀번호를 바꾼 [sessionId] 세션에만 재로그인 결과를 반영한다.
+     * 기다리는 동안 로그아웃했거나 다른 계정으로 로그인했으면, 늦게 온 결과로 그 상태를 덮거나 지우지 않는다.
+     */
+    private suspend fun relogin(sessionId: Long, employeeNumber: String, password: String) {
+        val newSessionId = try {
+            val response = apiCall { api.login(LoginRequest(employeeNumber, password)) }
+            val tokens = AuthTokens(response.accessToken, response.refreshToken)
+            tokenStore.saveIfSession(sessionId, tokens, tokenStore.keepLoggedIn) ?: return
+        } catch (e: ApiException) {
+            if (tokenStore.clearIfSession(sessionId)) _currentUser.value = null
+            throw unauthenticated()
+        }
+        val user = try {
+            apiCall { api.me() }.toUser()
+        } catch (e: ApiException) {
+            if (tokenStore.clearIfSession(newSessionId)) _currentUser.value = null
+            throw unauthenticated()
+        }
+        userLock.withLock {
+            if (tokenStore.session?.id == newSessionId) _currentUser.value = user
         }
     }
 
@@ -99,8 +121,12 @@ class RemoteAuthRepository @Inject constructor(
         try {
             if (refreshToken != null) apiCall { api.logout(RefreshRequest(refreshToken)) }
         } finally {
-            tokenStore.clear()
-            _currentUser.value = null
+            withContext(NonCancellable) {
+                userLock.withLock {
+                    tokenStore.clear()
+                    _currentUser.value = null
+                }
+            }
         }
     }
 }

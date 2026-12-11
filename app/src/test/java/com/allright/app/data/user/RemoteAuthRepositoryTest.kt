@@ -9,6 +9,7 @@ import com.allright.app.core.network.auth.AuthTokens
 import com.allright.app.testing.FakeTokenStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -148,6 +149,50 @@ class RemoteAuthRepositoryTest {
         screen.join()
 
         assertEquals(AuthTokens("access-2", "refresh-2"), tokenStore.tokens.value)
+    }
+
+    @Test
+    fun `바꾼 뒤 다시 로그인하는 동안 로그아웃하면 늦게 온 로그인 결과로 되살리지 않는다`() = runBlocking {
+        val relogin = gateRelogin()
+        responses[LOGOUT] = { MockResponse.Builder().code(204).build() }
+
+        val change = CoroutineScope(Dispatchers.IO).async { runCatching { repository.changePassword("password-1", "password-2") } }
+        withContext(Dispatchers.IO) { relogin.arrived.await(5, TimeUnit.SECONDS) }
+        repository.logout()
+        relogin.allow.countDown()
+        change.await()
+
+        assertNull(tokenStore.tokens.value)
+        assertNull(repository.currentUser.value)
+    }
+
+    @Test
+    fun `바꾼 뒤 다시 로그인하는 동안 다른 계정으로 로그인하면 그 세션을 덮지 않는다`() = runBlocking {
+        val relogin = gateRelogin()
+        val other = AuthTokens("other-access", "other-refresh")
+
+        val change = CoroutineScope(Dispatchers.IO).async { runCatching { repository.changePassword("password-1", "password-2") } }
+        withContext(Dispatchers.IO) { relogin.arrived.await(5, TimeUnit.SECONDS) }
+        tokenStore.save(other, keepLoggedIn = false)
+        relogin.allow.countDown()
+        change.await()
+
+        assertEquals(other, tokenStore.tokens.value)
+    }
+
+    private class Gate(val arrived: CountDownLatch = CountDownLatch(1), val allow: CountDownLatch = CountDownLatch(1))
+
+    /** BR002로 로그인해 두고, 비밀번호 변경 뒤의 재로그인 응답을 [Gate.allow]가 열릴 때까지 붙잡아 둔다. */
+    private suspend fun gateRelogin(): Gate {
+        repository.login("BR002", "password-1", keepLoggedIn = true)
+        val gate = Gate()
+        responses[PASSWORD] = { MockResponse.Builder().code(204).build() }
+        responses[LOGIN] = {
+            gate.arrived.countDown()
+            gate.allow.await(5, TimeUnit.SECONDS)
+            ok(loginBody("access-2", "refresh-2", passwordChangeRequired = false))
+        }
+        return gate
     }
 
     @Test
