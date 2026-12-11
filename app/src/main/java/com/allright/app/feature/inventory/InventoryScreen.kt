@@ -90,7 +90,7 @@ internal fun InventoryContent(
             AllRightSearchField(
                 value = uiState.keyword,
                 onValueChange = onKeywordChange,
-                placeholder = "부품명 · 부품 코드 검색",
+                placeholder = "부품 코드 검색",
             )
         }
         Column(
