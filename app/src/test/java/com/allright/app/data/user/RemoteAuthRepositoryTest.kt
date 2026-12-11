@@ -40,8 +40,8 @@ class RemoteAuthRepositoryTest {
     /** 서버가 받은 요청: "메서드 경로 본문" */
     private val requests = CopyOnWriteArrayList<String>()
 
-    /** 경로별로 돌려줄 응답. 없으면 404다. */
-    private val responses = ConcurrentHashMap<String, () -> MockResponse>()
+    /** 경로별로 돌려줄 응답. 요청을 보고 답을 고를 수 있다. 없으면 404다. */
+    private val responses = ConcurrentHashMap<String, (RecordedRequest) -> MockResponse>()
 
     @Before
     fun setUp() {
@@ -49,7 +49,7 @@ class RemoteAuthRepositoryTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.url.encodedPath.removePrefix("/")
                 requests += "${request.method} /$path ${request.body?.utf8().orEmpty()}".trim()
-                return responses[path]?.invoke() ?: MockResponse.Builder().code(404).build()
+                return responses[path]?.invoke(request) ?: MockResponse.Builder().code(404).build()
             }
         }
         server.start()
@@ -152,43 +152,46 @@ class RemoteAuthRepositoryTest {
     }
 
     @Test
-    fun `바꾼 뒤 다시 로그인하는 동안 로그아웃하면 늦게 온 로그인 결과로 되살리지 않는다`() = runBlocking {
+    fun `다시 로그인하는 중에 로그아웃하면 재로그인이 끝난 뒤 그 세션을 로그아웃한다`() = runBlocking {
         val relogin = gateRelogin()
         responses[LOGOUT] = { MockResponse.Builder().code(204).build() }
 
         val change = CoroutineScope(Dispatchers.IO).async { runCatching { repository.changePassword("password-1", "password-2") } }
-        try {
+        val logout = try {
             assertTrue(withContext(Dispatchers.IO) { relogin.arrived.await(5, TimeUnit.SECONDS) })
-            repository.logout()
+            CoroutineScope(Dispatchers.IO).async { runCatching { repository.logout() } }.also { letItStart() }
         } finally {
             relogin.allow.countDown()
         }
 
-        // 세션이 바뀌어 재로그인 결과는 버리지만 비밀번호 변경은 성공으로 끝난다.
         assertTrue(change.await().isSuccess)
+        assertTrue(logout.await().isSuccess)
+        // 재로그인으로 받은 refresh 토큰을 서버에서도 폐기한다.
+        assertEquals("""POST /$LOGOUT {"refreshToken":"refresh-2"}""", requests.last())
         assertNull(tokenStore.tokens.value)
         assertNull(repository.currentUser.value)
     }
 
     @Test
-    fun `바꾼 뒤 다시 로그인하는 동안 다른 계정으로 로그인하면 그 세션을 덮지 않는다`() = runBlocking {
+    fun `다시 로그인하는 중에 다른 계정으로 로그인하면 재로그인이 끝난 뒤 그 계정으로 로그인한다`() = runBlocking {
         val relogin = gateRelogin()
-        val other = AuthTokens("other-access", "other-refresh")
 
         val change = CoroutineScope(Dispatchers.IO).async { runCatching { repository.changePassword("password-1", "password-2") } }
-        try {
+        val other = try {
             assertTrue(withContext(Dispatchers.IO) { relogin.arrived.await(5, TimeUnit.SECONDS) })
-            tokenStore.save(other, keepLoggedIn = false)
+            CoroutineScope(Dispatchers.IO).async { runCatching { repository.login("BR005", "password-5") } }.also { letItStart() }
         } finally {
             relogin.allow.countDown()
         }
 
         assertTrue(change.await().isSuccess)
-        assertEquals(other, tokenStore.tokens.value)
+        assertTrue(other.await().isSuccess)
+        assertEquals(OTHER_TOKENS, tokenStore.tokens.value)
+        assertEquals("BR005", repository.currentUser.value?.employeeNumber)
     }
 
     @Test
-    fun `로그아웃을 기다리는 동안 다른 계정으로 로그인하면 늦게 끝난 로그아웃이 새 세션을 지우지 않는다`() = runBlocking {
+    fun `로그아웃을 기다리는 동안 다른 계정으로 로그인하면 로그아웃이 끝난 뒤 그 계정으로 로그인한다`() = runBlocking {
         repository.login("BR002", "password-1", keepLoggedIn = true)
         val gate = Gate()
         responses[LOGOUT] = {
@@ -196,33 +199,59 @@ class RemoteAuthRepositoryTest {
             gate.allow.await(5, TimeUnit.SECONDS)
             MockResponse.Builder().code(204).build()
         }
-        val other = AuthTokens("other-access", "other-refresh")
+        answerOtherAccount { ok(loginBody("access-1", "refresh-1", passwordChangeRequired = false)) }
 
         val logout = CoroutineScope(Dispatchers.IO).async { runCatching { repository.logout() } }
-        try {
+        val other = try {
             assertTrue(withContext(Dispatchers.IO) { gate.arrived.await(5, TimeUnit.SECONDS) })
-            tokenStore.save(other, keepLoggedIn = false)
+            CoroutineScope(Dispatchers.IO).async { runCatching { repository.login("BR005", "password-5") } }.also { letItStart() }
         } finally {
             gate.allow.countDown()
         }
 
         assertTrue(logout.await().isSuccess)
-        assertEquals(other, tokenStore.tokens.value)
+        assertTrue(other.await().isSuccess)
+        assertEquals(OTHER_TOKENS, tokenStore.tokens.value)
+        assertEquals("BR005", repository.currentUser.value?.employeeNumber)
     }
 
     private class Gate(val arrived: CountDownLatch = CountDownLatch(1), val allow: CountDownLatch = CountDownLatch(1))
 
-    /** BR002로 로그인해 두고, 비밀번호 변경 뒤의 재로그인 응답을 [Gate.allow]가 열릴 때까지 붙잡아 둔다. */
+    /** 방금 시작한 요청이 서버에 닿을 시간을 준다. 차례를 지키지 않으면 이 사이에 먼저 처리된다. */
+    private suspend fun letItStart() = withContext(Dispatchers.IO) { Thread.sleep(200) }
+
+    /**
+     * BR002로 로그인해 두고, 비밀번호 변경 뒤의 재로그인 응답을 [Gate.allow]가 열릴 때까지 붙잡아 둔다.
+     * 다른 계정(BR005)의 로그인은 붙잡지 않고 바로 답한다.
+     */
     private suspend fun gateRelogin(): Gate {
         repository.login("BR002", "password-1", keepLoggedIn = true)
         val gate = Gate()
         responses[PASSWORD] = { MockResponse.Builder().code(204).build() }
-        responses[LOGIN] = {
+        answerOtherAccount {
             gate.arrived.countDown()
             gate.allow.await(5, TimeUnit.SECONDS)
             ok(loginBody("access-2", "refresh-2", passwordChangeRequired = false))
         }
         return gate
+    }
+
+    /** 로그인과 내 정보 요청 중 다른 계정(BR005)의 것은 그 계정으로 답하고, 나머지는 [forBr002]로 답한다. */
+    private fun answerOtherAccount(forBr002: () -> MockResponse) {
+        responses[LOGIN] = { request ->
+            if (request.body?.utf8().orEmpty().contains("BR005")) {
+                ok(loginBody(OTHER_TOKENS.accessToken, OTHER_TOKENS.refreshToken, passwordChangeRequired = false))
+            } else {
+                forBr002()
+            }
+        }
+        responses[ME] = { request ->
+            if (request.headers["Authorization"] == "Bearer ${OTHER_TOKENS.accessToken}") {
+                ok(ME_BODY.replace("BR002", "BR005").replace("정민수", "윤서연"))
+            } else {
+                ok(ME_BODY)
+            }
+        }
     }
 
     @Test
@@ -323,6 +352,8 @@ class RemoteAuthRepositoryTest {
         const val ME = "api/v1/user/users/me"
         const val PASSWORD = "api/v1/user/users/me/password"
         const val LOGOUT = "api/v1/user/auth/app/logout"
+
+        val OTHER_TOKENS = AuthTokens("other-access", "other-refresh")
 
         /** 실제 서버 응답처럼 앱이 쓰지 않는 필드(email, position 등)도 넣는다. */
         const val ME_BODY = """{"employeeNumber":"BR002","name":"정민수","email":"br002@example.com",""" +

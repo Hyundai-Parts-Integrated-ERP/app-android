@@ -49,27 +49,13 @@ abstract class TokenStore {
      * 기기에 쓰지 못하면(저장 공간 부족 등) 이번 실행에서만 쓰고, 다음 실행에서는 로그인부터 한다.
      */
     suspend fun save(tokens: AuthTokens, keepLoggedIn: Boolean) {
-        lock.withLock { startLocked(tokens, keepLoggedIn) }
+        lock.withLock {
+            // 로그인할 때마다 새 세션이다.
+            setSession(newSession(tokens))
+            val written = write(if (keepLoggedIn) tokens else null)
+            this.keepLoggedIn = keepLoggedIn && written
+        }
     }
-
-    /**
-     * [sessionId] 세션이 아직 지금 세션일 때만 새로 로그인한 토큰을 저장하고 새 세션 번호를 돌려준다.
-     * 그 사이 로그아웃했거나 다른 계정으로 로그인했으면 아무것도 하지 않고 null.
-     * 비밀번호 변경 뒤 재로그인처럼 화면이 닫혀도 끝까지 하는 로그인에 쓴다.
-     */
-    suspend fun saveIfSession(sessionId: Long, tokens: AuthTokens, keepLoggedIn: Boolean): Long? =
-        lock.withLock {
-            if (_session?.id != sessionId) return null
-            startLocked(tokens, keepLoggedIn).id
-        }
-
-    /** [sessionId] 세션이 아직 지금 세션일 때만 지우고 true. */
-    suspend fun clearIfSession(sessionId: Long): Boolean =
-        lock.withLock {
-            if (_session?.id != sessionId) return false
-            clearLocked()
-            true
-        }
 
     /**
      * 재발급한 토큰으로 바꾼다. 재발급을 시작한 [expected] 세션이 아직 지금 세션일 때만 바꾸고 true를 돌려준다.
@@ -105,15 +91,6 @@ abstract class TokenStore {
             setSession(null)
             keepLoggedIn = false
         }
-    }
-
-    /** 로그인할 때마다 새 세션이다. */
-    private suspend fun startLocked(tokens: AuthTokens, keepLoggedIn: Boolean): TokenSession {
-        val session = newSession(tokens)
-        setSession(session)
-        val written = write(if (keepLoggedIn) tokens else null)
-        this.keepLoggedIn = keepLoggedIn && written
-        return session
     }
 
     private fun newSession(tokens: AuthTokens) = TokenSession(nextSessionId++, tokens)
