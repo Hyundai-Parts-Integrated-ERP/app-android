@@ -1,6 +1,7 @@
 package com.allright.app.core.network.auth
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.SerializationException
 import okhttp3.Authenticator
 import okhttp3.Request
 import okhttp3.Response
@@ -38,11 +39,17 @@ class TokenAuthenticator(
         }
     }
 
-    /** 새 토큰을 받아 저장한다. 서버에 닿지 못했거나 서버 오류면 토큰은 그대로 두고 null을 돌려준다. */
+    /**
+     * 새 토큰을 받아 저장한다. 서버에 닿지 못했거나, 서버 오류이거나, 응답 본문을 읽지 못하면
+     * 토큰은 그대로 두고 null을 돌려준다. 그러면 원래 요청은 401로 끝난다.
+     */
     private fun refresh(refreshToken: String): AuthTokens? {
         val response = try {
             refreshApi.refresh(RefreshRequest(refreshToken)).execute()
         } catch (e: IOException) {
+            return null
+        } catch (e: SerializationException) {
+            // 여기서 예외가 나가면 OkHttp 작업 스레드에서 앱이 종료될 수 있다.
             return null
         }
         val body = response.body()

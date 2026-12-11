@@ -127,6 +127,15 @@ class TokenAuthenticatorTest {
         assertEquals(OLD, tokenStore.tokens.value)
     }
 
+    @Test
+    fun `재발급 응답을 읽지 못하면 토큰을 두고 401을 돌려준다`() {
+        refreshResponse = MockResponse.Builder().body("{}").build()
+
+        assertEquals(401, get("api/v1/user/users/me"))
+
+        assertEquals(OLD, tokenStore.tokens.value)
+    }
+
     private fun get(path: String): Int =
         client.newCall(Request.Builder().url(server.url(path)).build()).execute().use { it.code }
 

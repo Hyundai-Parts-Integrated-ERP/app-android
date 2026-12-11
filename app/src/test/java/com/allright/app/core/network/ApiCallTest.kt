@@ -79,6 +79,15 @@ class ApiCallTest {
     }
 
     @Test
+    fun `성공 응답을 읽지 못하면 알 수 없는 오류로 바꾼다`() = runTest {
+        server.enqueue(MockResponse.Builder().body("{}").build())
+
+        val e = failure { api.get() }
+
+        assertEquals(ErrorCode.UNKNOWN, e.code)
+    }
+
+    @Test
     fun `서버에 닿지 못하면 네트워크 오류다`() = runTest {
         server.close()
 

@@ -1,6 +1,7 @@
 package com.allright.app.core.network
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import retrofit2.HttpException
 import java.io.IOException
@@ -16,6 +17,9 @@ suspend fun <T> apiCall(block: suspend () -> T): T =
         throw e.toApiException()
     } catch (e: IOException) {
         throw ApiException(0, ErrorCode.NETWORK_ERROR, MESSAGE_NETWORK, cause = e)
+    } catch (e: SerializationException) {
+        // 성공 응답인데 본문이 약속한 모양이 아니다(필드 빠짐 등). 화면이 오류로 처리할 수 있게 바꾼다.
+        throw ApiException(0, ErrorCode.UNKNOWN, MESSAGE_UNKNOWN, cause = e)
     }
 
 /**
