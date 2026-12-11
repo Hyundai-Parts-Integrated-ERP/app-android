@@ -11,10 +11,12 @@ import com.allright.app.core.network.auth.AuthTokens
 import com.allright.app.core.network.auth.RefreshRequest
 import com.allright.app.core.network.auth.TokenStore
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -73,16 +75,21 @@ class RemoteAuthRepository @Inject constructor(
      * 서버는 비밀번호를 바꾸면 이 사용자의 refresh 토큰을 모두 폐기한다.
      * 지금 access 토큰이 만료되면 재발급이 안 되므로 새 비밀번호로 바로 다시 로그인해 새 토큰을 받는다.
      * 다시 로그인하지 못하면 비밀번호는 이미 바뀐 것이라, 토큰을 지우고 로그인 화면에서 새 비밀번호로 들어오게 한다.
+     *
+     * 비밀번호가 바뀐 뒤에는 화면이 닫혀도(작업 취소) 재로그인과 정리를 끝까지 한다.
+     * 중간에 멈추면 폐기된 refresh 토큰과 이전 사용자가 남는다.
      */
     override suspend fun changePassword(currentPassword: String, newPassword: String) {
         val employeeNumber = _currentUser.value?.employeeNumber ?: throw unauthenticated()
         apiCall { api.changePassword(ChangePasswordRequest(currentPassword, newPassword)) }
-        try {
-            login(employeeNumber, newPassword, tokenStore.keepLoggedIn)
-        } catch (e: ApiException) {
-            tokenStore.clear()
-            _currentUser.value = null
-            throw unauthenticated()
+        withContext(NonCancellable) {
+            try {
+                login(employeeNumber, newPassword, tokenStore.keepLoggedIn)
+            } catch (e: ApiException) {
+                tokenStore.clear()
+                _currentUser.value = null
+                throw unauthenticated()
+            }
         }
     }
 

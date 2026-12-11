@@ -9,7 +9,11 @@ import com.allright.app.core.network.auth.AuthTokens
 import com.allright.app.testing.FakeTokenStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -23,6 +27,8 @@ import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class RemoteAuthRepositoryTest {
 
@@ -120,6 +126,28 @@ class RemoteAuthRepositoryTest {
             ),
             requests.drop(2),
         )
+    }
+
+    @Test
+    fun `바꾼 뒤 다시 로그인하는 중에 화면이 닫혀도 새 비밀번호로 받은 토큰을 저장한다`() = runBlocking {
+        repository.login("BR002", "password-1", keepLoggedIn = true)
+        val reloginArrived = CountDownLatch(1)
+        val allowRelogin = CountDownLatch(1)
+        responses[PASSWORD] = { MockResponse.Builder().code(204).build() }
+        responses[LOGIN] = {
+            reloginArrived.countDown()
+            allowRelogin.await(5, TimeUnit.SECONDS)
+            ok(loginBody("access-2", "refresh-2", passwordChangeRequired = false))
+        }
+
+        // 화면(viewModelScope)이 닫히는 것처럼 요청 중인 작업을 취소한다.
+        val screen = CoroutineScope(Dispatchers.IO).launch { repository.changePassword("password-1", "password-2") }
+        withContext(Dispatchers.IO) { reloginArrived.await(5, TimeUnit.SECONDS) }
+        screen.cancel()
+        allowRelogin.countDown()
+        screen.join()
+
+        assertEquals(AuthTokens("access-2", "refresh-2"), tokenStore.tokens.value)
     }
 
     @Test
