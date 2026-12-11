@@ -157,11 +157,15 @@ class RemoteAuthRepositoryTest {
         responses[LOGOUT] = { MockResponse.Builder().code(204).build() }
 
         val change = CoroutineScope(Dispatchers.IO).async { runCatching { repository.changePassword("password-1", "password-2") } }
-        withContext(Dispatchers.IO) { relogin.arrived.await(5, TimeUnit.SECONDS) }
-        repository.logout()
-        relogin.allow.countDown()
-        change.await()
+        try {
+            assertTrue(withContext(Dispatchers.IO) { relogin.arrived.await(5, TimeUnit.SECONDS) })
+            repository.logout()
+        } finally {
+            relogin.allow.countDown()
+        }
 
+        // 세션이 바뀌어 재로그인 결과는 버리지만 비밀번호 변경은 성공으로 끝난다.
+        assertTrue(change.await().isSuccess)
         assertNull(tokenStore.tokens.value)
         assertNull(repository.currentUser.value)
     }
@@ -172,11 +176,14 @@ class RemoteAuthRepositoryTest {
         val other = AuthTokens("other-access", "other-refresh")
 
         val change = CoroutineScope(Dispatchers.IO).async { runCatching { repository.changePassword("password-1", "password-2") } }
-        withContext(Dispatchers.IO) { relogin.arrived.await(5, TimeUnit.SECONDS) }
-        tokenStore.save(other, keepLoggedIn = false)
-        relogin.allow.countDown()
-        change.await()
+        try {
+            assertTrue(withContext(Dispatchers.IO) { relogin.arrived.await(5, TimeUnit.SECONDS) })
+            tokenStore.save(other, keepLoggedIn = false)
+        } finally {
+            relogin.allow.countDown()
+        }
 
+        assertTrue(change.await().isSuccess)
         assertEquals(other, tokenStore.tokens.value)
     }
 
