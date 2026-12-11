@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.allright.app.core.network.ApiException
 import com.allright.app.data.user.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -23,9 +24,15 @@ class SessionViewModel @Inject constructor(
         .map { it != null }
         .stateIn(viewModelScope, SharingStarted.Eagerly, authRepository.currentUser.value != null)
 
-    /** 서버 로그아웃이 실패해도 저장소가 기기에서는 로그아웃한다. 화면 이동은 [isLoggedIn]을 보고 한다. */
+    private var logoutJob: Job? = null
+
+    /**
+     * 서버 로그아웃이 실패해도 저장소가 기기에서는 로그아웃한다. 화면 이동은 [isLoggedIn]을 보고 한다.
+     * 로그아웃 중에 다시 누르면 무시한다. 늦게 끝난 두 번째 로그아웃이 그 사이 다시 로그인한 세션을 지우지 않게 한다.
+     */
     fun logout() {
-        viewModelScope.launch {
+        if (logoutJob?.isActive == true) return
+        logoutJob = viewModelScope.launch {
             try {
                 authRepository.logout()
             } catch (e: ApiException) {

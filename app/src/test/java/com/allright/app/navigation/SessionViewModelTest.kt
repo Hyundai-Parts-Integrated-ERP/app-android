@@ -6,11 +6,13 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.data.user.AuthRepository
 import com.allright.app.testing.MainDispatcherRule
 import com.allright.app.testing.branchUser
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -47,7 +49,22 @@ class SessionViewModelTest {
     }
 
     @Test
+    fun `로그아웃이 끝나기 전에 다시 눌러도 한 번만 로그아웃한다`() = runTest {
+        repository.logoutGate = CompletableDeferred()
+
+        viewModel.logout()
+        viewModel.logout()
+        advanceUntilIdle()
+        repository.logoutGate?.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, repository.logoutCalls)
+    }
+
+    @Test
     fun `세션이 끝나 사용자가 없어지면 로그인 상태가 풀린다`() = runTest {
+        assertTrue(viewModel.isLoggedIn.value)
+
         repository.user.value = null
         advanceUntilIdle()
 
@@ -59,8 +76,14 @@ class SessionViewModelTest {
         val user = MutableStateFlow<User?>(branchUser())
         override val currentUser: StateFlow<User?> = user
         var failLogout = false
+        var logoutCalls = 0
+
+        /** 정하면 로그아웃이 이 값이 끝날 때까지 기다린다(서버 응답이 늦은 상황). */
+        var logoutGate: CompletableDeferred<Unit>? = null
 
         override suspend fun logout() {
+            logoutCalls++
+            logoutGate?.await()
             user.value = null
             if (failLogout) throw ApiException(0, "NETWORK_ERROR", "서버에 연결할 수 없습니다.")
         }
