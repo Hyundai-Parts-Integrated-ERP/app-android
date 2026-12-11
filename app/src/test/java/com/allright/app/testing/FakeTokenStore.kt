@@ -2,26 +2,21 @@ package com.allright.app.testing
 
 import com.allright.app.core.network.auth.AuthTokens
 import com.allright.app.core.network.auth.TokenStore
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
 
-/** 기기에 저장하지 않고 메모리에만 두는 [TokenStore]. */
-class FakeTokenStore(initial: AuthTokens? = null) : TokenStore {
+/** 기기 대신 메모리에 저장하는 [TokenStore]. [initial]을 주면 "로그인 상태 유지"로 로그인된 채 시작한다. */
+class FakeTokenStore(initial: AuthTokens? = null) : TokenStore() {
 
-    private val _tokens = MutableStateFlow(initial)
-    override val tokens: StateFlow<AuthTokens?> = _tokens
+    private var stored: AuthTokens? = null
 
-    override var keepLoggedIn: Boolean = initial != null
-
-    override suspend fun restore(): AuthTokens? = _tokens.value
-
-    override suspend fun save(tokens: AuthTokens, keepLoggedIn: Boolean) {
-        _tokens.value = tokens
-        this.keepLoggedIn = keepLoggedIn
+    init {
+        if (initial != null) runBlocking { save(initial, keepLoggedIn = true) }
     }
 
-    override suspend fun clear() {
-        _tokens.value = null
-        keepLoggedIn = false
+    override suspend fun read(): AuthTokens? = stored
+
+    override suspend fun write(tokens: AuthTokens?): Boolean {
+        stored = tokens
+        return true
     }
 }
