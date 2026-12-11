@@ -4,16 +4,19 @@ import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
 
-/** 요청마다 `Authorization: Bearer <access 토큰>`을 붙인다. 로그인·재발급 요청과 로그인 전 요청에는 붙이지 않는다. */
+/**
+ * 요청마다 `Authorization: Bearer <access 토큰>`을 붙이고, 어느 세션의 토큰인지 요청에 달아 둔다([TokenSession]).
+ * 로그인·재발급 요청과 로그인 전 요청에는 붙이지 않는다.
+ */
 class AuthInterceptor(
     private val tokenStore: TokenStore,
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val accessToken = tokenStore.tokens.value?.accessToken
-        if (accessToken == null || request.isTokenFree()) return chain.proceed(request)
-        return chain.proceed(request.withBearer(accessToken))
+        val session = tokenStore.session
+        if (session == null || request.isTokenFree()) return chain.proceed(request)
+        return chain.proceed(request.withSession(session))
     }
 }
 
@@ -21,11 +24,11 @@ class AuthInterceptor(
 internal fun Request.isTokenFree(): Boolean =
     url.encodedPath.let { it.endsWith(LOGIN_PATH) || it.endsWith(REFRESH_PATH) }
 
-internal fun Request.withBearer(accessToken: String): Request =
-    newBuilder().header(AUTHORIZATION, "$BEARER$accessToken").build()
-
-internal fun Request.bearerToken(): String? =
-    header(AUTHORIZATION)?.removePrefix(BEARER)
+internal fun Request.withSession(session: TokenSession): Request =
+    newBuilder()
+        .header(AUTHORIZATION, "$BEARER${session.tokens.accessToken}")
+        .tag(TokenSession::class.java, session)
+        .build()
 
 private const val AUTHORIZATION = "Authorization"
 private const val BEARER = "Bearer "

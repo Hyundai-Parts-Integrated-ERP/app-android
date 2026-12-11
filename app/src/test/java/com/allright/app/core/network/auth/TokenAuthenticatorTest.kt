@@ -2,6 +2,7 @@ package com.allright.app.core.network.auth
 
 import com.allright.app.core.network.NetworkModule
 import com.allright.app.testing.FakeTokenStore
+import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -17,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -35,6 +37,11 @@ class TokenAuthenticatorTest {
     @Volatile
     private var refreshResponse: MockResponse? = tokenResponse(NEW)
 
+    /** 정하면 재발급 요청이 서버에 닿은 뒤 [refreshArrived]를 알리고, [refreshGate]가 열릴 때까지 답하지 않는다. */
+    @Volatile
+    private var refreshGate: CountDownLatch? = null
+    private val refreshArrived = CountDownLatch(1)
+
     private val refreshCount = AtomicInteger()
     private val sentTokens = CopyOnWriteArrayList<String?>()
 
@@ -47,7 +54,8 @@ class TokenAuthenticatorTest {
                 return when {
                     path.endsWith(REFRESH_PATH) -> {
                         refreshCount.incrementAndGet()
-                        Thread.sleep(100) // 다른 요청이 그동안 401을 받게 한다
+                        refreshArrived.countDown()
+                        refreshGate?.await(5, TimeUnit.SECONDS) ?: Thread.sleep(100) // 다른 요청이 그동안 401을 받게 한다
                         refreshResponse ?: MockResponse.Builder().code(401).build()
                     }
                     path.endsWith(LOGIN_PATH) -> MockResponse.Builder().code(401).build()
@@ -136,6 +144,39 @@ class TokenAuthenticatorTest {
         assertEquals(OLD, tokenStore.tokens.value)
     }
 
+    @Test
+    fun `재발급하는 동안 다른 계정으로 로그인하면 그 토큰을 덮어쓰지 않고 이전 요청은 다시 보내지 않는다`() {
+        refreshGate = CountDownLatch(1)
+        val pool = Executors.newSingleThreadExecutor()
+        val oldRequest = pool.submit<Int> { get("api/v1/user/users/me") }
+        refreshArrived.await(5, TimeUnit.SECONDS)
+
+        runBlocking { tokenStore.save(OTHER, keepLoggedIn = true) }
+        refreshGate?.countDown()
+
+        assertEquals(401, oldRequest.get(5, TimeUnit.SECONDS))
+        pool.shutdown()
+        assertEquals(OTHER.accessToken, tokenStore.tokens.value?.accessToken)
+        // 이전 사용자의 요청을 새로 로그인한 사용자의 토큰으로 보내면 안 된다.
+        assertTrue(sentTokens.none { it == "Bearer other-access" })
+    }
+
+    @Test
+    fun `재발급하는 동안 다른 계정으로 로그인하면 이전 refresh 토큰이 거절돼도 새 토큰을 지우지 않는다`() {
+        refreshGate = CountDownLatch(1)
+        refreshResponse = null
+        val pool = Executors.newSingleThreadExecutor()
+        val oldRequest = pool.submit<Int> { get("api/v1/user/users/me") }
+        refreshArrived.await(5, TimeUnit.SECONDS)
+
+        runBlocking { tokenStore.save(OTHER, keepLoggedIn = true) }
+        refreshGate?.countDown()
+
+        assertEquals(401, oldRequest.get(5, TimeUnit.SECONDS))
+        pool.shutdown()
+        assertEquals(OTHER.accessToken, tokenStore.tokens.value?.accessToken)
+    }
+
     private fun get(path: String): Int =
         client.newCall(Request.Builder().url(server.url(path)).build()).execute().use { it.code }
 
@@ -146,6 +187,7 @@ class TokenAuthenticatorTest {
     private companion object {
         val OLD = AuthTokens("old-access", "old-refresh")
         val NEW = AuthTokens("new-access", "new-refresh")
+        val OTHER = AuthTokens("other-access", "other-refresh")
         val JSON = "application/json".toMediaType()
 
         fun tokenResponse(tokens: AuthTokens) = MockResponse.Builder()
