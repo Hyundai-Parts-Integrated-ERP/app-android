@@ -32,7 +32,8 @@ interface InventoryRepository {
 
     /**
      * `GET /api/v1/inventory/stocks` (Inventory 트래커 #3). 서버가 자기 지점 창고 재고만 준다.
-     * [keyword]는 부품명·부품 코드 부분 일치, [statuses]가 비어 있으면 모든 상태다.
+     * [keyword]는 부품 코드 부분 일치다(서버가 부품명 검색을 아직 지원하지 않음. 목업은 부품명도 찾는다).
+     * [statuses]가 비어 있으면 모든 상태고, 서버는 상태를 하나만 거를 수 있다.
      * 현재고가 적은 순(`sort=currentQuantity,asc`)이고 [page]는 0부터 센다.
      */
     suspend fun getStocks(keyword: String, statuses: Set<StockStatus>, page: Int, size: Int): Page<Stock>
