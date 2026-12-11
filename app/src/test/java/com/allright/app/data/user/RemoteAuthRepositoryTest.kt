@@ -180,6 +180,29 @@ class RemoteAuthRepositoryTest {
         assertEquals(other, tokenStore.tokens.value)
     }
 
+    @Test
+    fun `로그아웃을 기다리는 동안 다른 계정으로 로그인하면 늦게 끝난 로그아웃이 새 세션을 지우지 않는다`() = runBlocking {
+        repository.login("BR002", "password-1", keepLoggedIn = true)
+        val gate = Gate()
+        responses[LOGOUT] = {
+            gate.arrived.countDown()
+            gate.allow.await(5, TimeUnit.SECONDS)
+            MockResponse.Builder().code(204).build()
+        }
+        val other = AuthTokens("other-access", "other-refresh")
+
+        val logout = CoroutineScope(Dispatchers.IO).async { runCatching { repository.logout() } }
+        try {
+            assertTrue(withContext(Dispatchers.IO) { gate.arrived.await(5, TimeUnit.SECONDS) })
+            tokenStore.save(other, keepLoggedIn = false)
+        } finally {
+            gate.allow.countDown()
+        }
+
+        assertTrue(logout.await().isSuccess)
+        assertEquals(other, tokenStore.tokens.value)
+    }
+
     private class Gate(val arrived: CountDownLatch = CountDownLatch(1), val allow: CountDownLatch = CountDownLatch(1))
 
     /** BR002로 로그인해 두고, 비밀번호 변경 뒤의 재로그인 응답을 [Gate.allow]가 열릴 때까지 붙잡아 둔다. */

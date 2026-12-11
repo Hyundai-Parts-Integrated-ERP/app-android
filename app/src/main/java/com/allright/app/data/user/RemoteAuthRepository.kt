@@ -115,16 +115,18 @@ class RemoteAuthRepository @Inject constructor(
         }
     }
 
-    /** 서버 로그아웃이 실패해도(네트워크, 이미 만료된 토큰) 기기에서는 토큰과 사용자를 지운다. */
+    /**
+     * 서버 로그아웃이 실패해도(네트워크, 이미 만료된 토큰) 기기에서는 토큰과 사용자를 지운다.
+     * 지우는 건 로그아웃을 시작한 세션뿐이다. 서버 응답을 기다리는 동안 다시 로그인했으면 그 세션은 둔다.
+     */
     override suspend fun logout() {
-        val refreshToken = tokenStore.tokens.value?.refreshToken
+        val session = tokenStore.session
         try {
-            if (refreshToken != null) apiCall { api.logout(RefreshRequest(refreshToken)) }
+            if (session != null) apiCall { api.logout(RefreshRequest(session.tokens.refreshToken)) }
         } finally {
             withContext(NonCancellable) {
                 userLock.withLock {
-                    tokenStore.clear()
-                    _currentUser.value = null
+                    if (session == null || tokenStore.clearIfSession(session.id)) _currentUser.value = null
                 }
             }
         }
