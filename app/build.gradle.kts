@@ -20,14 +20,18 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        // 로컬 서버(Gateway). 기기를 연결하고 `adb reverse tcp:8080 tcp:8080`을 실행하면 기기의 localhost:8080이
-        // 이 컴퓨터의 8080으로 이어진다. 에뮬레이터와 USB로 연결한 폰 모두 같다.
-        buildConfigField("String", "BASE_URL", "\"http://localhost:8080/\"")
     }
 
     buildTypes {
+        debug {
+            // 로컬 서버(Gateway). 기기를 연결하고 `adb reverse tcp:8080 tcp:8080`을 실행하면 기기의 localhost:8080이
+            // 이 컴퓨터의 8080으로 이어진다. 에뮬레이터와 USB로 연결한 폰 모두 같다.
+            buildConfigField("String", "BASE_URL", "\"http://localhost:8080/\"")
+        }
         release {
+            // 배포 서버(HTTPS) 주소가 정해지면 넣는다. 그 전에는 어디에도 연결되지 않는 주소(.invalid)를 둬서
+            // 배포 빌드가 로컬 주소를 쓰지 않게 한다.
+            buildConfigField("String", "BASE_URL", "\"https://allright.invalid/\"")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
