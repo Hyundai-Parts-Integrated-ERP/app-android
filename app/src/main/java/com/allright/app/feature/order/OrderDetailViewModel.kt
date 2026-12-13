@@ -44,7 +44,9 @@ class OrderDetailViewModel @Inject constructor(
 
     private val soNumber: String = checkNotNull(savedStateHandle[ORDER_DETAIL_SO_NUMBER_KEY])
 
-    private val _uiState = MutableStateFlow(OrderDetailUiState(soNumber = soNumber))
+    private val _uiState = MutableStateFlow(
+        OrderDetailUiState(soNumber = soNumber, canCancelAndReceive = salesOrderRepository.canCancelAndReceive),
+    )
     val uiState: StateFlow<OrderDetailUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
@@ -67,7 +69,8 @@ class OrderDetailViewModel @Inject constructor(
     /** "요청 취소". 취소할 수 있을 때만 확인 창을 연다. */
     fun onCancelClick() {
         val detail = (_uiState.value.detail as? OrderDetailState.Success)?.detail ?: return
-        if (!detail.canCancel || _uiState.value.isCanceling) return
+        val state = _uiState.value
+        if (!detail.canCancel || !state.canCancelAndReceive || state.isCanceling) return
         _uiState.update { it.copy(isCancelDialogOpen = true) }
     }
 

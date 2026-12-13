@@ -19,21 +19,28 @@ enum class SalesOrderStatus {
     }
 }
 
+/** 발주 긴급도. 서버는 요청에서 빼면 일반(NORMAL)으로 저장한다. */
+enum class SalesOrderPriority {
+    NORMAL,
+    URGENT,
+}
+
 /**
- * 발주 목록 한 줄. 서버 발주 표(시드 `sales_orders.csv`)의 열에 목록에서 쓰는 줄 요약을 더했다.
+ * 발주 목록 한 줄. 서버 목록 응답과 같은 항목이다. 부품 이름·총액·승인일은 목록에 없어 상세에서 본다.
  *
  * @property requestedBy 요청자 사번
- * @property representativeItemName 첫 줄 부품 이름. 카드 제목 "배터리 12V 60Ah 외 1건"에 쓴다.
+ * @property desiredDate 도착 희망일
+ * @property delayed 입고 대기인데 도착 희망일이 지났으면 true
+ * @property lineCount 부품 줄 수(종류 수)
  */
 data class SalesOrderSummary(
     val soNumber: String,
     val status: SalesOrderStatus,
+    val priority: SalesOrderPriority,
     val requestedAt: LocalDate,
-    val approvedAt: LocalDate?,
-    val receivedAt: LocalDate?,
+    val desiredDate: LocalDate,
+    val delayed: Boolean,
     val requestedBy: String,
-    val totalAmount: Long,
-    val representativeItemName: String,
     val lineCount: Int,
     val totalQuantity: Int,
 )
@@ -58,15 +65,18 @@ data class SalesOrderCounts(
  * @property toWarehouseCode 부품을 받을 지점 창고(요청 지점)
  * @property requestedBy 요청자 사번. 직원은 본인 요청만 취소할 수 있어서 비교에 쓴다.
  * @property approvedBy 승인한 본사 사번. 승인 전이면 null
+ * @property desiredDate 도착 희망일
  * @property totalAmount 줄마다 단가 × 수량을 더한 값(원)
  * @property note 지점이 본사에 남긴 비고
  */
 data class SalesOrder(
     val soNumber: String,
     val status: SalesOrderStatus,
+    val priority: SalesOrderPriority,
     val fromWarehouseCode: String,
     val toWarehouseCode: String,
     val requestedAt: LocalDate,
+    val desiredDate: LocalDate,
     val approvedAt: LocalDate?,
     val receivedAt: LocalDate?,
     val requestedBy: String,
@@ -99,6 +109,9 @@ data class SalesOrderLine(
 data class SalesOrderCreateRequest(
     /** 200자까지 */
     val note: String?,
+    /** 오늘부터 60일 뒤까지 */
+    val desiredDate: LocalDate,
+    val priority: SalesOrderPriority,
     val lines: List<SalesOrderCreateLine>,
 )
 

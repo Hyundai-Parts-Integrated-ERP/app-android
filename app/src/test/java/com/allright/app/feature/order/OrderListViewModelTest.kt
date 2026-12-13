@@ -4,6 +4,7 @@ import com.allright.app.core.model.Page
 import com.allright.app.core.model.SalesOrderCounts
 import com.allright.app.core.model.SalesOrderCreateLine
 import com.allright.app.core.model.SalesOrderCreateRequest
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
 import com.allright.app.core.network.ApiException
@@ -11,6 +12,7 @@ import com.allright.app.data.salesorder.FakeSalesOrderRepository
 import com.allright.app.data.salesorder.SalesOrderRepository
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
+import com.allright.app.testing.NotReadySalesOrders
 import com.allright.app.testing.StubAuthRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -24,6 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -41,6 +44,15 @@ class OrderListViewModelTest {
 
     private fun createViewModel() {
         viewModel = OrderListViewModel(StubAuthRepository(), repository)
+    }
+
+    @Test
+    fun `서버에 입고 확인 API가 없으면 카드의 입고 확인을 막는다`() = runTest {
+        assertTrue(OrderListViewModel(StubAuthRepository(), fakes.salesOrders).uiState.value.canReceive)
+
+        val notReady = OrderListViewModel(StubAuthRepository(), NotReadySalesOrders(fakes.salesOrders))
+
+        assertFalse(notReady.uiState.value.canReceive)
     }
 
     @Test
@@ -191,7 +203,12 @@ class OrderListViewModelTest {
         advanceUntilIdle()
 
         fakes.salesOrders.createOrder(
-            SalesOrderCreateRequest(note = null, lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3))),
+            SalesOrderCreateRequest(
+            note = null,
+            desiredDate = LocalDate.of(2026, 6, 3),
+            priority = SalesOrderPriority.NORMAL,
+            lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3)),
+        ),
             idempotencyKey = "key-1",
         )
         advanceUntilIdle()
@@ -207,7 +224,12 @@ class OrderListViewModelTest {
         advanceUntilIdle()
 
         fakes.salesOrders.createOrder(
-            SalesOrderCreateRequest(note = null, lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3))),
+            SalesOrderCreateRequest(
+            note = null,
+            desiredDate = LocalDate.of(2026, 6, 3),
+            priority = SalesOrderPriority.NORMAL,
+            lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3)),
+        ),
             idempotencyKey = "key-1",
         )
         runCurrent()

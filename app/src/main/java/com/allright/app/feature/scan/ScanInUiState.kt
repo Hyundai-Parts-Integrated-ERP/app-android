@@ -44,6 +44,8 @@ data class ScanInUiState(
     val result: SalesOrder? = null,
     val message: String? = null,
     val isOpenedFromOrder: Boolean = false,
+    /** false면 서버에 입고 확인 API가 없어 "도착 확정"을 막고 안내를 붙인다. */
+    val canReceive: Boolean = true,
 ) {
     val lines: List<SalesOrderLine> get() = order?.lines.orEmpty()
 
@@ -60,7 +62,7 @@ data class ScanInUiState(
 
     val totalReceived: Int get() = lines.sumOf { receivedQuantityOf(it) }
 
-    val canSubmit: Boolean get() = order != null && warehouse != null && !isSubmitting
+    val canSubmit: Boolean get() = order != null && warehouse != null && canReceive && !isSubmitting
 
     fun receivedQuantityOf(line: SalesOrderLine): Int = receivedQuantities[line.lineNo] ?: line.quantity
 }

@@ -12,9 +12,12 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * 지점 발주 요청·조회·취소와 도착 입고 확인. 실패하면 [ApiException]을 던진다.
- * 서버(server-sales)에는 발주 요청 작성만 있고, 나머지는 팀 노션 Sales 명세의 경로로 둔다.
+ * 서버(server-sales main)에는 목록·상세·요청만 있고, 취소·입고는 팀 노션 Sales 명세의 경로로 둔다.
  */
 interface SalesOrderRepository {
+
+    /** 요청 취소와 도착 입고 확인을 할 수 있으면 true. 서버에 아직 API가 없어 false면 화면이 버튼을 막는다. */
+    val canCancelAndReceive: Boolean
 
     /** 이 앱에서 발주를 바꾸면(요청, 취소, 도착 확정) 한 번씩 알린다. 발주 목록·상세가 다시 불러올 때 쓴다. */
     val orderChanges: Flow<Unit>

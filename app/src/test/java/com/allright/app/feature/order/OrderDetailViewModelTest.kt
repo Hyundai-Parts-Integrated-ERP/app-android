@@ -6,6 +6,7 @@ import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderCreateLine
 import com.allright.app.core.model.SalesOrderCreateRequest
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.UserRole
 import com.allright.app.core.model.Warehouse
@@ -16,6 +17,7 @@ import com.allright.app.data.salesorder.SalesOrderRepository
 import com.allright.app.data.user.AuthRepository
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
+import com.allright.app.testing.NotReadySalesOrders
 import com.allright.app.testing.StubAuthRepository
 import com.allright.app.testing.branchUser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -58,7 +60,12 @@ class OrderDetailViewModelTest {
 
     /** 정민수(BR002) 이름으로 승인 대기 발주를 하나 만든다. SO-2026-0009가 된다. */
     private suspend fun createOwnRequest(): String = fakes.salesOrders.createOrder(
-        SalesOrderCreateRequest(note = null, lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3))),
+        SalesOrderCreateRequest(
+            note = null,
+            desiredDate = LocalDate.now().plusDays(7),
+            priority = SalesOrderPriority.NORMAL,
+            lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3)),
+        ),
         idempotencyKey = "create",
     ).soNumber
 
@@ -103,6 +110,19 @@ class OrderDetailViewModelTest {
 
         viewModel.onCancelClick()
 
+        assertFalse(state.isCancelDialogOpen)
+    }
+
+    @Test
+    fun `서버에 취소 API가 없으면 본인 요청이어도 확인 창을 열지 않는다`() = runTest {
+        val own = createOwnRequest()
+        createViewModel(own, salesOrders = NotReadySalesOrders(fakes.salesOrders))
+        advanceUntilIdle()
+
+        viewModel.onCancelClick()
+
+        assertTrue(detail.canCancel)
+        assertFalse(state.canCancelAndReceive)
         assertFalse(state.isCancelDialogOpen)
     }
 
