@@ -34,12 +34,15 @@ data class InventoryUiState(
         get() = keyword.isNotBlank() || filter != StockFilter.ALL
 }
 
-/** 상태 탭. 과잉은 따로 두지 않고 정상에 묶는다. */
+/**
+ * 상태 탭. 서버가 상태를 하나만 거를 수 있어서 정상 탭은 정상만 보여 준다.
+ * 과잉(본사가 과잉 기준을 정한 부품)은 전체 탭에서만 보인다.
+ */
 enum class StockFilter(val statuses: Set<StockStatus>) {
     ALL(emptySet()),
     LOW(setOf(StockStatus.LOW)),
     OUT(setOf(StockStatus.OUT)),
-    NORMAL(setOf(StockStatus.NORMAL, StockStatus.EXCESS)),
+    NORMAL(setOf(StockStatus.NORMAL)),
 }
 
 internal val StockFilter.label: String
@@ -64,7 +67,7 @@ internal fun StockSummaryState.tabLabel(filter: StockFilter): String = when (thi
     is StockSummaryState.Success -> "${filter.label} ${summary.count(filter)}"
 }
 
-/** 정상은 따로 오지 않아서 전체에서 부족과 없음을 뺀다. 과잉도 여기에 들어간다. */
+/** 정상은 따로 오지 않아서 전체에서 부족과 없음을 뺀다. 과잉이 있으면 그만큼 목록보다 많다. */
 private fun StockSummary.count(filter: StockFilter): Int = when (filter) {
     StockFilter.ALL -> totalSku
     StockFilter.LOW -> lowStockCount

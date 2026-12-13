@@ -82,14 +82,14 @@ class InventoryViewModelTest {
     }
 
     @Test
-    fun `정상 탭은 과잉도 함께 조회한다`() = runTest {
+    fun `정상 탭은 정상 상태만 조회한다`() = runTest {
         createViewModel()
         advanceUntilIdle()
 
         viewModel.onFilterSelect(StockFilter.NORMAL)
         advanceUntilIdle()
 
-        assertEquals(setOf(StockStatus.NORMAL, StockStatus.EXCESS), repository.stockCalls.last().statuses)
+        assertEquals(setOf(StockStatus.NORMAL), repository.stockCalls.last().statuses)
         assertEquals(8, stocks.size)
     }
 

@@ -8,11 +8,14 @@ import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderSummary
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
+import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.item.FakeItemRepository
 import com.allright.app.data.salesorder.SalesOrderRepository
 import com.allright.app.data.salesorder.toSummary
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
+import com.allright.app.testing.OtherBranchFirstInventory
+import com.allright.app.testing.StubAuthRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -43,12 +46,17 @@ class ScanInViewModelTest {
 
     private val state get() = viewModel.uiState.value
 
-    private fun createViewModel(salesOrders: SalesOrderRepository, soNumber: String? = null) =
+    private fun createViewModel(
+        salesOrders: SalesOrderRepository,
+        soNumber: String? = null,
+        inventory: InventoryRepository = fakes.inventory,
+    ) =
         ScanInViewModel(
             SavedStateHandle(listOfNotNull(soNumber?.let { SCAN_IN_SO_NUMBER_KEY to it }).toMap()),
             FakeItemRepository(),
             salesOrders,
-            fakes.inventory,
+            inventory,
+            StubAuthRepository(),
             clock,
         )
 
@@ -90,6 +98,16 @@ class ScanInViewModelTest {
 
         assertEquals("입고 대기 중인 발주에 없는 부품입니다", state.codeError)
         assertEquals(ScanInStep.Scan, state.step)
+    }
+
+    @Test
+    fun `창고 목록에서 첫 지점 창고가 아니라 내 지점 창고로 받는다`() = runTest {
+        viewModel = createViewModel(fakes.salesOrders, inventory = OtherBranchFirstInventory(fakes.inventory))
+
+        scan("BRK-PAD-FR-001")
+
+        assertEquals(ScanInStep.Confirm, state.step)
+        assertEquals("WH-BR-001", state.warehouse?.code)
     }
 
     @Test
