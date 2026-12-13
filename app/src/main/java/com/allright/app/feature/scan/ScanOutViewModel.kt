@@ -37,6 +37,13 @@ class ScanOutViewModel @Inject constructor(
     /** 자기 지점 출고 창고. 처음 부품을 찾을 때 한 번 불러와 둔다. */
     private var warehouse: Warehouse? = null
 
+    /**
+     * 결과를 모르는 출고와 그 작업 키. 응답을 받지 못했으면 서버가 이미 출고했을 수 있어서,
+     * 같은 내용으로 다시 등록할 때 같은 키를 보낸다. 서버는 같은 키면 재고를 다시 빼지 않고 처음 결과를 준다.
+     * 출고가 끝나거나 서버가 거절해 결과가 분명해지면 지운다.
+     */
+    private var pendingOutbound: Pair<FieldOutboundRequest, String>? = null
+
     /** 진행 중인 부품 조회. 입력 창을 닫거나 다시 스캔하면 취소해서 늦게 끝난 결과가 화면을 바꾸지 못하게 한다. */
     private var lookupJob: Job? = null
 
@@ -151,13 +158,18 @@ class ScanOutViewModel @Inject constructor(
             workOrderNo = state.workOrderNo.trim().ifEmpty { null },
             memo = state.memo.trim().ifEmpty { null },
         )
+        val key = pendingOutbound?.takeIf { it.first == request }?.second ?: UUID.randomUUID().toString()
+        pendingOutbound = request to key
         viewModelScope.launch {
             try {
-                val result = inventoryRepository.fieldOutbound(request, idempotencyKey = UUID.randomUUID().toString())
+                val result = inventoryRepository.fieldOutbound(request, idempotencyKey = key)
+                pendingOutbound = null
                 _uiState.update {
                     it.copy(isSubmitting = false, step = ScanOutStep.Done, result = result, stock = result.stock)
                 }
             } catch (e: ApiException) {
+                // 서버가 답한 4xx는 출고하지 않은 것이다. 연결 실패(0)나 서버 오류(5xx)는 결과를 모른다.
+                if (e.status in 400..499) pendingOutbound = null
                 handleSubmitError(e)
             }
         }
