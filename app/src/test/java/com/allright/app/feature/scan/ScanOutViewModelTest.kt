@@ -5,6 +5,8 @@ import com.allright.app.core.model.UsageReason
 import com.allright.app.data.item.FakeItemRepository
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
+import com.allright.app.testing.OtherBranchFirstInventory
+import com.allright.app.testing.StubAuthRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -24,7 +26,7 @@ class ScanOutViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val inventoryRepository = FakeStockAndOrders().inventory
-    private val viewModel = ScanOutViewModel(FakeItemRepository(), inventoryRepository)
+    private var viewModel = ScanOutViewModel(FakeItemRepository(), inventoryRepository, StubAuthRepository())
 
     private val state get() = viewModel.uiState.value
 
@@ -69,6 +71,16 @@ class ScanOutViewModelTest {
         assertEquals("WH-BR-001", state.stock?.warehouseCode)
         assertEquals(12, state.availableQuantity)
         assertEquals(1, state.quantity)
+    }
+
+    @Test
+    fun `창고 목록에서 첫 지점 창고가 아니라 내 지점 창고의 재고를 불러온다`() = runTest {
+        viewModel = ScanOutViewModel(FakeItemRepository(), OtherBranchFirstInventory(inventoryRepository), StubAuthRepository())
+
+        findItem("BRK-PAD-RR-001")
+
+        assertEquals(ScanOutStep.Confirm, state.step)
+        assertEquals("WH-BR-001", state.stock?.warehouseCode)
     }
 
     @Test

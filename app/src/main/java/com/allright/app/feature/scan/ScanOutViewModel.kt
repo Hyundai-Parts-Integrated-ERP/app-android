@@ -10,6 +10,7 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.item.ItemRepository
+import com.allright.app.data.user.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ import javax.inject.Inject
 class ScanOutViewModel @Inject constructor(
     private val itemRepository: ItemRepository,
     private val inventoryRepository: InventoryRepository,
+    private val authRepository: AuthRepository,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(ScanOutUiState())
     val uiState: StateFlow<ScanOutUiState> = _uiState.asStateFlow()
@@ -182,8 +184,10 @@ class ScanOutViewModel @Inject constructor(
 
     private suspend fun branchWarehouse(): Warehouse? {
         warehouse?.let { return it }
+        // 서버는 소속과 관계없이 창고 전체를 주므로, 지점 사용자의 소속 코드(= 지점 창고 코드)로 고른다.
+        val branchCode = authRepository.currentUser.value?.tenancyCode ?: return null
         return inventoryRepository.getWarehouses()
-            .firstOrNull { it.type == WarehouseType.BRANCH && it.active }
+            .firstOrNull { it.code == branchCode && it.type == WarehouseType.BRANCH && it.active }
             .also { warehouse = it }
     }
 
