@@ -1,10 +1,16 @@
 package com.allright.app.feature.scan
 
 import com.allright.app.core.model.FieldOutboundRequest
+import com.allright.app.core.model.FieldOutboundResult
 import com.allright.app.core.model.UsageReason
+import com.allright.app.core.network.ApiException
+import com.allright.app.core.network.ErrorCode
+import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.item.FakeItemRepository
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
+import com.allright.app.testing.OtherBranchFirstInventory
+import com.allright.app.testing.StubAuthRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -24,7 +30,7 @@ class ScanOutViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val inventoryRepository = FakeStockAndOrders().inventory
-    private val viewModel = ScanOutViewModel(FakeItemRepository(), inventoryRepository)
+    private var viewModel = ScanOutViewModel(FakeItemRepository(), inventoryRepository, StubAuthRepository())
 
     private val state get() = viewModel.uiState.value
 
@@ -69,6 +75,16 @@ class ScanOutViewModelTest {
         assertEquals("WH-BR-001", state.stock?.warehouseCode)
         assertEquals(12, state.availableQuantity)
         assertEquals(1, state.quantity)
+    }
+
+    @Test
+    fun `창고 목록에서 첫 지점 창고가 아니라 내 지점 창고의 재고를 불러온다`() = runTest {
+        viewModel = ScanOutViewModel(FakeItemRepository(), OtherBranchFirstInventory(inventoryRepository), StubAuthRepository())
+
+        findItem("BRK-PAD-RR-001")
+
+        assertEquals(ScanOutStep.Confirm, state.step)
+        assertEquals("WH-BR-001", state.stock?.warehouseCode)
     }
 
     @Test
@@ -125,6 +141,43 @@ class ScanOutViewModelTest {
 
         assertEquals(ScanOutStep.Done, state.step)
         assertEquals(-2, state.result?.movement?.quantity)
+        assertEquals(10, state.result?.stock?.currentQuantity)
+    }
+
+    @Test
+    fun `응답을 받지 못한 출고를 다시 등록하면 같은 작업 키를 보내 재고가 한 번만 줄어든다`() = runTest {
+        val inventory = RecordingOutboundInventory(inventoryRepository, loseFirstResponse = true)
+        viewModel = ScanOutViewModel(FakeItemRepository(), inventory, StubAuthRepository())
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        assertEquals(ScanOutStep.Confirm, state.step)
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertEquals(ScanOutStep.Done, state.step)
+        assertEquals(1, inventory.keys.distinct().size)
+        assertEquals(11, state.result?.stock?.currentQuantity)
+    }
+
+    @Test
+    fun `출고를 마치고 같은 부품을 또 출고하면 새 작업 키를 쓴다`() = runTest {
+        val inventory = RecordingOutboundInventory(inventoryRepository)
+        viewModel = ScanOutViewModel(FakeItemRepository(), inventory, StubAuthRepository())
+        repeat(2) {
+            viewModel.onRescan()
+            findItem("BRK-PAD-RR-001")
+            viewModel.onReasonSelect(UsageReason.REPAIR)
+            viewModel.onSubmitClick()
+            viewModel.onConfirm()
+            advanceUntilIdle()
+        }
+
+        assertEquals(2, inventory.keys.distinct().size)
         assertEquals(10, state.result?.stock?.currentQuantity)
     }
 
@@ -224,5 +277,22 @@ class ScanOutViewModelTest {
         assertEquals(UsageReason.REPAIR, state.reason)
         assertEquals("", state.workOrderNo)
         assertEquals("", state.memo)
+    }
+
+    /** 보낸 작업 키를 모은다. [loseFirstResponse]면 첫 출고는 처리한 뒤 응답을 잃은 것처럼 연결 오류를 던진다. */
+    private class RecordingOutboundInventory(
+        private val inventory: InventoryRepository,
+        private val loseFirstResponse: Boolean = false,
+    ) : InventoryRepository by inventory {
+        val keys = mutableListOf<String>()
+
+        override suspend fun fieldOutbound(request: FieldOutboundRequest, idempotencyKey: String): FieldOutboundResult {
+            keys += idempotencyKey
+            val result = inventory.fieldOutbound(request, idempotencyKey)
+            if (loseFirstResponse && keys.size == 1) {
+                throw ApiException(0, ErrorCode.NETWORK_ERROR, "서버에 연결할 수 없습니다.")
+            }
+            return result
+        }
     }
 }
