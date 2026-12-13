@@ -6,6 +6,7 @@ import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderCreateLine
 import com.allright.app.core.model.SalesOrderCreateRequest
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.UserRole
 import com.allright.app.core.model.Warehouse
@@ -58,7 +59,12 @@ class OrderDetailViewModelTest {
 
     /** 정민수(BR002) 이름으로 승인 대기 발주를 하나 만든다. SO-2026-0009가 된다. */
     private suspend fun createOwnRequest(): String = fakes.salesOrders.createOrder(
-        SalesOrderCreateRequest(note = null, lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3))),
+        SalesOrderCreateRequest(
+            note = null,
+            desiredDate = LocalDate.now().plusDays(7),
+            priority = SalesOrderPriority.NORMAL,
+            lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3)),
+        ),
         idempotencyKey = "create",
     ).soNumber
 

@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 
@@ -44,6 +46,7 @@ class OrderRequestViewModel @Inject constructor(
     private val salesOrderRepository: SalesOrderRepository,
     private val inventoryRepository: InventoryRepository,
     private val itemRepository: ItemRepository,
+    clock: Clock,
 ) : ViewModel() {
 
     /** 내 지점 창고 코드. 지점 사용자의 소속 코드가 곧 지점 창고 코드다. */
@@ -54,6 +57,7 @@ class OrderRequestViewModel @Inject constructor(
             branchName = authRepository.currentUser.value
                 ?.let { "${it.tenancyName} ($branchCode)" }
                 .orEmpty(),
+            desiredDate = LocalDate.now(clock).plusDays(DEFAULT_DESIRED_DAYS),
         ),
     )
     val uiState: StateFlow<OrderRequestUiState> = _uiState.asStateFlow()
@@ -154,6 +158,8 @@ class OrderRequestViewModel @Inject constructor(
 
         val request = SalesOrderCreateRequest(
             note = state.note.trim().ifEmpty { null },
+            desiredDate = state.desiredDate ?: return,
+            priority = state.priority,
             lines = state.lines.map { SalesOrderCreateLine(it.sku, it.quantity) },
         )
         val key = lastRequest?.takeIf { it.first == request }?.second ?: UUID.randomUUID().toString()
@@ -336,6 +342,9 @@ class OrderRequestViewModel @Inject constructor(
 
         /** 서버 발주 비고: 200자까지 */
         const val MAX_NOTE_LENGTH = 200
+
+        /** 도착 희망일 기본값: 오늘부터 7일 뒤 */
+        const val DEFAULT_DESIRED_DAYS = 7L
 
         const val MAX_OPEN_ORDERS = 3
         const val SEARCH_SIZE = 20

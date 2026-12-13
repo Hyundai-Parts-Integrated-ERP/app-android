@@ -23,6 +23,7 @@ import com.allright.app.core.designsystem.component.AllRightButtonStyle
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
 import java.time.LocalDate
@@ -53,6 +54,13 @@ internal fun OrderStatusBadge(status: SalesOrderStatus, modifier: Modifier = Mod
     AllRightBadge(text = status.label, modifier = modifier, style = style)
 }
 
+/** 긴급도 이름. 피그마와 같이 "일반"·"긴급"이다. */
+internal val SalesOrderPriority.label: String
+    get() = when (this) {
+        SalesOrderPriority.NORMAL -> "일반"
+        SalesOrderPriority.URGENT -> "긴급"
+    }
+
 /** "05-22" */
 internal fun TemporalAccessor.toMonthDayText(): String = MonthDayFormatter.format(this)
 
@@ -64,6 +72,7 @@ private val DateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
 /**
  * 발주 카드(피그마 OrderCard). 누르면 상세로 간다.
+ * 서버 목록에는 부품 이름이 없어 제목은 "부품 2종 · 15개"로 쓰고, 긴급·지연이면 아래 줄 앞에 표를 붙인다.
  * 입고 대기 발주면 아래에 "입고 확인" 버튼을 둔다([onReceiveClick]).
  */
 @Composable
@@ -102,7 +111,18 @@ internal fun OrderCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(text = order.summaryText, style = typography.label, color = colors.text3)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (order.priority == SalesOrderPriority.URGENT) {
+                    AllRightBadge(text = SalesOrderPriority.URGENT.label, style = AllRightBadgeStyle.Danger)
+                }
+                if (order.delayed) {
+                    AllRightBadge(text = "지연", style = AllRightBadgeStyle.Warning)
+                }
+                Text(text = order.summaryText, style = typography.label, color = colors.text3)
+            }
         }
         if (order.status == SalesOrderStatus.ARRIVAL_WAITING) {
             AllRightButton(text = "입고 확인", onClick = onReceiveClick, style = AllRightButtonStyle.Accent)
@@ -110,17 +130,13 @@ internal fun OrderCard(
     }
 }
 
-/** 카드 제목. 예: "배터리 12V 60Ah 외 1건" */
+/** 카드 제목. 예: "부품 2종 · 15개" */
 internal val SalesOrderSummary.title: String
-    get() = if (lineCount > 1) "$representativeItemName 외 ${lineCount - 1}건" else representativeItemName
+    get() = "부품 ${lineCount}종 · ${totalQuantity}개"
 
-/** 카드 아래 줄. 예: "05-22 요청 · 05-23 승인". 서버에는 승인일과 입고일만 있다. */
+/** 카드 아래 줄. 예: "05-22 요청 · 05-26 도착 희망" */
 private val SalesOrderSummary.summaryText: String
-    get() = listOfNotNull(
-        "${requestedAt.toMonthDayText()} 요청",
-        approvedAt?.let { "${it.toMonthDayText()} 승인" },
-        receivedAt?.let { "${it.toMonthDayText()} 입고" },
-    ).joinToString(" · ")
+    get() = "${requestedAt.toMonthDayText()} 요청 · ${desiredDate.toMonthDayText()} 도착 희망"
 
 @Preview(showBackground = true, backgroundColor = 0xFFF7F8FD)
 @Composable
@@ -133,16 +149,16 @@ private fun OrderCardPreview() {
         ) {
             OrderCard(
                 order = SalesOrderSummary(
-                    "SO-2026-0003", SalesOrderStatus.APPROVED, requestedAt, requestedAt.plusDays(1), null,
-                    "BR002", 1_258_000, "배터리 12V 60Ah", 2, 18,
+                    "SO-2026-0003", SalesOrderStatus.APPROVED, SalesOrderPriority.NORMAL, requestedAt,
+                    requestedAt.plusDays(4), delayed = true, "BR002", 2, 18,
                 ),
                 onClick = {},
                 onReceiveClick = {},
             )
             OrderCard(
                 order = SalesOrderSummary(
-                    "SO-2026-0004", SalesOrderStatus.REQUESTED, requestedAt.plusDays(3), null, null,
-                    "BR003", 255_000, "엔진오일 5W-30 1L", 1, 30,
+                    "SO-2026-0004", SalesOrderStatus.REQUESTED, SalesOrderPriority.URGENT, requestedAt.plusDays(3),
+                    requestedAt.plusDays(10), delayed = false, "BR003", 1, 30,
                 ),
                 onClick = {},
                 onReceiveClick = {},

@@ -1,13 +1,17 @@
 package com.allright.app.feature.order
 
 import androidx.compose.runtime.Immutable
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
+import java.time.LocalDate
 
 /**
  * M-ORDER 발주 요청 화면 상태(화면 정의서 SO-05).
  *
  * @property branchName 받는 지점. 예: "서울 강남지점 (WH-BR-001)"
  * @property shippingWarehouseName 출고 창고(지점의 담당 본사 창고). 창고 목록을 못 받으면 비어 있다.
+ * @property desiredDate 도착 희망일. 서버가 꼭 받아서 화면을 열 때 7일 뒤로 채운다. null이면 요청할 수 없다.
+ * @property priority 긴급도. 처음은 일반이다.
  * @property note 본사에 남길 비고. 서버가 200자까지 받는다.
  * @property partSheet null이면 부품 추가 시트가 닫혀 있다.
  * @property isSubmitting 요청을 보내는 중이면 true. 입력과 버튼을 잠근다.
@@ -17,6 +21,8 @@ import com.allright.app.core.model.SalesOrderStatus
 data class OrderRequestUiState(
     val branchName: String = "",
     val shippingWarehouseName: String = "",
+    val desiredDate: LocalDate? = null,
+    val priority: SalesOrderPriority = SalesOrderPriority.NORMAL,
     val lines: List<RequestLine> = emptyList(),
     val note: String = "",
     val partSheet: PartSheetState? = null,
@@ -26,9 +32,9 @@ data class OrderRequestUiState(
     val isDone: Boolean = false,
     val message: String? = null,
 ) {
-    /** 부품이 한 줄 이상이고 보내는 중이 아니면 true */
+    /** 도착 희망일이 있고 부품이 한 줄 이상이며 보내는 중이 아니면 true */
     val canSubmit: Boolean
-        get() = lines.isNotEmpty() && !isSubmitting
+        get() = desiredDate != null && lines.isNotEmpty() && !isSubmitting
 
     /** 무엇이든 입력했으면 true. 나갈 때 확인 창을 띄운다. */
     val hasInput: Boolean

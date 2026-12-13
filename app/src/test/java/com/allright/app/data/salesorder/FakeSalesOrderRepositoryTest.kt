@@ -6,6 +6,7 @@ import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrderCounts
 import com.allright.app.core.model.SalesOrderCreateLine
 import com.allright.app.core.model.SalesOrderCreateRequest
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.TenancyType
 import com.allright.app.core.model.UserRole
@@ -162,8 +163,11 @@ class FakeSalesOrderRepositoryTest {
     private fun createRequest(
         lines: List<Pair<String, Int>> = listOf("ENG-OIL-5W30-1L" to 20, "BAT-12V-60" to 3),
         note: String? = "정비 예약이 몰려 있습니다",
+        desiredDate: LocalDate = LocalDate.of(2026, 6, 3),
     ) = SalesOrderCreateRequest(
         note = note,
+        desiredDate = desiredDate,
+        priority = SalesOrderPriority.URGENT,
         lines = lines.map { (sku, quantity) -> SalesOrderCreateLine(sku, quantity) },
     )
 
@@ -216,14 +220,33 @@ class FakeSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `목록 한 줄에 대표 부품과 승인일과 총액을 담는다`() = runTest {
-        val summary = repository.getOrders(keyword = "0003", statuses = allStatuses, page = 0, size = 20).content.single()
+    fun `목록 한 줄에 긴급도와 도착 희망일과 줄 수를 담고 희망일이 지난 입고 대기는 지연이다`() = runTest {
+        val summaries = repository.getOrders(keyword = "", statuses = allStatuses, page = 0, size = 20).content
+        val waiting = summaries.single { it.soNumber == "SO-2026-0003" }
+        val requested = summaries.single { it.soNumber == "SO-2026-0004" }
 
-        assertEquals("배터리 12V 60Ah", summary.representativeItemName)
-        assertEquals(2, summary.lineCount)
-        assertEquals("BR002", summary.requestedBy)
-        assertEquals(LocalDate.of(2026, 5, 23), summary.approvedAt)
-        assertEquals(1_258_000L, summary.totalAmount)
+        assertEquals(SalesOrderPriority.NORMAL, waiting.priority)
+        assertEquals(LocalDate.of(2026, 5, 26), waiting.desiredDate)
+        assertTrue(waiting.delayed)
+        assertEquals(2 to 18, waiting.lineCount to waiting.totalQuantity)
+        assertEquals("BR002", waiting.requestedBy)
+        assertEquals(SalesOrderPriority.URGENT, requested.priority)
+        assertFalse(requested.delayed)
+    }
+
+    @Test
+    fun `도착 희망일이 오늘보다 앞이거나 60일 뒤보다 늦으면 요청을 막는다`() = runTest {
+        val tooEarly = runCatching {
+            repository.createOrder(createRequest(desiredDate = LocalDate.of(2026, 5, 26)), idempotencyKey = "key-1")
+        }.exceptionOrNull() as ApiException
+        val tooLate = runCatching {
+            repository.createOrder(createRequest(desiredDate = LocalDate.of(2026, 7, 27)), idempotencyKey = "key-2")
+        }.exceptionOrNull() as ApiException
+        val lastDay = repository.createOrder(createRequest(desiredDate = LocalDate.of(2026, 7, 26)), idempotencyKey = "key-3")
+
+        assertEquals(ErrorCode.VALIDATION_ERROR, tooEarly.code)
+        assertEquals(ErrorCode.VALIDATION_ERROR, tooLate.code)
+        assertEquals(LocalDate.of(2026, 7, 26), lastDay.desiredDate)
     }
 
     @Test
@@ -245,6 +268,8 @@ class FakeSalesOrderRepositoryTest {
         assertEquals(SalesOrderStatus.REQUESTED, created.status)
         assertEquals("BR002", created.requestedBy)
         assertEquals(LocalDate.of(2026, 5, 27), created.requestedAt)
+        assertEquals(LocalDate.of(2026, 6, 3), created.desiredDate)
+        assertEquals(SalesOrderPriority.URGENT, created.priority)
         assertEquals("WH-HQ-001" to "WH-BR-001", created.fromWarehouseCode to created.toWarehouseCode)
         assertEquals(
             listOf(Triple(1, "엔진오일 5W-30 1L", 8_500L), Triple(2, "배터리 12V 60Ah", 95_000L)),

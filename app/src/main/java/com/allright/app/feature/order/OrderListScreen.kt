@@ -30,6 +30,7 @@ import com.allright.app.core.designsystem.component.AllRightTabs
 import com.allright.app.core.designsystem.component.AllRightTopBar
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.model.SalesOrderCounts
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
 import com.allright.app.feature.inventory.ListMessage
@@ -263,16 +264,16 @@ private val PreviewRequestedAt: LocalDate = LocalDate.of(2026, 5, 25)
 
 private val PreviewOrders = listOf(
     SalesOrderSummary(
-        "SO-2026-0004", SalesOrderStatus.REQUESTED, PreviewRequestedAt, null, null,
-        "BR003", 255_000, "엔진오일 5W-30 1L", 1, 30,
+        "SO-2026-0004", SalesOrderStatus.REQUESTED, SalesOrderPriority.URGENT, PreviewRequestedAt,
+        PreviewRequestedAt.plusDays(7), delayed = false, "BR003", 1, 30,
     ),
     SalesOrderSummary(
-        "SO-2026-0003", SalesOrderStatus.APPROVED, PreviewRequestedAt.minusDays(3),
-        PreviewRequestedAt.minusDays(2), null, "BR002", 1_258_000, "배터리 12V 60Ah", 2, 18,
+        "SO-2026-0003", SalesOrderStatus.APPROVED, SalesOrderPriority.NORMAL, PreviewRequestedAt.minusDays(3),
+        PreviewRequestedAt.plusDays(1), delayed = false, "BR002", 2, 18,
     ),
     SalesOrderSummary(
-        "SO-2026-0007", SalesOrderStatus.REJECTED, PreviewRequestedAt.minusDays(6), null, null,
-        "BR002", 850_000, "엔진오일 5W-30 1L", 2, 30,
+        "SO-2026-0007", SalesOrderStatus.REJECTED, SalesOrderPriority.NORMAL, PreviewRequestedAt.minusDays(6),
+        PreviewRequestedAt.plusDays(1), delayed = false, "BR002", 2, 30,
     ),
 )
 

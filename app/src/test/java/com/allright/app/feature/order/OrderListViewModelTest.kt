@@ -4,6 +4,7 @@ import com.allright.app.core.model.Page
 import com.allright.app.core.model.SalesOrderCounts
 import com.allright.app.core.model.SalesOrderCreateLine
 import com.allright.app.core.model.SalesOrderCreateRequest
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
 import com.allright.app.core.network.ApiException
@@ -24,6 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -191,7 +193,12 @@ class OrderListViewModelTest {
         advanceUntilIdle()
 
         fakes.salesOrders.createOrder(
-            SalesOrderCreateRequest(note = null, lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3))),
+            SalesOrderCreateRequest(
+            note = null,
+            desiredDate = LocalDate.of(2026, 6, 3),
+            priority = SalesOrderPriority.NORMAL,
+            lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3)),
+        ),
             idempotencyKey = "key-1",
         )
         advanceUntilIdle()
@@ -207,7 +214,12 @@ class OrderListViewModelTest {
         advanceUntilIdle()
 
         fakes.salesOrders.createOrder(
-            SalesOrderCreateRequest(note = null, lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3))),
+            SalesOrderCreateRequest(
+            note = null,
+            desiredDate = LocalDate.of(2026, 6, 3),
+            priority = SalesOrderPriority.NORMAL,
+            lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3)),
+        ),
             idempotencyKey = "key-1",
         )
         runCurrent()

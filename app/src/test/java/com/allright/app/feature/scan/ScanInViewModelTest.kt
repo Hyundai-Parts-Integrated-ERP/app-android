@@ -415,7 +415,7 @@ class ScanInViewModelTest {
         private val fake: SalesOrderRepository,
     ) : SalesOrderRepository by fake {
         override suspend fun getArrivalWaitingOrders(sku: String): List<SalesOrderSummary> =
-            listOf("SO-2026-0002", "SO-2026-0003").map { fake.getOrder(it).toSummary() }
+            listOf("SO-2026-0002", "SO-2026-0003").map { fake.getOrder(it).toSummary(LocalDate.of(2026, 12, 6)) }
     }
 
     /** 첫 확정에 "처리 중(503)"으로 답하고, 보낸 키를 모두 기록한다. 나머지는 목업 그대로다. */

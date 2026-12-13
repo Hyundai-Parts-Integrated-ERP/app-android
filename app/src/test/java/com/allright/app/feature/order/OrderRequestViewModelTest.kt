@@ -3,6 +3,7 @@ package com.allright.app.feature.order
 import androidx.lifecycle.SavedStateHandle
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderCreateRequest
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.Stock
 import com.allright.app.core.network.ApiException
@@ -25,6 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -49,6 +51,7 @@ class OrderRequestViewModelTest {
             salesOrders,
             inventory,
             fakes.items,
+            FIXED_CLOCK,
         )
     }
 
@@ -216,6 +219,9 @@ class OrderRequestViewModelTest {
         val created = fakes.salesOrders.getOrder("SO-2026-0009")
         assertEquals(SalesOrderStatus.REQUESTED, created.status)
         assertEquals("정비 예약이 몰려 있습니다", created.note)
+        // 도착 희망일은 처음에 7일 뒤, 긴급도는 일반으로 채워져 그대로 보낸다.
+        assertEquals(LocalDate.of(2026, 6, 3), created.desiredDate)
+        assertEquals(SalesOrderPriority.NORMAL, created.priority)
         assertEquals(listOf("BAT-12V-60" to 3), created.lines.map { it.sku to it.quantity })
     }
 

@@ -33,6 +33,7 @@ import com.allright.app.core.designsystem.theme.cardShadow
 import com.allright.app.core.model.DiscrepancyReason
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderLine
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.Warehouse
 import com.allright.app.core.model.WarehouseType
@@ -284,9 +285,11 @@ private val DateFormatter = DateTimeFormatter.ofPattern("M/d")
 private val PreviewOrder = SalesOrder(
     soNumber = "SO-2026-0003",
     status = SalesOrderStatus.APPROVED,
+    priority = SalesOrderPriority.NORMAL,
     fromWarehouseCode = "WH-HQ-001",
     toWarehouseCode = "WH-BR-001",
     requestedAt = LocalDate.of(2026, 5, 22),
+    desiredDate = LocalDate.of(2026, 5, 26),
     approvedAt = LocalDate.of(2026, 5, 23),
     receivedAt = null,
     requestedBy = "BR002",
