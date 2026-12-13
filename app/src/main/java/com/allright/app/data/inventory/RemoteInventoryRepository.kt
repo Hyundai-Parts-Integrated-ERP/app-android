@@ -20,6 +20,7 @@ import javax.inject.Singleton
 /**
  * 서버의 재고를 읽고 현장 출고를 보내는 [InventoryRepository].
  * 지점 창고로 거르는 일은 서버가 로그인한 사람의 소속으로 한다.
+ * 앱 모델로 바꾸는 일도 `apiCall` 안에서 해서, 응답 값이 틀려 바꾸지 못해도 [com.allright.app.core.network.ApiException]이 된다.
  */
 @Singleton
 class RemoteInventoryRepository @Inject constructor(
@@ -30,13 +31,13 @@ class RemoteInventoryRepository @Inject constructor(
     override val stockChanges: Flow<Unit> = _stockChanges.asSharedFlow()
 
     override suspend fun getMobileSummary(): MobileSummary =
-        apiCall { api.getMobileSummary() }.toModel()
+        apiCall { api.getMobileSummary().toModel() }
 
     override suspend fun getWarehouses(): List<Warehouse> =
-        apiCall { api.getWarehouses() }.map { it.toModel() }
+        apiCall { api.getWarehouses().map { it.toModel() } }
 
     override suspend fun getStock(sku: String, warehouseCode: String): Stock =
-        apiCall { api.getStock(sku, warehouseCode) }.toModel()
+        apiCall { api.getStock(sku, warehouseCode).toModel() }
 
     /**
      * 서버는 상태를 하나만 거를 수 있어서 [statuses]는 비어 있거나 하나여야 한다.
@@ -51,19 +52,19 @@ class RemoteInventoryRepository @Inject constructor(
                 page = page,
                 size = size,
                 sort = SORT_BY_QUANTITY,
-            )
-        }.toPage { it.toModel() }
+            ).toPage { it.toModel() }
+        }
     }
 
     override suspend fun getStockSummary(): StockSummary =
-        apiCall { api.getStockSummary() }.toModel()
+        apiCall { api.getStockSummary().toModel() }
 
     override suspend fun getStockItemDetail(sku: String): StockItemDetail =
-        apiCall { api.getStockItemDetail(sku) }.toModel()
+        apiCall { api.getStockItemDetail(sku).toModel() }
 
     /** 출고가 끝나면 [stockChanges]로 알려 홈처럼 재고를 보여 주는 화면이 다시 불러오게 한다. */
     override suspend fun fieldOutbound(request: FieldOutboundRequest, idempotencyKey: String): FieldOutboundResult {
-        val result = apiCall { api.fieldOutbound(idempotencyKey, request.toBody()) }.toModel()
+        val result = apiCall { api.fieldOutbound(idempotencyKey, request.toBody()).toModel() }
         _stockChanges.tryEmit(Unit)
         return result
     }

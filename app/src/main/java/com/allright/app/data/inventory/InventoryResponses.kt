@@ -13,7 +13,9 @@ import com.allright.app.core.model.Warehouse
 import com.allright.app.core.model.WarehouseStock
 import com.allright.app.core.model.WarehouseType
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import java.time.OffsetDateTime
+import java.time.format.DateTimeParseException
 
 // 서버 재고 API의 요청·응답 모양과, 앱 모델로 바꾸는 방법.
 // 서버가 비워 보낼 수 있는 값(부품명·단위·안전재고 등)은 여기서 화면이 쓰는 기본값으로 채운다.
@@ -133,7 +135,7 @@ fun MobileSummaryResponse.toModel() = MobileSummary(
     recentMovements = recentMovements.map {
         StockMovement(
             id = it.id,
-            occurredAt = OffsetDateTime.parse(it.occurredAt),
+            occurredAt = parseTime(it.occurredAt),
             type = it.type,
             quantity = it.quantity,
             sku = it.sku,
@@ -188,7 +190,7 @@ fun StockItemDetailResponse.toModel() = StockItemDetail(
     recentMovements = recentMovements.map {
         StockMovement(
             id = it.id,
-            occurredAt = OffsetDateTime.parse(it.occurredAt),
+            occurredAt = parseTime(it.occurredAt),
             type = it.type,
             quantity = it.quantity,
             sku = sku,
@@ -200,7 +202,7 @@ fun StockItemDetailResponse.toModel() = StockItemDetail(
 
 fun StockMovementResponse.toModel() = StockMovement(
     id = id,
-    occurredAt = OffsetDateTime.parse(occurredAt),
+    occurredAt = parseTime(occurredAt),
     type = type,
     quantity = quantity,
     sku = sku,
@@ -221,3 +223,14 @@ fun FieldOutboundRequest.toBody() = FieldOutboundBody(
     workOrderNo = workOrderNo,
     memo = memo,
 )
+
+/**
+ * 서버 시각(`2026-12-10T01:38:07.125923Z`)을 읽는다. 읽을 수 없으면 응답 모양이 틀린 것으로 보고
+ * [SerializationException]을 던져, `apiCall` 안에서 바꿀 때 다른 응답 오류처럼 처리되게 한다.
+ */
+private fun parseTime(value: String): OffsetDateTime =
+    try {
+        OffsetDateTime.parse(value)
+    } catch (e: DateTimeParseException) {
+        throw SerializationException("시각을 읽을 수 없습니다: $value", e)
+    }

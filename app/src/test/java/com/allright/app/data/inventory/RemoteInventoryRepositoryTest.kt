@@ -136,6 +136,18 @@ class RemoteInventoryRepositoryTest {
         assertEquals(ErrorCode.ITEM_NOT_FOUND, e.code)
     }
 
+    @Test
+    fun `이동 시각을 읽을 수 없으면 알 수 없는 오류로 던진다`() = runTest {
+        responses[SUMMARY] = ok(
+            """{"lowStockSkuCount":0,"recentMovements":[{"id":1,"occurredAt":"invalid","type":"OUTBOUND",""" +
+                """"quantity":-1,"sku":"BAT-12V-60"}]}""",
+        )
+
+        val e = failure { repository.getMobileSummary() }
+
+        assertEquals(ErrorCode.UNKNOWN, e.code)
+    }
+
     private suspend fun failure(block: suspend () -> Unit): ApiException =
         try {
             block()
@@ -145,6 +157,7 @@ class RemoteInventoryRepositoryTest {
         }
 
     private companion object {
+        const val SUMMARY = "/api/v1/inventory/mobile/summary"
         const val STOCKS = "/api/v1/inventory/stocks"
         const val OUTBOUND = "/api/v1/inventory/field/outbound"
         const val KEY = "6f1c2a1e-3b0a-4c55-9d2e-0a8f1b7c9d10"
