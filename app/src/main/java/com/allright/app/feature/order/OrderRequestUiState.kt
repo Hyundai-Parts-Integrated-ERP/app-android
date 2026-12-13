@@ -12,6 +12,9 @@ import java.time.LocalDate
  * @property shippingWarehouseName 출고 창고(지점의 담당 본사 창고). 창고 목록을 못 받으면 비어 있다.
  * @property desiredDate 도착 희망일. 서버가 꼭 받아서 화면을 열 때 7일 뒤로 채운다. null이면 요청할 수 없다.
  * @property priority 긴급도. 처음은 일반이다.
+ * @property minDesiredDate 고를 수 있는 가장 이른 희망일(오늘). 서버 규칙과 같다.
+ * @property maxDesiredDate 고를 수 있는 가장 늦은 희망일(오늘부터 60일 뒤)
+ * @property isDateSheetOpen 도착 희망일 달력이 열려 있으면 true
  * @property note 본사에 남길 비고. 서버가 200자까지 받는다.
  * @property partSheet null이면 부품 추가 시트가 닫혀 있다.
  * @property isSubmitting 요청을 보내는 중이면 true. 입력과 버튼을 잠근다.
@@ -23,6 +26,9 @@ data class OrderRequestUiState(
     val shippingWarehouseName: String = "",
     val desiredDate: LocalDate? = null,
     val priority: SalesOrderPriority = SalesOrderPriority.NORMAL,
+    val minDesiredDate: LocalDate? = null,
+    val maxDesiredDate: LocalDate? = null,
+    val isDateSheetOpen: Boolean = false,
     val lines: List<RequestLine> = emptyList(),
     val note: String = "",
     val partSheet: PartSheetState? = null,

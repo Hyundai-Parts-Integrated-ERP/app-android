@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.allright.app.core.model.SalesOrderCreateLine
 import com.allright.app.core.model.SalesOrderCreateRequest
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
@@ -58,6 +59,8 @@ class OrderRequestViewModel @Inject constructor(
                 ?.let { "${it.tenancyName} ($branchCode)" }
                 .orEmpty(),
             desiredDate = LocalDate.now(clock).plusDays(DEFAULT_DESIRED_DAYS),
+            minDesiredDate = LocalDate.now(clock),
+            maxDesiredDate = LocalDate.now(clock).plusDays(MAX_DESIRED_DAYS),
         ),
     )
     val uiState: StateFlow<OrderRequestUiState> = _uiState.asStateFlow()
@@ -137,6 +140,30 @@ class OrderRequestViewModel @Inject constructor(
     fun onSubmitClick() {
         if (!_uiState.value.canSubmit) return
         _uiState.update { it.copy(isConfirmDialogOpen = true) }
+    }
+
+    /** "도착 희망일" 줄. 달력을 연다. 보내는 중에는 막는다. */
+    fun onDesiredDateClick() {
+        _uiState.update { if (it.isSubmitting) it else it.copy(isDateSheetOpen = true) }
+    }
+
+    /** 달력의 "선택". 고를 수 있는 범위 밖이면 무시한다(달력이 그런 날을 막지만 한 번 더 지킨다). */
+    fun onDesiredDateSelect(date: LocalDate) {
+        _uiState.update { state ->
+            val min = state.minDesiredDate ?: return@update state
+            val max = state.maxDesiredDate ?: return@update state
+            if (state.isSubmitting || date !in min..max) state
+            else state.copy(desiredDate = date, isDateSheetOpen = false)
+        }
+    }
+
+    fun onDateSheetDismiss() {
+        _uiState.update { it.copy(isDateSheetOpen = false) }
+    }
+
+    /** "긴급도"의 일반·긴급. 보내는 중에는 바꾸지 않는다. */
+    fun onPriorityChange(priority: SalesOrderPriority) {
+        _uiState.update { if (it.isSubmitting) it else it.copy(priority = priority) }
     }
 
     fun onConfirmDismiss() {
@@ -345,6 +372,9 @@ class OrderRequestViewModel @Inject constructor(
 
         /** 도착 희망일 기본값: 오늘부터 7일 뒤 */
         const val DEFAULT_DESIRED_DAYS = 7L
+
+        /** 서버 도착 희망일: 오늘부터 60일 뒤까지 */
+        const val MAX_DESIRED_DAYS = 60L
 
         const val MAX_OPEN_ORDERS = 3
         const val SEARCH_SIZE = 20

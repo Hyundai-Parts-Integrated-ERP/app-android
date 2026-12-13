@@ -226,6 +226,39 @@ class OrderRequestViewModelTest {
     }
 
     @Test
+    fun `도착 희망일은 오늘부터 60일 뒤까지만 고를 수 있고 고르면 달력을 닫는다`() = runTest {
+        createViewModel()
+
+        viewModel.onDesiredDateClick()
+        assertTrue(state.isDateSheetOpen)
+        assertEquals(LocalDate.of(2026, 5, 27) to LocalDate.of(2026, 7, 26), state.minDesiredDate to state.maxDesiredDate)
+
+        viewModel.onDesiredDateSelect(LocalDate.of(2026, 7, 27))
+        assertEquals(LocalDate.of(2026, 6, 3), state.desiredDate)
+        assertTrue(state.isDateSheetOpen)
+
+        viewModel.onDesiredDateSelect(LocalDate.of(2026, 7, 26))
+        assertEquals(LocalDate.of(2026, 7, 26), state.desiredDate)
+        assertFalse(state.isDateSheetOpen)
+    }
+
+    @Test
+    fun `고른 도착 희망일과 긴급도로 요청한다`() = runTest {
+        createViewModel(mapOf(ORDER_REQUEST_SKU_KEY to "BAT-12V-60"))
+        advanceUntilIdle()
+        viewModel.onDesiredDateSelect(LocalDate.of(2026, 5, 29))
+        viewModel.onPriorityChange(SalesOrderPriority.URGENT)
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        val created = fakes.salesOrders.getOrder("SO-2026-0009")
+        assertEquals(LocalDate.of(2026, 5, 29), created.desiredDate)
+        assertEquals(SalesOrderPriority.URGENT, created.priority)
+    }
+
+    @Test
     fun `재고를 불러오기 전에 요청하면 보낸 수량을 권장 수량으로 바꾸지 않는다`() = runTest {
         createViewModel(mapOf(ORDER_REQUEST_SKU_KEY to "ENG-OIL-5W30-1L"))
         runCurrent()

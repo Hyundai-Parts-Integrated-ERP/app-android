@@ -2,6 +2,7 @@ package com.allright.app.feature.order
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -22,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -33,17 +36,20 @@ import com.allright.app.core.designsystem.component.AllRightButton
 import com.allright.app.core.designsystem.component.AllRightButtonStyle
 import com.allright.app.core.designsystem.component.AllRightDialog
 import com.allright.app.core.designsystem.component.AllRightNotice
+import com.allright.app.core.designsystem.component.AllRightSegment
 import com.allright.app.core.designsystem.component.AllRightTextField
 import com.allright.app.core.designsystem.component.requiredLabel
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.feature.scan.InfoRow
 import com.allright.app.feature.scan.QuantityStepper
+import java.time.LocalDate
 
 /**
- * M-ORDER 발주 요청(화면 정의서 SO-05, 피그마 12·14·15).
+ * M-ORDER 발주 요청(화면 정의서 SO-05, 피그마 12·13·14·15).
  *
  * @param onBackClick 화면을 닫는다. 입력한 것이 있으면 확인 창을 거친 뒤에 부른다.
  * @param onDone 요청을 마쳤을 때. 발주 현황으로 돌아가 완료 안내를 띄운다.
@@ -73,6 +79,8 @@ fun OrderRequestScreen(
     OrderRequestContent(
         uiState = uiState,
         onBackClick = onBack,
+        onDesiredDateClick = viewModel::onDesiredDateClick,
+        onPriorityChange = viewModel::onPriorityChange,
         onNoteChange = viewModel::onNoteChange,
         onIncrease = viewModel::onIncrease,
         onDecrease = viewModel::onDecrease,
@@ -81,6 +89,18 @@ fun OrderRequestScreen(
         onSubmitClick = viewModel::onSubmitClick,
     )
 
+    val desiredDate = uiState.desiredDate
+    val minDate = uiState.minDesiredDate
+    val maxDate = uiState.maxDesiredDate
+    if (uiState.isDateSheetOpen && desiredDate != null && minDate != null && maxDate != null) {
+        DesiredDateSheet(
+            selectedDate = desiredDate,
+            minDate = minDate,
+            maxDate = maxDate,
+            onSelect = viewModel::onDesiredDateSelect,
+            onDismiss = viewModel::onDateSheetDismiss,
+        )
+    }
     uiState.partSheet?.let { sheet ->
         PartSearchSheet(
             state = sheet,
@@ -93,7 +113,8 @@ fun OrderRequestScreen(
     if (uiState.isConfirmDialogOpen) {
         AllRightDialog(
             title = "발주를 요청하시겠습니까?",
-            message = "부품 ${uiState.lines.size}종 · 총 ${uiState.totalQuantity}개\n" +
+            message = "부품 ${uiState.lines.size}종 · 총 ${uiState.totalQuantity}개 · " +
+                "${uiState.desiredDate?.toDateText().orEmpty()} · ${uiState.priority.label}\n" +
                 "본사가 승인하면 ${uiState.shippingWarehouseName.ifEmpty { "담당 본사 창고" }}에서 보냅니다.",
             confirmText = "요청",
             onConfirm = viewModel::onConfirm,
@@ -121,6 +142,8 @@ fun OrderRequestScreen(
 internal fun OrderRequestContent(
     uiState: OrderRequestUiState,
     onBackClick: () -> Unit,
+    onDesiredDateClick: () -> Unit,
+    onPriorityChange: (SalesOrderPriority) -> Unit,
     onNoteChange: (String) -> Unit,
     onIncrease: (sku: String) -> Unit,
     onDecrease: (sku: String) -> Unit,
@@ -141,13 +164,11 @@ internal fun OrderRequestContent(
                 .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            RequestCard {
-                CardTitle(text = "받는 곳")
-                Column {
-                    InfoRow(label = "받는 지점", value = uiState.branchName)
-                    InfoRow(label = "출고 창고", value = uiState.shippingWarehouseName.ifEmpty { "-" })
-                }
-            }
+            DestinationCard(
+                uiState = uiState,
+                onDesiredDateClick = onDesiredDateClick,
+                onPriorityChange = onPriorityChange,
+            )
             if (uiState.hasOpenOrders) {
                 AllRightNotice(
                     title = "이미 요청했거나 들어올 부품이 있습니다",
@@ -176,6 +197,60 @@ internal fun OrderRequestContent(
                 .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 12.dp),
             enabled = uiState.lines.isNotEmpty(),
             isLoading = uiState.isSubmitting,
+        )
+    }
+}
+
+/**
+ * "받는 곳" 카드(피그마 12). 받는 지점·출고 창고 아래에 도착 희망일 줄(누르면 달력)과 긴급도 선택을 둔다.
+ */
+@Composable
+private fun DestinationCard(
+    uiState: OrderRequestUiState,
+    onDesiredDateClick: () -> Unit,
+    onPriorityChange: (SalesOrderPriority) -> Unit,
+) {
+    val enabled = !uiState.isSubmitting
+    RequestCard {
+        CardTitle(text = "받는 곳")
+        Column {
+            InfoRow(label = "받는 지점", value = uiState.branchName)
+            InfoRow(label = "출고 창고", value = uiState.shippingWarehouseName.ifEmpty { "-" })
+            Row(
+                modifier = Modifier.clickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClickLabel = "도착 희망일 바꾸기",
+                    onClick = onDesiredDateClick,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InfoRow(
+                    label = "도착 희망일",
+                    value = uiState.desiredDate?.toDateText() ?: "-",
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    painter = painterResource(R.drawable.ic_down),
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                    tint = AllRightTheme.colors.text3,
+                )
+            }
+        }
+        Text(
+            text = "오늘 이후 60일 이내로 고를 수 있습니다",
+            style = AllRightTheme.typography.label,
+            color = AllRightTheme.colors.text3,
+        )
+        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.border)
+        Text(text = "긴급도", style = AllRightTheme.typography.bodyBold, color = AllRightTheme.colors.text1)
+        AllRightSegment(
+            options = SalesOrderPriority.entries.map { it.label },
+            selectedIndex = uiState.priority.ordinal,
+            onSelect = { onPriorityChange(SalesOrderPriority.entries[it]) },
+            enabled = enabled,
         )
     }
 }
@@ -304,6 +379,7 @@ private fun OrderRequestContentPreview() {
             uiState = OrderRequestUiState(
                 branchName = "서울 강남지점 (WH-BR-001)",
                 shippingWarehouseName = "서울 창고",
+                desiredDate = LocalDate.of(2026, 5, 30),
                 lines = listOf(
                     RequestLine(
                         "ENG-OIL-5W30-1L", "엔진오일 5W-30 1L", "EA", 20,
@@ -316,6 +392,8 @@ private fun OrderRequestContentPreview() {
                 ),
             ),
             onBackClick = {},
+            onDesiredDateClick = {},
+            onPriorityChange = {},
             onNoteChange = {},
             onIncrease = {},
             onDecrease = {},
