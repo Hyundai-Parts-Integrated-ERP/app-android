@@ -14,6 +14,7 @@ import com.allright.app.data.salesorder.SalesOrderRepository
 import com.allright.app.data.salesorder.toSummary
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
+import com.allright.app.testing.NotReadySalesOrders
 import com.allright.app.testing.OtherBranchFirstInventory
 import com.allright.app.testing.StubAuthRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -108,6 +109,19 @@ class ScanInViewModelTest {
 
         assertEquals(ScanInStep.Confirm, state.step)
         assertEquals("WH-BR-001", state.warehouse?.code)
+    }
+
+    @Test
+    fun `서버에 입고 확인 API가 없으면 도착 확정을 막고 확인 창을 열지 않는다`() = runTest {
+        viewModel = createViewModel(NotReadySalesOrders(fakes.salesOrders))
+        scan("BRK-PAD-FR-001")
+        assertEquals(ScanInStep.Confirm, state.step)
+
+        viewModel.onSubmitClick()
+
+        assertFalse(state.canReceive)
+        assertFalse(state.canSubmit)
+        assertFalse(state.isConfirmDialogOpen)
     }
 
     @Test

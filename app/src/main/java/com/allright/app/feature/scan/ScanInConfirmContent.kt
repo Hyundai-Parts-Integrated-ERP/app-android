@@ -100,6 +100,13 @@ internal fun ScanInConfirmContent(
                 enabled = uiState.canSubmit,
                 isLoading = uiState.isSubmitting,
             )
+            if (!uiState.canReceive) {
+                Text(
+                    text = "도착 확정은 서버 준비 후 사용할 수 있습니다",
+                    style = AllRightTheme.typography.label,
+                    color = AllRightTheme.colors.text3,
+                )
+            }
             Text(
                 text = "다음 부품 스캔",
                 modifier = Modifier

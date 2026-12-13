@@ -12,6 +12,7 @@ import com.allright.app.data.salesorder.FakeSalesOrderRepository
 import com.allright.app.data.salesorder.SalesOrderRepository
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
+import com.allright.app.testing.NotReadySalesOrders
 import com.allright.app.testing.StubAuthRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -43,6 +44,15 @@ class OrderListViewModelTest {
 
     private fun createViewModel() {
         viewModel = OrderListViewModel(StubAuthRepository(), repository)
+    }
+
+    @Test
+    fun `서버에 입고 확인 API가 없으면 카드의 입고 확인을 막는다`() = runTest {
+        assertTrue(OrderListViewModel(StubAuthRepository(), fakes.salesOrders).uiState.value.canReceive)
+
+        val notReady = OrderListViewModel(StubAuthRepository(), NotReadySalesOrders(fakes.salesOrders))
+
+        assertFalse(notReady.uiState.value.canReceive)
     }
 
     @Test

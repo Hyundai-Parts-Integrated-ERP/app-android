@@ -139,7 +139,7 @@ private fun ListHeader(
         AllRightSearchField(
             value = uiState.keyword,
             onValueChange = onKeywordChange,
-            placeholder = "발주 번호 · 부품명 검색",
+            placeholder = "발주 번호 검색",
         )
         AllRightTabs(
             labels = OrderFilter.entries.map { uiState.counts.tabLabel(it) },
@@ -218,6 +218,7 @@ private fun OrderList(
                         order = order,
                         onClick = { onOrderClick(order.soNumber) },
                         onReceiveClick = { onReceiveClick(order.soNumber) },
+                        canReceive = uiState.canReceive,
                     )
                 }
                 if (list.isLoadingMore || list.isLoadMoreFailed) {

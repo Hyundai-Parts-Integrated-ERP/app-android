@@ -17,6 +17,7 @@ import com.allright.app.data.salesorder.SalesOrderRepository
 import com.allright.app.data.user.AuthRepository
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
+import com.allright.app.testing.NotReadySalesOrders
 import com.allright.app.testing.StubAuthRepository
 import com.allright.app.testing.branchUser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -109,6 +110,19 @@ class OrderDetailViewModelTest {
 
         viewModel.onCancelClick()
 
+        assertFalse(state.isCancelDialogOpen)
+    }
+
+    @Test
+    fun `서버에 취소 API가 없으면 본인 요청이어도 확인 창을 열지 않는다`() = runTest {
+        val own = createOwnRequest()
+        createViewModel(own, salesOrders = NotReadySalesOrders(fakes.salesOrders))
+        advanceUntilIdle()
+
+        viewModel.onCancelClick()
+
+        assertTrue(detail.canCancel)
+        assertFalse(state.canCancelAndReceive)
         assertFalse(state.isCancelDialogOpen)
     }
 
