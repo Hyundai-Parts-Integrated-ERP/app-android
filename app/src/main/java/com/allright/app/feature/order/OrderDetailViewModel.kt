@@ -13,6 +13,7 @@ import com.allright.app.data.salesorder.SalesOrderRepository
 import com.allright.app.data.user.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 
@@ -82,14 +84,17 @@ class OrderDetailViewModel @Inject constructor(
         _uiState.update { it.copy(isCancelDialogOpen = false) }
     }
 
-    /** 확인 창의 "요청 취소" */
+    /**
+     * 확인 창의 "요청 취소". 확인한 뒤 바로 뒤로 가도 서버 요청은 끝까지 보낸다([NonCancellable]).
+     * 화면이 닫혀 결과를 못 보여 줘도, 발주 현황은 저장소의 변경 알림으로 다시 불러온다.
+     */
     fun onCancelConfirm() {
         if (_uiState.value.isCanceling) return
         _uiState.update { it.copy(isCancelDialogOpen = false, isCanceling = true) }
         val key = cancelKey ?: UUID.randomUUID().toString().also { cancelKey = it }
         viewModelScope.launch {
             try {
-                val canceled = salesOrderRepository.cancelOrder(soNumber, key)
+                val canceled = withContext(NonCancellable) { salesOrderRepository.cancelOrder(soNumber, key) }
                 cancelKey = null
                 _uiState.update { state ->
                     val detail = (state.detail as? OrderDetailState.Success)?.detail

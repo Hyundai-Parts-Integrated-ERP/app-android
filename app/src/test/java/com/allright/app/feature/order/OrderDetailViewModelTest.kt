@@ -1,6 +1,7 @@
 package com.allright.app.feature.order
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.allright.app.core.model.ReceiveLine
 import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrder
@@ -21,7 +22,9 @@ import com.allright.app.testing.NotReadySalesOrders
 import com.allright.app.testing.StubAuthRepository
 import com.allright.app.testing.branchUser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -145,6 +148,22 @@ class OrderDetailViewModelTest {
         assertEquals("발주 요청을 취소했습니다", state.message)
         viewModel.onMessageShown()
         assertNull(state.message)
+    }
+
+    @Test
+    fun `취소를 확인한 뒤 바로 화면을 떠나도 취소는 끝까지 보낸다`() = runTest {
+        val own = createOwnRequest()
+        createViewModel(own)
+        advanceUntilIdle()
+        viewModel.onCancelClick()
+        viewModel.onCancelConfirm()
+        runCurrent()
+
+        // 뒤로 가기로 화면이 닫히면 ViewModel의 범위가 취소된다.
+        viewModel.viewModelScope.cancel()
+        advanceUntilIdle()
+
+        assertEquals(SalesOrderStatus.CANCELED, fakes.salesOrders.getOrder(own).status)
     }
 
     @Test
