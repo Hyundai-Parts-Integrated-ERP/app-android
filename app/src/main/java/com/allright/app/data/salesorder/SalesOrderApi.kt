@@ -45,4 +45,15 @@ interface SalesOrderApi {
         @Header("Idempotency-Key") idempotencyKey: String,
         @Body body: SalesOrderCreateBody,
     ): SalesOrderResponse
+
+    /**
+     * 트래커 #9. 지점은 본인이 요청한 승인 대기 발주만 취소할 수 있고 사유는 빼도 된다.
+     * 승인된 발주는 403 FORBIDDEN, 이미 반려·입고·취소된 발주는 409 INVALID_STATUS_TRANSITION이다.
+     * 작업 키를 받지 않지만, 이미 취소된 발주를 다시 취소하면 409라 두 번 취소되지는 않는다.
+     */
+    @POST("api/v1/sales/sales-orders/{soNumber}/cancel")
+    suspend fun cancelOrder(
+        @Path("soNumber") soNumber: String,
+        @Body body: SalesOrderCancelBody,
+    ): SalesOrderResponse
 }

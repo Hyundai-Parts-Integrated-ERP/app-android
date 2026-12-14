@@ -1,5 +1,6 @@
 package com.allright.app.data.salesorder
 
+import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrderCreateLine
 import com.allright.app.core.model.SalesOrderCreateRequest
 import com.allright.app.core.model.SalesOrderPriority
@@ -186,10 +187,46 @@ class RemoteSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `취소와 입고 확인은 서버에 API가 없어 묻지 않고 막는다`() = runTest {
-        assertFalse(repository.canCancelAndReceive)
+    fun `발주를 취소하면 빈 본문으로 취소를 보내고 발주가 바뀌었다고 알린다`() = runTest {
+        answer = { ok(ORDER_BODY.replace("\"status\":\"APPROVED\"", "\"status\":\"CANCELED\"")) }
+        val changes = mutableListOf<Unit>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repository.orderChanges.collect { changes += it } }
 
-        failure { repository.cancelOrder("SO-2026-0012", idempotencyKey = KEY) }
+        val canceled = repository.cancelOrder("SO-2026-0012", idempotencyKey = KEY)
+        runCurrent()
+
+        val request = requests.single()
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/sales/sales-orders/SO-2026-0012/cancel", request.url.encodedPath)
+        assertEquals("{}", request.body?.utf8())
+        assertEquals(SalesOrderStatus.CANCELED, canceled.status)
+        assertEquals(1, changes.size)
+    }
+
+    @Test
+    fun `이미 처리된 발주를 취소하면 INVALID_STATUS_TRANSITION을 던진다`() = runTest {
+        answer = {
+            MockResponse.Builder().code(409)
+                .body("""{"code":"INVALID_STATUS_TRANSITION","message":"상태를 바꿀 수 없습니다.","traceId":"t-1"}""").build()
+        }
+
+        val e = failure { repository.cancelOrder("SO-2026-0012", idempotencyKey = KEY) }
+
+        assertEquals(ErrorCode.INVALID_STATUS_TRANSITION, e.code)
+    }
+
+    @Test
+    fun `입고 확인은 서버 main에 API가 없어 묻지 않고 막는다`() = runTest {
+        assertTrue(repository.supportsCancel)
+        assertFalse(repository.supportsReceive)
+
+        failure {
+            repository.receive(
+                "SO-2026-0012",
+                ReceiveRequest(LocalDate.of(2026, 12, 15), discrepancyReason = null, memo = null, lines = emptyList()),
+                idempotencyKey = KEY,
+            )
+        }
 
         assertTrue(requests.isEmpty())
     }

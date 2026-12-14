@@ -71,6 +71,12 @@ data class SalesOrderCreateLineBody(
     val quantity: Int,
 )
 
+/** 발주 취소 본문. 지점은 사유를 빼도 되어 앱은 빈 본문(`{}`)을 보낸다. */
+@Serializable
+data class SalesOrderCancelBody(
+    val reason: String? = null,
+)
+
 fun SalesOrderSummaryResponse.toModel() = SalesOrderSummary(
     soNumber = soNumber,
     status = status,

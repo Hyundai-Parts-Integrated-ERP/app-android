@@ -122,7 +122,7 @@ class OrderDetailViewModelTest {
         viewModel.onCancelClick()
 
         assertTrue(detail.canCancel)
-        assertFalse(state.canCancelAndReceive)
+        assertFalse(state.supportsCancel)
         assertFalse(state.isCancelDialogOpen)
     }
 

@@ -46,7 +46,7 @@ class ScanInViewModel @Inject constructor(
     private val clock: Clock,
 ) : ViewModel() {
     /** 서버에 입고 확인 API가 없으면 false. 처음으로 돌아가도 그대로 둔다. */
-    private val canReceive = salesOrderRepository.canCancelAndReceive
+    private val canReceive = salesOrderRepository.supportsReceive
 
     private val _uiState = MutableStateFlow(ScanInUiState(canReceive = canReceive))
     val uiState: StateFlow<ScanInUiState> = _uiState.asStateFlow()

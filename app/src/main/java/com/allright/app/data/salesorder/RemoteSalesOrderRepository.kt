@@ -22,7 +22,7 @@ import javax.inject.Singleton
 /**
  * 서버의 발주를 읽고 발주를 요청하는 [SalesOrderRepository].
  * 지점 발주로 거르는 일은 서버가 로그인한 사람의 소속으로 한다. 서버는 최근 90일 발주만 준다.
- * 취소·입고 확인 API는 서버에 아직 없어 [canCancelAndReceive]가 false다.
+ * 도착 입고 확인 API는 서버 main에 아직 없어 [supportsReceive]가 false다.
  */
 @Singleton
 class RemoteSalesOrderRepository @Inject constructor(
@@ -32,7 +32,8 @@ class RemoteSalesOrderRepository @Inject constructor(
     private val _orderChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val orderChanges: Flow<Unit> = _orderChanges.asSharedFlow()
 
-    override val canCancelAndReceive: Boolean = false
+    override val supportsCancel: Boolean = true
+    override val supportsReceive: Boolean = false
 
     /** 한 부품이 든 입고 대기 발주. 지점에 그런 발주가 한 페이지(최대 100건)를 넘을 일은 없다고 본다. */
     override suspend fun getArrivalWaitingOrders(sku: String): List<SalesOrderSummary> =
@@ -92,10 +93,16 @@ class RemoteSalesOrderRepository @Inject constructor(
         return order
     }
 
-    /** 서버에 API가 없다. 화면이 [canCancelAndReceive]로 막지만, 불리면 서버에 묻지 않고 실패한다. */
-    override suspend fun cancelOrder(soNumber: String, idempotencyKey: String): SalesOrder = throw notSupported()
+    /**
+     * 서버 취소 API는 작업 키를 받지 않아 [idempotencyKey]는 쓰지 않는다. 취소가 끝나면 [orderChanges]로 알린다.
+     */
+    override suspend fun cancelOrder(soNumber: String, idempotencyKey: String): SalesOrder {
+        val order = apiCall { api.cancelOrder(soNumber, SalesOrderCancelBody()).toModel() }
+        _orderChanges.tryEmit(Unit)
+        return order
+    }
 
-    /** 서버에 API가 없다. 화면이 [canCancelAndReceive]로 막지만, 불리면 서버에 묻지 않고 실패한다. */
+    /** 서버 main에 API가 없다. 화면이 [supportsReceive]로 막지만, 불리면 서버에 묻지 않고 실패한다. */
     override suspend fun receive(soNumber: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder =
         throw notSupported()
 

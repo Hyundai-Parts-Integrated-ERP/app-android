@@ -45,7 +45,11 @@ class OrderDetailViewModel @Inject constructor(
     private val soNumber: String = checkNotNull(savedStateHandle[ORDER_DETAIL_SO_NUMBER_KEY])
 
     private val _uiState = MutableStateFlow(
-        OrderDetailUiState(soNumber = soNumber, canCancelAndReceive = salesOrderRepository.canCancelAndReceive),
+        OrderDetailUiState(
+            soNumber = soNumber,
+            supportsCancel = salesOrderRepository.supportsCancel,
+            supportsReceive = salesOrderRepository.supportsReceive,
+        ),
     )
     val uiState: StateFlow<OrderDetailUiState> = _uiState.asStateFlow()
 
@@ -70,7 +74,7 @@ class OrderDetailViewModel @Inject constructor(
     fun onCancelClick() {
         val detail = (_uiState.value.detail as? OrderDetailState.Success)?.detail ?: return
         val state = _uiState.value
-        if (!detail.canCancel || !state.canCancelAndReceive || state.isCanceling) return
+        if (!detail.canCancel || !state.supportsCancel || state.isCanceling) return
         _uiState.update { it.copy(isCancelDialogOpen = true) }
     }
 
