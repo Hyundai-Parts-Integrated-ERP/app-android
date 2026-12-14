@@ -259,7 +259,7 @@ class OrderDetailViewModelTest {
 
         override suspend fun cancelOrder(soNumber: String, idempotencyKey: String): SalesOrder {
             approved = true
-            throw ApiException(409, ErrorCode.INVALID_STATE_TRANSITION, "취소할 수 없는 상태입니다.")
+            throw ApiException(409, ErrorCode.INVALID_STATUS_TRANSITION, "취소할 수 없는 상태입니다.")
         }
     }
 

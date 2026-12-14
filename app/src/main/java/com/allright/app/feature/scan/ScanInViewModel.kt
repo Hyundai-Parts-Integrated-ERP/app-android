@@ -313,7 +313,7 @@ class ScanInViewModel @Inject constructor(
 
     private fun handleSubmitError(e: ApiException) {
         when (e.code) {
-            ErrorCode.INVALID_STATE_TRANSITION -> reset(message = MESSAGE_ALREADY_PROCESSED)
+            ErrorCode.INVALID_STATUS_TRANSITION -> reset(message = MESSAGE_ALREADY_PROCESSED)
             ErrorCode.SALES_ORDER_NOT_FOUND -> reset(message = MESSAGE_ORDER_NOT_FOUND)
             ErrorCode.DISCREPANCY_REASON_REQUIRED -> _uiState.update {
                 it.copy(isSubmitting = false, reasonError = MESSAGE_REASON_REQUIRED)

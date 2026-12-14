@@ -154,7 +154,7 @@ class OrderDetailViewModel @Inject constructor(
     private fun handleCancelError(e: ApiException) {
         when (e.code) {
             // 그사이 본사가 승인·반려했거나 이미 취소됐다. 키는 버리고 지금 상태를 다시 보여 준다.
-            ErrorCode.INVALID_STATE_TRANSITION, ErrorCode.SALES_ORDER_NOT_FOUND -> {
+            ErrorCode.INVALID_STATUS_TRANSITION, ErrorCode.SALES_ORDER_NOT_FOUND -> {
                 cancelKey = null
                 _uiState.update { it.copy(isCanceling = false, message = MESSAGE_ALREADY_PROCESSED) }
                 load(showLoading = false)

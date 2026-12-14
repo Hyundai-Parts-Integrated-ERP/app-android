@@ -170,7 +170,7 @@ class FakeSalesOrderRepository @Inject constructor(
         val user = currentUser()
         val order = orders[soNumber] ?: throw orderNotFound()
         if (order.status != SalesOrderStatus.REQUESTED) {
-            throw ApiException(409, ErrorCode.INVALID_STATE_TRANSITION, "취소할 수 없는 상태입니다.")
+            throw ApiException(409, ErrorCode.INVALID_STATUS_TRANSITION, "취소할 수 없는 상태입니다.")
         }
         if (user.role != UserRole.BRANCH_MANAGER && order.requestedBy != user.employeeNumber) {
             throw ApiException(403, ErrorCode.FORBIDDEN, "권한이 없습니다.")
@@ -186,7 +186,7 @@ class FakeSalesOrderRepository @Inject constructor(
 
         val order = orders[soNumber] ?: throw orderNotFound()
         if (order.status != SalesOrderStatus.ARRIVAL_WAITING) {
-            throw ApiException(409, ErrorCode.INVALID_STATE_TRANSITION, "입고할 수 없는 상태입니다.")
+            throw ApiException(409, ErrorCode.INVALID_STATUS_TRANSITION, "입고할 수 없는 상태입니다.")
         }
 
         val received = request.lines.associate { it.lineNo to it.receivedQuantity }

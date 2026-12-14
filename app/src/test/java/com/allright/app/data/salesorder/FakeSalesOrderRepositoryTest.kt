@@ -116,10 +116,10 @@ class FakeSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `이미 입고된 발주를 다른 키로 보내면 INVALID_STATE_TRANSITION을 던진다`() = runTest {
+    fun `이미 입고된 발주를 다른 키로 보내면 INVALID_STATUS_TRANSITION을 던진다`() = runTest {
         repository.receive("SO-2026-0003", request(), idempotencyKey = "key-1")
 
-        assertError(ErrorCode.INVALID_STATE_TRANSITION) {
+        assertError(ErrorCode.INVALID_STATUS_TRANSITION) {
             repository.receive("SO-2026-0003", request(), idempotencyKey = "key-2")
         }
     }
@@ -363,8 +363,8 @@ class FakeSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `승인된 발주를 취소하면 INVALID_STATE_TRANSITION을 던진다`() = runTest {
-        assertError(ErrorCode.INVALID_STATE_TRANSITION) {
+    fun `승인된 발주를 취소하면 INVALID_STATUS_TRANSITION을 던진다`() = runTest {
+        assertError(ErrorCode.INVALID_STATUS_TRANSITION) {
             repository.cancelOrder("SO-2026-0003", idempotencyKey = "key-1")
         }
     }
