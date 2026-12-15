@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import com.allright.app.core.designsystem.component.AllRightButton
 import com.allright.app.core.designsystem.component.AllRightButtonStyle
 import com.allright.app.core.designsystem.theme.AllRightTheme
+import com.allright.app.core.ui.label
 
 /** 등록 완료 단계(피그마 "22 출고 등록 완료"). */
 @Composable
