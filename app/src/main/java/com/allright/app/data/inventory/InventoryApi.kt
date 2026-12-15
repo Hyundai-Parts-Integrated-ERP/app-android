@@ -1,5 +1,6 @@
 package com.allright.app.data.inventory
 
+import com.allright.app.core.model.StockMovementType
 import com.allright.app.core.model.StockStatus
 import com.allright.app.core.network.PageResponse
 import retrofit2.http.Body
@@ -8,6 +9,7 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+import java.time.LocalDate
 
 /**
  * server-inventory의 재고 API. 지점 직원은 서버가 소속(Gateway가 넣는 `X-Tenancy-Code`) 지점 창고로 걸러서 준다.
@@ -57,4 +59,19 @@ interface InventoryApi {
         @Header("Idempotency-Key") idempotencyKey: String,
         @Body body: FieldOutboundBody,
     ): FieldStockResponse
+
+    /**
+     * 내 작업 이력. 지점 직원만 부를 수 있고, 서버가 로그인한 사람이 처리한 자기 지점 이력만 최신순으로 준다.
+     * [types]는 `types=A&types=B`로 여러 번 보내고, 비어 있으면 보내지 않아 모든 종류가 온다.
+     * [from]과 [to]는 `2026-12-15` 모양으로 보낸다.
+     */
+    @GET("api/v1/inventory/stock-movements/me")
+    suspend fun getMyMovements(
+        @Query("keyword") keyword: String?,
+        @Query("types") types: List<@JvmSuppressWildcards StockMovementType>,
+        @Query("from") from: LocalDate,
+        @Query("to") to: LocalDate,
+        @Query("page") page: Int,
+        @Query("size") size: Int,
+    ): PageResponse<MyMovementResponse>
 }

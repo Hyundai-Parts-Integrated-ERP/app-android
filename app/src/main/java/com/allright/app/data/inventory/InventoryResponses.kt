@@ -3,6 +3,7 @@ package com.allright.app.data.inventory
 import com.allright.app.core.model.FieldOutboundRequest
 import com.allright.app.core.model.FieldOutboundResult
 import com.allright.app.core.model.MobileSummary
+import com.allright.app.core.model.MovementSource
 import com.allright.app.core.model.Stock
 import com.allright.app.core.model.StockItemDetail
 import com.allright.app.core.model.StockMovement
@@ -12,6 +13,7 @@ import com.allright.app.core.model.UsageReason
 import com.allright.app.core.model.Warehouse
 import com.allright.app.core.model.WarehouseStock
 import com.allright.app.core.model.WarehouseType
+import com.allright.app.core.model.WorkLogEntry
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import java.time.OffsetDateTime
@@ -112,6 +114,26 @@ data class StockMovementResponse(
     val unit: String? = null,
 )
 
+/**
+ * 내 작업 이력 한 건. 부품 서비스에서 찾지 못하면 부품명·단위가 null이다.
+ * 현장 출고면 `reasonCode`에 사용 사유(REPAIR 등)가 온다. 처리자 이름은 서버가 아직 비워 보내 받지 않는다.
+ */
+@Serializable
+data class MyMovementResponse(
+    val id: Long,
+    val occurredAt: String,
+    val sku: String,
+    val itemName: String? = null,
+    val unit: String? = null,
+    val warehouseName: String,
+    val type: StockMovementType,
+    val quantity: Int,
+    val sourceType: MovementSource,
+    val sourceNo: String? = null,
+    val reasonCode: String? = null,
+    val memo: String? = null,
+)
+
 @Serializable
 data class FieldOutboundBody(
     val sku: String,
@@ -208,6 +230,24 @@ fun StockMovementResponse.toModel() = StockMovement(
     sku = sku,
     itemName = itemName ?: sku,
     unit = unit,
+)
+
+/** 부품명이 없으면 SKU로 쓴다. 사용 사유는 현장 출고일 때만 읽고, 모르는 값이면 null이다. */
+fun MyMovementResponse.toWorkLogEntry() = WorkLogEntry(
+    id = id,
+    occurredAt = parseTime(occurredAt),
+    type = type,
+    quantity = quantity,
+    sku = sku,
+    itemName = itemName ?: sku,
+    unit = unit,
+    warehouseName = warehouseName,
+    source = sourceType,
+    sourceNo = sourceNo,
+    usageReason = reasonCode
+        ?.takeIf { sourceType == MovementSource.FIELD_OUTBOUND }
+        ?.let { code -> UsageReason.entries.firstOrNull { it.name == code } },
+    memo = memo,
 )
 
 fun FieldStockResponse.toModel() = FieldOutboundResult(

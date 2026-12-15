@@ -23,6 +23,7 @@ object ErrorCode {
     const val STOCK_COMMAND_BUSY = "STOCK_COMMAND_BUSY"
     const val STOCK_RESULT_PENDING = "STOCK_RESULT_PENDING"
     const val SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
+    const val PERIOD_TOO_LONG = "PERIOD_TOO_LONG"
 
     /** 앱이 붙이는 코드: 서버에 닿지 못함(연결 실패, 시간 초과) */
     const val NETWORK_ERROR = "NETWORK_ERROR"
