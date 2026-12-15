@@ -47,11 +47,13 @@ import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
 import com.allright.app.feature.inventory.ListMessage
 import com.allright.app.feature.inventory.LoadingIndicator
+import com.allright.app.feature.inventory.StockDetailSheet
 import java.time.LocalDate
 
 /**
  * M-WORKLOG 내 작업 이력. 로그인한 사람이 처리한 입고·출고를 날짜별로 묶어 보여 준다.
  * 부품 코드, 기간, 구분(입고·출고)으로 거른다. 기간은 "직접"을 눌러 시트에서 고를 수도 있다.
+ * 카드를 누르면 작업 상세 시트가, 거기서 "이 부품 재고 보기"를 누르면 재고 부품 상세 시트가 열린다.
  */
 @Composable
 fun WorkLogScreen(
@@ -72,7 +74,24 @@ fun WorkLogScreen(
         onRefresh = viewModel::onRefresh,
         onLoadMore = viewModel::onLoadMore,
         onLoadMoreRetryClick = viewModel::onLoadMoreRetry,
+        onItemClick = viewModel::onItemClick,
     )
+
+    uiState.detail?.let { detail ->
+        WorkLogDetailSheet(
+            detail = detail,
+            onDismiss = viewModel::onDetailDismiss,
+            onStockClick = viewModel::onStockClick,
+        )
+    }
+    uiState.stockDetail?.let { stockDetail ->
+        StockDetailSheet(
+            state = stockDetail,
+            onDismiss = viewModel::onStockDetailDismiss,
+            onRetryClick = viewModel::onStockDetailRetry,
+            onWorkLogClick = viewModel::onStockDetailWorkLogClick,
+        )
+    }
 
     if (uiState.isPeriodSheetOpen) {
         WorkLogPeriodSheet(
@@ -99,6 +118,7 @@ internal fun WorkLogContent(
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onLoadMoreRetryClick: () -> Unit,
+    onItemClick: (id: Long) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         AllRightBackTopBar(title = "내 작업 이력", onBackClick = onBackClick)
@@ -168,6 +188,7 @@ internal fun WorkLogContent(
                                 isRefreshing = uiState.isRefreshing,
                                 onLoadMore = onLoadMore,
                                 onLoadMoreRetryClick = onLoadMoreRetryClick,
+                                onItemClick = onItemClick,
                             )
                         }
                 }
@@ -230,6 +251,7 @@ private fun WorkLogList(
     isRefreshing: Boolean,
     onLoadMore: () -> Unit,
     onLoadMoreRetryClick: () -> Unit,
+    onItemClick: (id: Long) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val isNearEnd by remember {
@@ -260,7 +282,7 @@ private fun WorkLogList(
                 )
             }
             items(items = day.items, key = { it.id }) { item ->
-                WorkLogCard(item = item)
+                WorkLogCard(item = item, onClick = { onItemClick(item.id) })
             }
         }
         if (list.isLoadingMore || list.isLoadMoreFailed) {
@@ -286,9 +308,9 @@ private fun WorkLogList(
     }
 }
 
-/** 이력 카드 한 장(피그마 WorkRow). 입고는 수량을 파랗게 쓴다. */
+/** 이력 카드 한 장(피그마 WorkRow). 입고는 수량을 파랗게 쓴다. 누르면 작업 상세 시트를 연다. */
 @Composable
-private fun WorkLogCard(item: WorkLogItem, modifier: Modifier = Modifier) {
+private fun WorkLogCard(item: WorkLogItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AllRightTheme.colors
     val typography = AllRightTheme.typography
     Row(
@@ -297,6 +319,7 @@ private fun WorkLogCard(item: WorkLogItem, modifier: Modifier = Modifier) {
             .cardShadow()
             .clip(AllRightShapes.large)
             .background(colors.surface)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -378,6 +401,7 @@ private fun WorkLogContentPreview() {
             onRefresh = {},
             onLoadMore = {},
             onLoadMoreRetryClick = {},
+            onItemClick = {},
         )
     }
 }
@@ -406,6 +430,7 @@ private fun WorkLogContentEmptyPreview() {
             onRefresh = {},
             onLoadMore = {},
             onLoadMoreRetryClick = {},
+            onItemClick = {},
         )
     }
 }

@@ -5,6 +5,7 @@ import com.allright.app.core.model.MovementSource
 import com.allright.app.core.model.StockMovementType
 import com.allright.app.core.model.WorkLogEntry
 import com.allright.app.core.ui.label
+import com.allright.app.feature.inventory.StockDetailState
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -20,6 +21,8 @@ import java.util.Locale
  * @property to 조회 끝 날(포함)
  * @property isPeriodSheetOpen 기간 시트가 열려 있으면 true
  * @property isRefreshing 당겨서 새로고침 중이면 true. 목록은 그대로 두고 위쪽 표시만 돈다.
+ * @property detail null이면 작업 상세 시트가 닫혀 있다.
+ * @property stockDetail null이면 재고 부품 상세 시트가 닫혀 있다. 작업 상세의 "이 부품 재고 보기"로 연다.
  */
 data class WorkLogUiState(
     val keyword: String = "",
@@ -31,6 +34,8 @@ data class WorkLogUiState(
     val isPeriodSheetOpen: Boolean = false,
     val list: WorkLogListState = WorkLogListState.Loading,
     val isRefreshing: Boolean = false,
+    val detail: WorkLogDetail? = null,
+    val stockDetail: StockDetailState? = null,
 ) {
     /** 목록 위 줄. 예: "2026-11-16 ~ 2026-12-15 · 총 4건". 건수를 모르면 기간만 쓴다. */
     val summaryText: String
@@ -122,7 +127,32 @@ data class WorkLogItem(
     val timeText: String,
 )
 
+/**
+ * 작업 상세 시트에 그대로 쓰는 값. 없는 항목(사유, 메모 등)은 null이라 줄을 그리지 않는다.
+ *
+ * @property sourceLabel 출처 번호 이름. 발주로 들어오면 "발주 번호", 현장 처리면 "처리 번호"
+ */
+@Immutable
+data class WorkLogDetail(
+    val sku: String,
+    val itemName: String,
+    /** 예: "출고 · 수리" */
+    val title: String,
+    /** 예: "-4 SET" */
+    val quantityText: String,
+    val isIncrease: Boolean,
+    /** 예: "2026-12-15 (오늘) 10:15" */
+    val timeText: String,
+    val warehouseName: String,
+    val sourceLabel: String,
+    val sourceNo: String?,
+    /** 현장 출고 사용 사유. 예: "수리" */
+    val reasonText: String?,
+    val memo: String?,
+)
+
 private val TimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val DateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
 /**
  * 서버 시각을 기기 시간대 날짜로 묶는다. 서버가 최신순으로 주므로 순서는 그대로 둔다.
@@ -153,11 +183,42 @@ private fun LocalDate.dayTitle(today: LocalDate): String {
 private fun WorkLogEntry.toItem(zone: ZoneId) = WorkLogItem(
     id = id,
     title = title,
-    quantityText = listOfNotNull("%+d".format(quantity), unit).joinToString(" "),
+    quantityText = quantityText,
     isIncrease = quantity > 0,
     itemText = "$itemName · $sku",
     timeText = occurredAt.atZoneSameInstant(zone).format(TimeFormatter),
 )
+
+/** 이력 한 건을 작업 상세 시트 값으로 바꾼다. 시각은 기기 시간대로 쓰고, 오늘·어제는 요일 대신 글자로 쓴다. */
+internal fun WorkLogEntry.toDetail(today: LocalDate, zone: ZoneId): WorkLogDetail {
+    val time = occurredAt.atZoneSameInstant(zone).toLocalDateTime()
+    val date = time.toLocalDate()
+    val day = when (date) {
+        today -> "오늘"
+        today.minusDays(1) -> "어제"
+        else -> date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.KOREAN)
+    }
+    return WorkLogDetail(
+        sku = sku,
+        itemName = itemName,
+        title = title,
+        quantityText = quantityText,
+        isIncrease = quantity > 0,
+        timeText = "${date.format(DateFormatter)} ($day) ${time.format(TimeFormatter)}",
+        warehouseName = warehouseName,
+        sourceLabel = when (source) {
+            MovementSource.SALES_ORDER, MovementSource.PURCHASE_ORDER -> "발주 번호"
+            else -> "처리 번호"
+        },
+        sourceNo = sourceNo,
+        reasonText = usageReason?.label,
+        memo = memo?.takeIf { it.isNotBlank() },
+    )
+}
+
+/** 부호를 붙인 수량과 단위. 예: "+10 EA", "-4 SET". 단위를 모르면 숫자만 쓴다. */
+private val WorkLogEntry.quantityText: String
+    get() = listOfNotNull("%+d".format(quantity), unit).joinToString(" ")
 
 /** 카드 제목. 발주로 들어온 입고는 "발주 도착 입고", 현장 출고는 사용 사유를 붙인다. */
 internal val WorkLogEntry.title: String

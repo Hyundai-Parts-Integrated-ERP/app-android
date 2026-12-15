@@ -6,7 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.allright.app.core.model.Page
 import com.allright.app.core.model.WorkLogEntry
 import com.allright.app.core.network.ApiException
+import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.inventory.WorkLogRepository
+import com.allright.app.feature.inventory.StockDetailState
+import com.allright.app.feature.inventory.toStockDetail
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -30,12 +33,14 @@ const val WORK_LOG_SKU_KEY = "sku"
  * 재고 부품 상세에서 들어오면 그 부품 코드를 검색 칸에 넣고 부른다.
  * 검색어는 입력을 멈추고 300ms 뒤에, 구분 탭과 기간은 누르자마자 첫 페이지부터 다시 부른다.
  * "직접"은 기간 시트를 열고, 시트에서 시작일과 종료일을 고른 뒤에 부른다.
+ * 카드를 누르면 작업 상세 시트를, 거기서 "이 부품 재고 보기"를 누르면 재고 부품 상세 시트를 이 화면 위에 연다.
  * 새로 부르면 이전 조회는 취소해서 늦게 끝난 결과가 화면을 덮지 않는다.
  */
 @HiltViewModel
 class WorkLogViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val workLogRepository: WorkLogRepository,
+    private val inventoryRepository: InventoryRepository,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -59,6 +64,9 @@ class WorkLogViewModel @Inject constructor(
 
     /** 검색어 입력 뒤 기다리는 중인 조회 */
     private var searchJob: Job? = null
+
+    /** 재고 부품 상세 조회 */
+    private var stockDetailJob: Job? = null
 
     /** 다음에 부를 페이지 번호(0부터) */
     private var nextPage = 0
@@ -140,6 +148,47 @@ class WorkLogViewModel @Inject constructor(
         loadFirstPage()
     }
 
+    /** 카드를 누르면 받아 둔 이력으로 작업 상세 시트를 연다. 서버에 다시 묻지 않는다. */
+    fun onItemClick(id: Long) {
+        val entry = entries.firstOrNull { it.id == id } ?: return
+        _uiState.update { it.copy(detail = entry.toDetail(LocalDate.now(clock), clock.zone)) }
+    }
+
+    fun onDetailDismiss() {
+        _uiState.update { it.copy(detail = null) }
+    }
+
+    /** 작업 상세의 "이 부품 재고 보기". 작업 상세를 닫고 그 부품의 재고 상세 시트를 연다. */
+    fun onStockClick() {
+        val detail = _uiState.value.detail ?: return
+        _uiState.update {
+            it.copy(detail = null, stockDetail = StockDetailState.Loading(detail.sku, detail.itemName))
+        }
+        loadStockDetail(detail.sku, detail.itemName)
+    }
+
+    fun onStockDetailRetry() {
+        val stockDetail = _uiState.value.stockDetail as? StockDetailState.Error ?: return
+        _uiState.update { it.copy(stockDetail = StockDetailState.Loading(stockDetail.sku, stockDetail.itemName)) }
+        loadStockDetail(stockDetail.sku, stockDetail.itemName)
+    }
+
+    /** 시트를 닫으면 불러오던 재고 상세도 취소해서 늦게 온 결과가 시트를 다시 열지 않게 한다. */
+    fun onStockDetailDismiss() {
+        stockDetailJob?.cancel()
+        stockDetailJob = null
+        _uiState.update { it.copy(stockDetail = null) }
+    }
+
+    /** 재고 상세의 "내 작업 이력에서 보기". 이미 이 화면이라 시트를 닫고 그 부품 코드로 거른다. */
+    fun onStockDetailWorkLogClick(sku: String) {
+        onStockDetailDismiss()
+        if (sku == _uiState.value.keyword) return
+        _uiState.update { it.copy(keyword = sku) }
+        searchJob?.cancel()
+        loadFirstPage()
+    }
+
     /** 목록을 못 받았을 때 "다시 시도" */
     fun onRetry() {
         loadFirstPage()
@@ -195,6 +244,19 @@ class WorkLogViewModel @Inject constructor(
             } catch (e: ApiException) {
                 updateList { it.copy(isLoadingMore = false, isLoadMoreFailed = true) }
             }
+        }
+    }
+
+    private fun loadStockDetail(sku: String, itemName: String) {
+        stockDetailJob?.cancel()
+        stockDetailJob = viewModelScope.launch {
+            val detail = try {
+                val result = inventoryRepository.getStockItemDetail(sku)
+                StockDetailState.Success(result.toStockDetail(LocalDate.now(clock), clock.zone))
+            } catch (e: ApiException) {
+                StockDetailState.Error(sku, itemName)
+            }
+            _uiState.update { it.copy(stockDetail = detail) }
         }
     }
 

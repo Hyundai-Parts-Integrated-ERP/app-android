@@ -9,6 +9,8 @@ import com.allright.app.core.model.WorkLogEntry
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.WorkLogRepository
+import com.allright.app.feature.inventory.StockDetailState
+import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -16,6 +18,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,13 +38,17 @@ class WorkLogViewModelTest {
     private val clock = Clock.fixed(Instant.parse("2026-12-15T05:00:00Z"), ZoneId.of("Asia/Seoul"))
 
     private val repository = ScriptedWorkLogRepository()
+
+    /** 재고 부품 상세는 목업 재고를 쓴다. */
+    private val inventory = FakeStockAndOrders().inventory
+
     private lateinit var viewModel: WorkLogViewModel
     private val state get() = viewModel.uiState.value
     private val list get() = state.list as WorkLogListState.Success
 
     /** @param sku 재고 부품 상세에서 들어올 때 받는 부품 코드 */
     private fun createViewModel(sku: String? = null) {
-        viewModel = WorkLogViewModel(SavedStateHandle(mapOf(WORK_LOG_SKU_KEY to sku)), repository, clock)
+        viewModel = WorkLogViewModel(SavedStateHandle(mapOf(WORK_LOG_SKU_KEY to sku)), repository, inventory, clock)
     }
 
     @Test
@@ -176,6 +183,72 @@ class WorkLogViewModelTest {
         assertEquals(d1 to null, pickPeriod(d5, null, d1))
         // 같은 날을 두 번 누르면 하루다.
         assertEquals(d5 to d5, pickPeriod(d5, null, d5))
+    }
+
+    @Test
+    fun `카드를 누르면 받아 둔 이력으로 작업 상세를 연다`() = runTest {
+        repository.pages += page(
+            0,
+            totalPages = 1,
+            receipt(1, "2026-12-14T09:40+09:00"),
+            outbound(2, "2026-12-15T10:15+09:00", UsageReason.REPAIR).copy(memo = "후륜 패드 마모 교체"),
+        )
+        createViewModel()
+
+        viewModel.onItemClick(2)
+
+        val detail = checkNotNull(state.detail)
+        assertEquals("출고 · 수리", detail.title)
+        assertEquals("-4 SET", detail.quantityText)
+        assertEquals("2026-12-15 (오늘) 10:15", detail.timeText)
+        assertEquals("처리 번호", detail.sourceLabel)
+        assertEquals("FO-2026-0002", detail.sourceNo)
+        assertEquals("수리", detail.reasonText)
+        assertEquals("후륜 패드 마모 교체", detail.memo)
+        assertEquals(1, repository.calls.size)
+
+        viewModel.onItemClick(1)
+
+        assertEquals("발주 번호", state.detail?.sourceLabel)
+        assertEquals("2026-12-14 (어제) 09:40", state.detail?.timeText)
+        assertNull(state.detail?.reasonText)
+    }
+
+    @Test
+    fun `이 부품 재고 보기를 누르면 작업 상세를 닫고 재고 상세를 불러온다`() = runTest {
+        repository.pages += page(0, totalPages = 1, outbound(1, "2026-12-15T10:15+09:00", UsageReason.REPAIR))
+        createViewModel()
+        viewModel.onItemClick(1)
+
+        viewModel.onStockClick()
+
+        assertNull(state.detail)
+        assertEquals(StockDetailState.Loading("BRK-PAD-RR-001", "브레이크 패드 (후륜)"), state.stockDetail)
+
+        advanceUntilIdle()
+
+        val stock = state.stockDetail as StockDetailState.Success
+        assertEquals("BRK-PAD-RR-001", stock.detail.sku)
+
+        viewModel.onStockDetailDismiss()
+
+        assertNull(state.stockDetail)
+    }
+
+    @Test
+    fun `재고 상세의 내 작업 이력에서 보기는 시트를 닫고 그 부품 코드로 거른다`() = runTest {
+        repository.pages += page(0, totalPages = 1, outbound(1, "2026-12-15T10:15+09:00", UsageReason.REPAIR))
+        createViewModel()
+        viewModel.onItemClick(1)
+        viewModel.onStockClick()
+        advanceUntilIdle()
+
+        viewModel.onStockDetailWorkLogClick("BRK-PAD-RR-001")
+
+        assertNull(state.stockDetail)
+        assertEquals("BRK-PAD-RR-001", state.keyword)
+        assertEquals("BRK-PAD-RR-001", repository.calls.last().keyword)
+        assertEquals(2, repository.calls.size)
     }
 
     @Test
