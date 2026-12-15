@@ -4,12 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -40,6 +43,7 @@ import java.time.YearMonth
  * 한 달 달력(피그마 13 Date picker). 달 머리글, 요일 줄, 6주 칸을 그린다.
  * [minDate]~[maxDate] 밖의 날은 회색이라 누를 수 없고, 달은 그 범위 안에서만 넘긴다.
  * [start]와 [end]는 고른 날이다. 하루만 고를 때는 둘을 같게 준다. 고른 날은 파란 원으로 그린다.
+ * 기간이면 두 날 사이를 연한 파란 띠로 잇는다. 띠는 주가 바뀌는 곳과 달의 첫날·마지막 날에서 둥글게 끊는다.
  *
  * @param start 고른 첫날. 없으면 null
  * @param end 고른 마지막 날. 없으면 null
@@ -128,7 +132,7 @@ private fun WeekdayHeader() {
     }
 }
 
-/** 일요일부터 시작하는 6주. 달마다 높이가 바뀌지 않게 늘 6줄을 그린다. */
+/** 일요일부터 시작하는 6주. 달마다 높이가 바뀌지 않게 늘 6줄을 그리고, 기간 띠가 붙어 보이지 않게 줄 사이를 띄운다. */
 @Composable
 private fun MonthGrid(
     month: YearMonth,
@@ -140,7 +144,7 @@ private fun MonthGrid(
 ) {
     // DayOfWeek는 월요일이 1, 일요일이 7이라 7로 나눈 나머지가 일요일부터 센 칸 수다.
     val leadingBlanks = month.atDay(1).dayOfWeek.value % 7
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(WeekGap)) {
         repeat(WEEKS) { week ->
             Row {
                 repeat(DAYS_IN_WEEK) { weekday ->
@@ -153,9 +157,18 @@ private fun MonthGrid(
                     ) {
                         if (day in 1..month.lengthOfMonth()) {
                             val date = month.atDay(day)
+                            val part = rangePart(date, start, end)
+                            if (part != RangePart.NONE) {
+                                RangeBand(
+                                    part = part,
+                                    isRowStart = weekday == 0 || day == 1,
+                                    isRowEnd = weekday == DAYS_IN_WEEK -1 || day == month.lengthOfMonth(),
+                                )
+                            }
                             DayCell(
                                 date = date,
                                 selected = date == start || date == end,
+                                inRange = part == RangePart.MIDDLE,
                                 enabled = date in minDate..maxDate,
                                 onClick = { onDayClick(date) },
                             )
@@ -167,8 +180,47 @@ private fun MonthGrid(
     }
 }
 
+/** 기간 띠에서 그날이 맡는 자리. 하루만 골랐거나 기간 밖이면 [NONE]이다. */
+private enum class RangePart { NONE, START, MIDDLE, END }
+
+private fun rangePart(date: LocalDate, start: LocalDate?, end: LocalDate?): RangePart = when {
+    start == null || end == null || start >= end -> RangePart.NONE
+    date == start -> RangePart.START
+    date == end -> RangePart.END
+    date > start && date < end -> RangePart.MIDDLE
+    else -> RangePart.NONE
+}
+
 @Composable
-private fun DayCell(date: LocalDate, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun BoxScope.RangeBand(part: RangePart, isRowStart: Boolean, isRowEnd: Boolean) {
+    val startRadius = if (part != RangePart.START && isRowStart) BandRadius else 0.dp
+    val endRadius = if (part != RangePart.END && isRowEnd) BandRadius else 0.dp
+    Box(
+        modifier = Modifier
+            .align (
+                when (part) {
+                    RangePart.START -> Alignment.CenterEnd
+                    RangePart.END -> Alignment.CenterStart
+                    else -> Alignment.Center
+                },
+            )
+            .fillMaxWidth(if (part == RangePart.MIDDLE) 1f else 0.5f)
+            .height(BandHeight)
+            .background(
+                color = AllRightTheme.colors.tint,
+                shape = RoundedCornerShape(
+                    topStart = startRadius,
+                    bottomStart = startRadius,
+                    topEnd = endRadius,
+                    bottomEnd = endRadius,
+                ),
+            ),
+    )
+}
+
+/** @param inRange 기간 안(시작일과 종료일 사이)이면 true, 누를 수 있는 날이면 글자를 파랗게 쓴다. */
+@Composable
+private fun DayCell(date: LocalDate, selected: Boolean, inRange: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val colors = AllRightTheme.colors
     Box(
         modifier = Modifier
@@ -187,8 +239,9 @@ private fun DayCell(date: LocalDate, selected: Boolean, enabled: Boolean, onClic
             style = if (selected) AllRightTheme.typography.bodyBold else AllRightTheme.typography.body,
             color = when {
                 selected -> colors.surface
-                enabled -> colors.text1
-                else -> colors.textDisabled
+                !enabled -> colors.textDisabled
+                inRange -> colors.main
+                else -> colors.text1
             },
         )
     }
@@ -197,6 +250,14 @@ private fun DayCell(date: LocalDate, selected: Boolean, enabled: Boolean, onClic
 private val Weekdays = listOf("일", "월", "화", "수", "목", "금", "토")
 private const val WEEKS = 6
 private const val DAYS_IN_WEEK = 7
+
+/** 주(줄) 사이 간격. 띠가 날짜 칸과 높이가 같아 이 값이 곧 줄 사이 띠 틈이다. */
+private val WeekGap = 6.dp
+
+private val BandHeight = 40.dp
+
+/** 띠 끝을 반원으로 깎는다. */
+private val BandRadius = BandHeight / 2
 
 @Preview(showBackground = true)
 @Composable
@@ -208,6 +269,21 @@ private fun AllRightCalendarPreview() {
             end = picked,
             minDate = LocalDate.of(2026, 12, 15),
             maxDate = LocalDate.of(2027, 3, 15),
+            onDayClick = {},
+            modifier = Modifier.padding(20.dp),
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun AllRightCalendarRangePreview() {
+    AllRightTheme {
+        AllRightCalendar(
+            start = LocalDate.of(2026, 12, 2),
+            end = LocalDate.of(2026, 12, 11),
+            minDate = LocalDate.of(2025, 12, 16),
+            maxDate = LocalDate.of(2026, 12, 15),
             onDayClick = {},
             modifier = Modifier.padding(20.dp),
         )
