@@ -98,12 +98,12 @@ class OrderDetailViewModelTest {
     }
 
     @Test
-    fun `지점장은 다른 사람이 요청한 승인 대기 발주도 취소할 수 있다`() = runTest {
+    fun `지점장도 다른 사람이 요청한 발주는 취소할 수 없다`() = runTest {
         val manager = StubAuthRepository(branchUser("BR001", "이상철", UserRole.BRANCH_MANAGER))
         createViewModel("SO-2026-0004", authRepository = manager)
         advanceUntilIdle()
 
-        assertTrue(detail.canCancel)
+        assertFalse(detail.canCancel)
     }
 
     @Test

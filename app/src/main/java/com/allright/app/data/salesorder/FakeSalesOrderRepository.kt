@@ -12,7 +12,6 @@ import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
 import com.allright.app.core.model.TenancyType
 import com.allright.app.core.model.User
-import com.allright.app.core.model.UserRole
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.FakeInventoryRepository
@@ -170,11 +169,12 @@ class FakeSalesOrderRepository @Inject constructor(
 
         val user = currentUser()
         val order = orders[soNumber] ?: throw orderNotFound()
+        // 서버와 같은 순서로 막는다. 지점은 직급과 관계없이 본인 요청만, 승인된 발주는 본사만 취소한다.
+        if (order.requestedBy != user.employeeNumber || order.status == SalesOrderStatus.APPROVED) {
+            throw ApiException(403, ErrorCode.FORBIDDEN, "권한이 없습니다.")
+        }
         if (order.status != SalesOrderStatus.REQUESTED) {
             throw ApiException(409, ErrorCode.INVALID_STATUS_TRANSITION, "취소할 수 없는 상태입니다.")
-        }
-        if (user.role != UserRole.BRANCH_MANAGER && order.requestedBy != user.employeeNumber) {
-            throw ApiException(403, ErrorCode.FORBIDDEN, "권한이 없습니다.")
         }
         val updated = order.copy(status = SalesOrderStatus.CANCELED)
         save(updated, idempotencyKey, soNumber)

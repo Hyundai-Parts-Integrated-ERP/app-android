@@ -352,19 +352,19 @@ class FakeSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `지점장은 지점의 다른 사람 요청도 취소한다`() = runTest {
+    fun `지점장도 다른 사람이 요청한 발주는 취소하지 못한다`() = runTest {
         val manager = FakeStockAndOrders(
             auth = StubAuthRepository(branchUser("BR001", "이상철", UserRole.BRANCH_MANAGER)),
         ).salesOrders
 
-        val canceled = manager.cancelOrder("SO-2026-0004", idempotencyKey = "key-1")
-
-        assertEquals(SalesOrderStatus.CANCELED, canceled.status)
+        assertError(ErrorCode.FORBIDDEN) {
+            manager.cancelOrder("SO-2026-0004", idempotencyKey = "key-1")
+        }
     }
 
     @Test
-    fun `승인된 발주를 취소하면 INVALID_STATUS_TRANSITION을 던진다`() = runTest {
-        assertError(ErrorCode.INVALID_STATUS_TRANSITION) {
+    fun `본인이 요청했어도 승인된 발주를 취소하면 FORBIDDEN을 던진다`() = runTest {
+        assertError(ErrorCode.FORBIDDEN) {
             repository.cancelOrder("SO-2026-0003", idempotencyKey = "key-1")
         }
     }

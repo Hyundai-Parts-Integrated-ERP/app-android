@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderStatus
-import com.allright.app.core.model.UserRole
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.InventoryRepository
@@ -151,11 +150,14 @@ class OrderDetailViewModel @Inject constructor(
         }
     }
 
-    /** 승인 전이고, 지점장이거나 본인이 요청한 발주면 취소할 수 있다(11/30 권장안 C4). */
+    /**
+     * 승인 전이고 본인이 요청한 발주면 취소할 수 있다.
+     * 서버는 지점장도 본인 요청만 취소하게 해서 앱도 서버에 맞춘다.
+     */
     private fun canCancel(order: SalesOrder): Boolean {
         if (order.status != SalesOrderStatus.REQUESTED) return false
         val user = authRepository.currentUser.value ?: return false
-        return user.role == UserRole.BRANCH_MANAGER || order.requestedBy == user.employeeNumber
+        return order.requestedBy == user.employeeNumber
     }
 
     private fun OrderDetail.with(order: SalesOrder) = copy(order = order, canCancel = canCancel(order))
