@@ -165,14 +165,12 @@ class OrderDetailViewModel @Inject constructor(
     private fun handleCancelError(e: ApiException) {
         when (e.code) {
             // 그사이 본사가 승인·반려했거나 이미 취소됐다. 키는 버리고 지금 상태를 다시 보여 준다.
-            ErrorCode.INVALID_STATUS_TRANSITION, ErrorCode.SALES_ORDER_NOT_FOUND -> {
+            // 서버는 승인된 발주의 지점 취소를 403으로 거절한다.
+            // 화면은 본인 요청에만 취소를 보여 주므로 403도 그사이 승인된 경우로 보고 같은 안내를 띄운다.
+            ErrorCode.INVALID_STATUS_TRANSITION, ErrorCode.SALES_ORDER_NOT_FOUND, ErrorCode.FORBIDDEN -> {
                 cancelKey = null
                 _uiState.update { it.copy(isCanceling = false, message = MESSAGE_ALREADY_PROCESSED) }
                 load(showLoading = false)
-            }
-            ErrorCode.FORBIDDEN -> {
-                cancelKey = null
-                _uiState.update { it.copy(isCanceling = false, message = MESSAGE_FORBIDDEN) }
             }
             else -> _uiState.update { it.copy(isCanceling = false, message = MESSAGE_CANCEL_FAILED) }
         }
@@ -183,7 +181,6 @@ class OrderDetailViewModel @Inject constructor(
         const val MESSAGE_LOAD_FAILED = "발주를 불러오지 못했습니다"
         const val MESSAGE_CANCELED = "발주 요청을 취소했습니다"
         const val MESSAGE_ALREADY_PROCESSED = "이미 처리된 발주라 취소할 수 없습니다"
-        const val MESSAGE_FORBIDDEN = "이 발주를 취소할 권한이 없습니다"
         const val MESSAGE_CANCEL_FAILED = "요청을 취소하지 못했습니다. 다시 시도해 주세요"
     }
 }

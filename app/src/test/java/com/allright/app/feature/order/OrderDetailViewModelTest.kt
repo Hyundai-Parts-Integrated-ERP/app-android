@@ -265,7 +265,7 @@ class OrderDetailViewModelTest {
         }
     }
 
-    /** 취소를 보내기 전에 본사가 승인한 상황. 취소는 상태 전이 오류, 다시 부르면 승인된 발주다. */
+    /** 취소를 보내기 전에 본사가 승인한 상황. 서버처럼 승인된 발주 취소는 403, 다시 부르면 승인된 발주다. */
     private class ApprovedMeanwhileRepository(
         private val fake: SalesOrderRepository,
     ) : SalesOrderRepository by fake {
@@ -278,7 +278,7 @@ class OrderDetailViewModelTest {
 
         override suspend fun cancelOrder(soNumber: String, idempotencyKey: String): SalesOrder {
             approved = true
-            throw ApiException(409, ErrorCode.INVALID_STATUS_TRANSITION, "취소할 수 없는 상태입니다.")
+            throw ApiException(403, ErrorCode.FORBIDDEN, "권한이 없습니다.")
         }
     }
 
