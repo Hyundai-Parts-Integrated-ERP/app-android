@@ -14,11 +14,15 @@ import java.util.Locale
 /**
  * M-WORKLOG 화면 상태.
  *
- * @property from 조회 시작일(포함)
+ * @property keyword 검색 칸 글자(부품 코드). 조회는 입력을 멈추고 잠시 뒤에 한다.
+ * @property from 조회 시작일(포함). [period]를 고르면 오늘 기준으로 정한다.
  * @property to 조회 끝 날(포함)
  * @property isRefreshing 당겨서 새로고침 중이면 true. 목록은 그대로 두고 위쪽 표시만 돈다.
  */
 data class WorkLogUiState(
+    val keyword: String = "",
+    val type: WorkLogType = WorkLogType.ALL,
+    val period: WorkLogPeriod = WorkLogPeriod.MONTH,
     val from: LocalDate,
     val to: LocalDate,
     val list: WorkLogListState = WorkLogListState.Loading,
@@ -31,6 +35,24 @@ data class WorkLogUiState(
             val list = list as? WorkLogListState.Success ?: return period
             return "$period · 총 ${list.totalCount}건"
         }
+
+    /** 검색어, 구분, 기간 중 하나라도 처음과 다르면 true. 0건일 때 "필터 초기화"를 보여 준다. */
+    val isFiltered: Boolean
+        get() = keyword.isNotBlank() || type != WorkLogType.ALL || period != WorkLogPeriod.MONTH
+}
+
+/** 구분 탭. 조정은 본사 업무라 탭이 없고, 전체도 입고·출고만 부른다. */
+enum class WorkLogType(val label: String, val types: Set<StockMovementType>) {
+    ALL("전체", setOf(StockMovementType.INBOUND, StockMovementType.OUTBOUND)),
+    INBOUND("입고", setOf(StockMovementType.INBOUND)),
+    OUTBOUND("출고", setOf(StockMovementType.OUTBOUND)),
+}
+
+/** 기간 버튼. [days]는 오늘을 포함한 날 수다. 기본은 최근 30일이다. */
+enum class WorkLogPeriod(val label: String, val days: Long) {
+    TODAY("오늘", 1),
+    WEEK("7일", 7),
+    MONTH("30일", 30),
 }
 
 /** 작업 이력 목록. 다음 페이지는 [Success] 안에서 이어 붙인다. */

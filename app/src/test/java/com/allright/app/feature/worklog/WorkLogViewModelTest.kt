@@ -1,5 +1,6 @@
 package com.allright.app.feature.worklog
 
+import androidx.lifecycle.SavedStateHandle
 import com.allright.app.core.model.MovementSource
 import com.allright.app.core.model.Page
 import com.allright.app.core.model.StockMovementType
@@ -10,6 +11,8 @@ import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.WorkLogRepository
 import com.allright.app.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,8 +39,9 @@ class WorkLogViewModelTest {
     private val state get() = viewModel.uiState.value
     private val list get() = state.list as WorkLogListState.Success
 
-    private fun createViewModel() {
-        viewModel = WorkLogViewModel(repository, clock)
+    /** @param sku 재고 부품 상세에서 들어올 때 받는 부품 코드 */
+    private fun createViewModel(sku: String? = null) {
+        viewModel = WorkLogViewModel(SavedStateHandle(mapOf(WORK_LOG_SKU_KEY to sku)), repository, clock)
     }
 
     @Test
@@ -50,8 +54,74 @@ class WorkLogViewModelTest {
         assertEquals(LocalDate.of(2026, 11, 16), call.from)
         assertEquals(LocalDate.of(2026, 12, 15), call.to)
         assertEquals(setOf(StockMovementType.INBOUND, StockMovementType.OUTBOUND), call.types)
+        assertEquals("", call.keyword)
         assertEquals(0, call.page)
         assertEquals("2026-11-16 ~ 2026-12-15 · 총 1건", state.summaryText)
+        assertFalse(state.isFiltered)
+    }
+
+    @Test
+    fun `재고 부품 상세에서 들어오면 그 부품 코드로 거른다`() = runTest {
+        createViewModel(sku = "BRK-PAD-RR-001")
+
+        assertEquals("BRK-PAD-RR-001", state.keyword)
+        assertEquals("BRK-PAD-RR-001", repository.calls.single().keyword)
+        assertTrue(state.isFiltered)
+    }
+
+    @Test
+    fun `구분 탭을 누르면 그 종류만 첫 페이지부터 다시 부른다`() = runTest {
+        createViewModel()
+
+        viewModel.onTypeSelect(WorkLogType.INBOUND)
+        viewModel.onTypeSelect(WorkLogType.INBOUND)
+
+        assertEquals(2, repository.calls.size)
+        assertEquals(setOf(StockMovementType.INBOUND), repository.calls.last().types)
+        assertEquals(0, repository.calls.last().page)
+    }
+
+    @Test
+    fun `기간을 고르면 오늘을 끝 날로 시작일을 다시 정한다`() = runTest {
+        createViewModel()
+
+        viewModel.onPeriodSelect(WorkLogPeriod.TODAY)
+        assertEquals(LocalDate.of(2026, 12, 15), repository.calls.last().from)
+        assertEquals("2026-12-15 ~ 2026-12-15 · 총 0건", state.summaryText)
+
+        viewModel.onPeriodSelect(WorkLogPeriod.WEEK)
+        assertEquals(LocalDate.of(2026, 12, 9), repository.calls.last().from)
+        assertEquals(LocalDate.of(2026, 12, 15), repository.calls.last().to)
+    }
+
+    @Test
+    fun `검색어는 입력을 멈추고 300ms 뒤에 한 번만 조회한다`() = runTest {
+        createViewModel()
+
+        viewModel.onKeywordChange("B")
+        viewModel.onKeywordChange("BR")
+        viewModel.onKeywordChange(" BRK ")
+        advanceTimeBy(299)
+        assertEquals(1, repository.calls.size)
+
+        advanceUntilIdle()
+        assertEquals(2, repository.calls.size)
+        assertEquals("BRK", repository.calls.last().keyword)
+    }
+
+    @Test
+    fun `필터 초기화는 검색어와 구분과 기간을 처음으로 돌린다`() = runTest {
+        createViewModel(sku = "BAT-12V-60")
+        viewModel.onTypeSelect(WorkLogType.OUTBOUND)
+        viewModel.onPeriodSelect(WorkLogPeriod.TODAY)
+
+        viewModel.onFilterClear()
+
+        val call = repository.calls.last()
+        assertEquals("", call.keyword)
+        assertEquals(WorkLogType.ALL.types, call.types)
+        assertEquals(LocalDate.of(2026, 11, 16), call.from)
+        assertFalse(state.isFiltered)
     }
 
     @Test
@@ -130,9 +200,18 @@ class WorkLogViewModelTest {
         assertEquals(listOf(1L, 2L), list.days.single().items.map { it.id })
     }
 
-    /** 부른 조건을 남기고, [pages]를 앞에서부터 하나씩 돌려준다. null이면 실패한다. */
+    /**
+     * 부른 조건을 남기고, [pages]를 앞에서부터 하나씩 돌려준다. null이면 실패한다.
+     * [pages]가 비면 빈 페이지를 준다.
+     */
     private class ScriptedWorkLogRepository : WorkLogRepository {
-        data class Call(val types: Set<StockMovementType>, val from: LocalDate, val to: LocalDate, val page: Int)
+        data class Call(
+            val keyword: String,
+            val types: Set<StockMovementType>,
+            val from: LocalDate,
+            val to: LocalDate,
+            val page: Int,
+        )
 
         val calls = mutableListOf<Call>()
         val pages = ArrayDeque<Page<WorkLogEntry>?>()
@@ -145,7 +224,8 @@ class WorkLogViewModelTest {
             page: Int,
             size: Int,
         ): Page<WorkLogEntry> {
-            calls += Call(types, from, to, page)
+            calls += Call(keyword, types, from, to, page)
+            if (pages.isEmpty()) return page(page, totalPages = 0)
             return pages.removeFirst() ?: throw ApiException(503, ErrorCode.SERVICE_UNAVAILABLE, "오류")
         }
     }

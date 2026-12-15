@@ -33,6 +33,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.allright.app.R
 import com.allright.app.core.designsystem.component.AllRightBackTopBar
 import com.allright.app.core.designsystem.component.AllRightImageTile
+import com.allright.app.core.designsystem.component.AllRightSearchField
+import com.allright.app.core.designsystem.component.AllRightSegment
+import com.allright.app.core.designsystem.component.AllRightTabs
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
@@ -40,7 +43,10 @@ import com.allright.app.feature.inventory.ListMessage
 import com.allright.app.feature.inventory.LoadingIndicator
 import java.time.LocalDate
 
-/** M-WORKLOG 내 작업 이력. 로그인한 사람이 처리한 입고·출고를 날짜별로 묶어 보여 준다. */
+/**
+ * M-WORKLOG 내 작업 이력. 로그인한 사람이 처리한 입고·출고를 날짜별로 묶어 보여 준다.
+ * 부품 코드, 기간, 구분(입고·출고)으로 거른다.
+ */
 @Composable
 fun WorkLogScreen(
     onBackClick: () -> Unit,
@@ -51,6 +57,10 @@ fun WorkLogScreen(
     WorkLogContent(
         uiState = uiState,
         onBackClick = onBackClick,
+        onKeywordChange = viewModel::onKeywordChange,
+        onPeriodSelect = viewModel::onPeriodSelect,
+        onTypeSelect = viewModel::onTypeSelect,
+        onFilterClear = viewModel::onFilterClear,
         onRetryClick = viewModel::onRetry,
         onRefresh = viewModel::onRefresh,
         onLoadMore = viewModel::onLoadMore,
@@ -63,6 +73,10 @@ fun WorkLogScreen(
 internal fun WorkLogContent(
     uiState: WorkLogUiState,
     onBackClick: () -> Unit,
+    onKeywordChange: (String) -> Unit,
+    onPeriodSelect: (WorkLogPeriod) -> Unit,
+    onTypeSelect: (WorkLogType) -> Unit,
+    onFilterClear: () -> Unit,
     onRetryClick: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
@@ -71,13 +85,36 @@ internal fun WorkLogContent(
     Column(modifier = Modifier.fillMaxSize()) {
         AllRightBackTopBar(title = "내 작업 이력", onBackClick = onBackClick)
         Column(
+            modifier = Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AllRightSearchField(
+                value = uiState.keyword,
+                onValueChange = onKeywordChange,
+                placeholder = "부품 코드 검색",
+            )
+            AllRightSegment(
+                options = WorkLogPeriod.entries.map { it.label },
+                selectedIndex = uiState.period.ordinal,
+                onSelect = { onPeriodSelect(WorkLogPeriod.entries[it]) },
+            )
+        }
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(AllRightTheme.colors.surface),
         ) {
+            AllRightTabs(
+                labels = WorkLogType.entries.map { it.label },
+                selectedIndex = uiState.type.ordinal,
+                onSelect = { onTypeSelect(WorkLogType.entries[it]) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, top = 16.dp, end = 20.dp),
+            )
             Text(
                 text = uiState.summaryText,
-                modifier = Modifier.padding(start = 20.dp, top = 16.dp, end = 20.dp),
+                modifier = Modifier.padding(start = 20.dp, top = 12.dp, end = 20.dp),
                 style = AllRightTheme.typography.labelMedium,
                 color = AllRightTheme.colors.text3,
             )
@@ -97,7 +134,13 @@ internal fun WorkLogContent(
                     }
                     is WorkLogListState.Success ->
                         if (list.days.isEmpty()) {
-                            CenteredBox { ListMessage(message = "작업 이력이 없습니다") }
+                            CenteredBox {
+                                ListMessage(
+                                    message = "작업 이력이 없습니다",
+                                    actionLabel = if (uiState.isFiltered) "필터 초기화" else null,
+                                    onActionClick = onFilterClear,
+                                )
+                            }
                         } else {
                             WorkLogList(
                                 list = list,
@@ -273,6 +316,10 @@ private fun WorkLogContentPreview() {
                 list = WorkLogListState.Success(days = PreviewDays, totalCount = 3, hasNext = false),
             ),
             onBackClick = {},
+            onKeywordChange = {},
+            onPeriodSelect = {},
+            onTypeSelect = {},
+            onFilterClear = {},
             onRetryClick = {},
             onRefresh = {},
             onLoadMore = {},
@@ -287,11 +334,18 @@ private fun WorkLogContentEmptyPreview() {
     AllRightTheme {
         WorkLogContent(
             uiState = WorkLogUiState(
-                from = LocalDate.of(2026, 11, 16),
+                keyword = "BAT",
+                type = WorkLogType.INBOUND,
+                period = WorkLogPeriod.TODAY,
+                from = LocalDate.of(2026, 12, 15),
                 to = LocalDate.of(2026, 12, 15),
                 list = WorkLogListState.Success(days = emptyList(), totalCount = 0, hasNext = false),
             ),
             onBackClick = {},
+            onKeywordChange = {},
+            onPeriodSelect = {},
+            onTypeSelect = {},
+            onFilterClear = {},
             onRetryClick = {},
             onRefresh = {},
             onLoadMore = {},

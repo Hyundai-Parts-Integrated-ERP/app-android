@@ -1,14 +1,15 @@
 package com.allright.app.feature.worklog
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.allright.app.core.model.Page
-import com.allright.app.core.model.StockMovementType
 import com.allright.app.core.model.WorkLogEntry
 import com.allright.app.core.network.ApiException
 import com.allright.app.data.inventory.WorkLogRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,19 +20,31 @@ import java.time.LocalDate
 import javax.inject.Inject
 
 /**
+ * 내 작업 이력 화면이 받는 부품 코드의 이름. 화면 경로(`WorkLogRoute`)의 값 이름과 같아야
+ * [SavedStateHandle]에서 꺼낼 수 있다.
+ */
+const val WORK_LOG_SKU_KEY = "sku"
+
+/**
  * M-WORKLOG. 들어올 때 최근 30일 입고·출고 첫 페이지를 한 번 불러온다. 화면 회전에는 다시 부르지 않는다.
- * 조정은 본사 업무라 부르지 않는다.
+ * 재고 부품 상세에서 들어오면 그 부품 코드를 검색 칸에 넣고 부른다.
+ * 검색어는 입력을 멈추고 300ms 뒤에, 구분 탭과 기간은 누르자마자 첫 페이지부터 다시 부른다.
  * 새로 부르면 이전 조회는 취소해서 늦게 끝난 결과가 화면을 덮지 않는다.
  */
 @HiltViewModel
 class WorkLogViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val workLogRepository: WorkLogRepository,
     private val clock: Clock,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
         LocalDate.now(clock).let { today ->
-            WorkLogUiState(from = today.minusDays(DEFAULT_PERIOD_DAYS - 1), to = today)
+            WorkLogUiState(
+                keyword = savedStateHandle.get<String>(WORK_LOG_SKU_KEY).orEmpty(),
+                from = WorkLogPeriod.MONTH.startDate(today),
+                to = today,
+            )
         },
     )
     val uiState: StateFlow<WorkLogUiState> = _uiState.asStateFlow()
@@ -42,10 +55,62 @@ class WorkLogViewModel @Inject constructor(
     /** 목록 조회(첫 페이지, 다음 페이지). 한 번에 하나만 돈다. */
     private var listJob: Job? = null
 
+    /** 검색어 입력 뒤 기다리는 중인 조회 */
+    private var searchJob: Job? = null
+
     /** 다음에 부를 페이지 번호(0부터) */
     private var nextPage = 0
 
+    /**
+     * 다음 페이지를 불러도 되면 true. 목록을 다시 부르는 중이거나 검색어 입력을 기다리는 중이면
+     * 곧 첫 페이지로 바뀔 목록이라, 지금 [nextPage]로 이어 붙이면 순서가 어긋난다.
+     */
+    private val canLoadNextPage: Boolean
+        get() = listJob?.isActive != true && searchJob?.isActive != true
+
     init {
+        loadFirstPage()
+    }
+
+    fun onKeywordChange(keyword: String) {
+        if (keyword == _uiState.value.keyword) return
+        _uiState.update { it.copy(keyword = keyword) }
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MILLIS)
+            loadFirstPage()
+        }
+    }
+
+    fun onTypeSelect(type: WorkLogType) {
+        if (type == _uiState.value.type) return
+        _uiState.update { it.copy(type = type) }
+        searchJob?.cancel()
+        loadFirstPage()
+    }
+
+    /** 기간을 고르면 오늘을 끝 날로 다시 정한다. */
+    fun onPeriodSelect(period: WorkLogPeriod) {
+        if (period == _uiState.value.period) return
+        val today = LocalDate.now(clock)
+        _uiState.update { it.copy(period = period, from = period.startDate(today), to = today) }
+        searchJob?.cancel()
+        loadFirstPage()
+    }
+
+    /** 0건일 때 "필터 초기화". 검색어, 구분, 기간을 처음으로 돌린다. */
+    fun onFilterClear() {
+        searchJob?.cancel()
+        val today = LocalDate.now(clock)
+        _uiState.update {
+            it.copy(
+                keyword = "",
+                type = WorkLogType.ALL,
+                period = WorkLogPeriod.MONTH,
+                from = WorkLogPeriod.MONTH.startDate(today),
+                to = today,
+            )
+        }
         loadFirstPage()
     }
 
@@ -57,6 +122,7 @@ class WorkLogViewModel @Inject constructor(
     /** 당겨서 새로고침. 지금 목록은 두고 첫 페이지를 다시 부른다. */
     fun onRefresh() {
         if (_uiState.value.isRefreshing) return
+        searchJob?.cancel()
         _uiState.update { it.copy(isRefreshing = true) }
         loadFirstPage(showLoading = false)
     }
@@ -64,13 +130,13 @@ class WorkLogViewModel @Inject constructor(
     /** 목록 끝에 닿으면 다음 페이지. 실패한 뒤에는 [onLoadMoreRetry]로만 다시 부른다. */
     fun onLoadMore() {
         val list = _uiState.value.list as? WorkLogListState.Success ?: return
-        if (!list.hasNext || list.isLoadingMore || list.isLoadMoreFailed || listJob?.isActive == true) return
+        if (!list.hasNext || list.isLoadingMore || list.isLoadMoreFailed || !canLoadNextPage) return
         loadNextPage()
     }
 
     fun onLoadMoreRetry() {
         val list = _uiState.value.list as? WorkLogListState.Success ?: return
-        if (!list.isLoadMoreFailed || listJob?.isActive == true) return
+        if (!list.isLoadMoreFailed || !canLoadNextPage) return
         loadNextPage()
     }
 
@@ -109,8 +175,8 @@ class WorkLogViewModel @Inject constructor(
     private suspend fun fetchPage(page: Int): Page<WorkLogEntry> {
         val state = _uiState.value
         return workLogRepository.getMyWorkLogs(
-            keyword = "",
-            types = TYPES,
+            keyword = state.keyword.trim(),
+            types = state.type.types,
             from = state.from,
             to = state.to,
             page = page,
@@ -133,11 +199,10 @@ class WorkLogViewModel @Inject constructor(
     }
 
     private companion object {
-        /** 화면 정의서 M-WORKLOG: 기본 기간 최근 30일(오늘 포함) */
-        const val DEFAULT_PERIOD_DAYS = 30L
         const val PAGE_SIZE = 20
-
-        /** 지점 직원이 하는 입고·출고만 본다. */
-        val TYPES = setOf(StockMovementType.INBOUND, StockMovementType.OUTBOUND)
+        const val SEARCH_DEBOUNCE_MILLIS = 300L
     }
 }
+
+/** 오늘을 포함해 [WorkLogPeriod.days]일이 되는 시작일. 예: 30일이면 29일 전 */
+private fun WorkLogPeriod.startDate(today: LocalDate): LocalDate = today.minusDays(days - 1)
