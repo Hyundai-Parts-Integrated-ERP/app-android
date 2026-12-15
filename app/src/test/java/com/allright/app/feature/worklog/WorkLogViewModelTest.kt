@@ -34,8 +34,8 @@ class WorkLogViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    /** 2026-12-15 (화) 14:00 (서울) */
-    private val clock = Clock.fixed(Instant.parse("2026-12-15T05:00:00Z"), ZoneId.of("Asia/Seoul"))
+    /** 2026-12-15 (화) 14:00 (서울). 날짜가 바뀌는 경우를 보려고 시각을 옮길 수 있다. */
+    private val clock = MutableClock(Instant.parse("2026-12-15T05:00:00Z"), ZoneId.of("Asia/Seoul"))
 
     private val repository = ScriptedWorkLogRepository()
 
@@ -252,6 +252,44 @@ class WorkLogViewModelTest {
     }
 
     @Test
+    fun `다음 날 새로고침하면 기간 버튼의 날짜를 오늘 기준으로 다시 정한다`() = runTest {
+        createViewModel()
+        viewModel.onPeriodSelect(WorkLogPeriod.TODAY)
+
+        clock.now = Instant.parse("2026-12-16T00:30:00Z") // 12/16 09:30 (서울)
+        viewModel.onRefresh()
+
+        assertEquals(LocalDate.of(2026, 12, 16), repository.calls.last().from)
+        assertEquals(LocalDate.of(2026, 12, 16), repository.calls.last().to)
+        assertEquals(LocalDate.of(2026, 12, 16), state.today)
+    }
+
+    @Test
+    fun `다음 날 같은 기간 버튼을 다시 누르면 오늘 기준으로 다시 부른다`() = runTest {
+        createViewModel()
+        viewModel.onPeriodSelect(WorkLogPeriod.WEEK)
+
+        clock.now = Instant.parse("2026-12-16T00:30:00Z")
+        viewModel.onPeriodSelect(WorkLogPeriod.WEEK)
+
+        assertEquals(3, repository.calls.size)
+        assertEquals(LocalDate.of(2026, 12, 10), repository.calls.last().from)
+        assertEquals(LocalDate.of(2026, 12, 16), repository.calls.last().to)
+    }
+
+    @Test
+    fun `직접 고른 기간은 다음 날 새로고침해도 그대로다`() = runTest {
+        createViewModel()
+        viewModel.onCustomPeriodSelect(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 10))
+
+        clock.now = Instant.parse("2026-12-16T00:30:00Z")
+        viewModel.onRefresh()
+
+        assertEquals(LocalDate.of(2026, 12, 1), repository.calls.last().from)
+        assertEquals(LocalDate.of(2026, 12, 10), repository.calls.last().to)
+    }
+
+    @Test
     fun `날짜별로 묶고 오늘과 어제는 머리글에 붙인다`() = runTest {
         repository.pages += page(
             0,
@@ -325,6 +363,12 @@ class WorkLogViewModelTest {
 
         assertEquals(3, repository.calls.size)
         assertEquals(listOf(1L, 2L), list.days.single().items.map { it.id })
+    }
+
+    private class MutableClock(var now: Instant, private val zone: ZoneId) : Clock() {
+        override fun getZone(): ZoneId = zone
+        override fun withZone(zone: ZoneId): Clock = MutableClock(now, zone)
+        override fun instant(): Instant = now
     }
 
     /**

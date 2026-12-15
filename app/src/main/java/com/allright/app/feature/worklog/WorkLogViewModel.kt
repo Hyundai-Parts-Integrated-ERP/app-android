@@ -99,14 +99,17 @@ class WorkLogViewModel @Inject constructor(
         loadFirstPage()
     }
 
-    /** 기간을 고르면 오늘을 끝 날로 다시 정한다. "직접"은 시트만 열고, 고른 뒤에 [onCustomPeriodSelect]로 바뀐다. */
+    /**
+     * 기간을 고르면 오늘을 끝 날로 다시 정한다. "직접"은 시트만 열고, 고른 뒤에 [onCustomPeriodSelect]로 바뀐다.
+     * 같은 기간을 다시 눌러도 그사이 날짜가 바뀌었으면 오늘 기준으로 다시 부른다.
+     */
     fun onPeriodSelect(period: WorkLogPeriod) {
         if (period == WorkLogPeriod.CUSTOM) {
             onPeriodSheetOpen()
             return
         }
-        if (period == _uiState.value.period) return
         val today = LocalDate.now(clock)
+        if (period == _uiState.value.period && today == _uiState.value.today) return
         _uiState.update { it.copy(period = period, today = today, from = period.startDate(today), to = today) }
         searchJob?.cancel()
         loadFirstPage()
@@ -194,11 +197,22 @@ class WorkLogViewModel @Inject constructor(
         loadFirstPage()
     }
 
-    /** 당겨서 새로고침. 지금 목록은 두고 첫 페이지를 다시 부른다. */
+    /**
+     * 당겨서 새로고침. 지금 목록은 두고 첫 페이지를 다시 부른다.
+     * 화면을 켜 둔 채 날짜가 바뀌었으면 기간 버튼(오늘·7일·30일)의 날짜를 오늘 기준으로 다시 정한다. 직접 고른 기간은 그대로다.
+     */
     fun onRefresh() {
         if (_uiState.value.isRefreshing) return
         searchJob?.cancel()
-        _uiState.update { it.copy(isRefreshing = true) }
+        val today = LocalDate.now(clock)
+        _uiState.update {
+            val dated = if (it.period == WorkLogPeriod.CUSTOM) {
+                it.copy(today = today)
+            } else {
+                it.copy(today = today, from = it.period.startDate(today), to = today)
+            }
+            dated.copy(isRefreshing = true)
+        }
         loadFirstPage(showLoading = false)
     }
 
