@@ -2,12 +2,13 @@ package com.allright.app.core.ui
 
 import com.allright.app.core.model.StockMovement
 import com.allright.app.core.model.StockMovementType
+import com.allright.app.core.model.UsageReason
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-// 재고 이동을 화면 글자로 바꾼다. 홈 최근 활동과 재고 부품 상세가 함께 쓴다.
+// 재고 이동을 화면 글자로 바꾼다. 홈 최근 활동, 재고 부품 상세, 현장 출고, 내 작업 이력이 함께 쓴다.
 
 /** 이동 종류 이름. 예: "입고" */
 internal val StockMovementType.label: String
@@ -16,6 +17,15 @@ internal val StockMovementType.label: String
         StockMovementType.OUTBOUND -> "출고"
         StockMovementType.ADJUST -> "조정"
         StockMovementType.TRANSFER -> "이동"
+    }
+
+/** 현장 출고 사용 사유 이름. 예: "수리" */
+internal val UsageReason.label: String
+    get() = when (this) {
+        UsageReason.REPAIR -> "수리"
+        UsageReason.REPLACEMENT -> "교환"
+        UsageReason.INSPECTION -> "검사"
+        UsageReason.OTHER -> "기타"
     }
 
 /** 부호를 붙인 수량과 단위. 예: "+60 EA", "-4 SET". 단위를 모르면 숫자만 쓴다. */

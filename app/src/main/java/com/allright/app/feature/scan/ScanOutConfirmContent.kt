@@ -32,6 +32,7 @@ import com.allright.app.core.designsystem.theme.cardShadow
 import com.allright.app.core.model.Item
 import com.allright.app.core.model.Stock
 import com.allright.app.core.model.UsageReason
+import com.allright.app.core.ui.label
 
 /** 출고 확인 단계(피그마 "19 출고 확인", "21 출고 등록 확인"). */
 @Composable

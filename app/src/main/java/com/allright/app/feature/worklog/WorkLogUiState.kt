@@ -1,0 +1,125 @@
+package com.allright.app.feature.worklog
+
+import androidx.compose.runtime.Immutable
+import com.allright.app.core.model.MovementSource
+import com.allright.app.core.model.StockMovementType
+import com.allright.app.core.model.WorkLogEntry
+import com.allright.app.core.ui.label
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+
+/**
+ * M-WORKLOG 화면 상태.
+ *
+ * @property from 조회 시작일(포함)
+ * @property to 조회 끝 날(포함)
+ * @property isRefreshing 당겨서 새로고침 중이면 true. 목록은 그대로 두고 위쪽 표시만 돈다.
+ */
+data class WorkLogUiState(
+    val from: LocalDate,
+    val to: LocalDate,
+    val list: WorkLogListState = WorkLogListState.Loading,
+    val isRefreshing: Boolean = false,
+) {
+    /** 목록 위 줄. 예: "2026-11-16 ~ 2026-12-15 · 총 4건". 건수를 모르면 기간만 쓴다. */
+    val summaryText: String
+        get() {
+            val period = "$from ~ $to"
+            val list = list as? WorkLogListState.Success ?: return period
+            return "$period · 총 ${list.totalCount}건"
+        }
+}
+
+/** 작업 이력 목록. 다음 페이지는 [Success] 안에서 이어 붙인다. */
+sealed interface WorkLogListState {
+    data object Loading : WorkLogListState
+    data object Error : WorkLogListState
+
+    /**
+     * @property days 날짜별로 묶은 이력. 최신 날짜가 먼저다.
+     * @property totalCount 조건에 맞는 전체 건수(서버 `totalElements`)
+     * @property isLoadingMore 다음 페이지를 불러오는 중이면 true
+     * @property isLoadMoreFailed 다음 페이지를 못 받았으면 true. 목록 끝에 "다시 시도"를 둔다.
+     */
+    @Immutable
+    data class Success(
+        val days: List<WorkLogDay>,
+        val totalCount: Long,
+        val hasNext: Boolean,
+        val isLoadingMore: Boolean = false,
+        val isLoadMoreFailed: Boolean = false,
+    ) : WorkLogListState
+}
+
+/** 하루치 이력. [title]은 날짜 머리글이다. 예: "12월 15일 (월) · 오늘" */
+@Immutable
+data class WorkLogDay(
+    val date: LocalDate,
+    val title: String,
+    val items: List<WorkLogItem>,
+)
+
+/** 이력 카드 한 장에 그대로 쓰는 값. */
+@Immutable
+data class WorkLogItem(
+    val id: Long,
+    /** 예: "발주 도착 입고", "출고 · 수리" */
+    val title: String,
+    /** 예: "+10 EA", "-4 SET" */
+    val quantityText: String,
+    /** true면 재고가 늘어난 이동(입고 등)이다. */
+    val isIncrease: Boolean,
+    /** 예: "브레이크 패드 (후륜) · BRK-PAD-RR-001" */
+    val itemText: String,
+    /** 예: "14:02" */
+    val timeText: String,
+)
+
+private val TimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+/**
+ * 서버 시각을 기기 시간대 날짜로 묶는다. 서버가 최신순으로 주므로 순서는 그대로 둔다.
+ * 다음 페이지를 이어 붙여도 같은 날이면 한 묶음이 된다.
+ */
+internal fun List<WorkLogEntry>.groupByDay(today: LocalDate, zone: ZoneId): List<WorkLogDay> =
+    groupBy { it.occurredAt.atZoneSameInstant(zone).toLocalDate() }
+        .map { (date, entries) ->
+            WorkLogDay(
+                date = date,
+                title = date.dayTitle(today),
+                items = entries.map { it.toItem(zone) },
+            )
+        }
+
+/** 예: "12월 15일 (월) · 오늘", "12월 13일 (일)". 올해가 아니면 연도를 앞에 붙인다. */
+private fun LocalDate.dayTitle(today: LocalDate): String {
+    val weekday = dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.KOREAN)
+    val date = if (year == today.year) "${monthValue}월 ${dayOfMonth}일" else "${year}년 ${monthValue}월 ${dayOfMonth}일"
+    val relative = when (this) {
+        today -> " · 오늘"
+        today.minusDays(1) -> " · 어제"
+        else -> ""
+    }
+    return "$date ($weekday)$relative"
+}
+
+private fun WorkLogEntry.toItem(zone: ZoneId) = WorkLogItem(
+    id = id,
+    title = title,
+    quantityText = listOfNotNull("%+d".format(quantity), unit).joinToString(" "),
+    isIncrease = quantity > 0,
+    itemText = "$itemName · $sku",
+    timeText = occurredAt.atZoneSameInstant(zone).format(TimeFormatter),
+)
+
+/** 카드 제목. 발주로 들어온 입고는 "발주 도착 입고", 현장 출고는 사용 사유를 붙인다. */
+internal val WorkLogEntry.title: String
+    get() = when {
+        type == StockMovementType.INBOUND && (source == MovementSource.SALES_ORDER || source == MovementSource.PURCHASE_ORDER) -> "발주 도착 입고"
+        source == MovementSource.FIELD_INBOUND -> "현장 입고"
+        type == StockMovementType.ADJUST -> "재고 조정"
+        else -> listOfNotNull(type.label, usageReason?.label).joinToString(" · ")
+    }
