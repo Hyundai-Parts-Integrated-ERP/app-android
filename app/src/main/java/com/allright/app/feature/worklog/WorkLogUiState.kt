@@ -15,16 +15,20 @@ import java.util.Locale
  * M-WORKLOG 화면 상태.
  *
  * @property keyword 검색 칸 글자(부품 코드). 조회는 입력을 멈추고 잠시 뒤에 한다.
- * @property from 조회 시작일(포함). [period]를 고르면 오늘 기준으로 정한다.
+ * @property today 화면을 연 날. 기간 버튼의 끝 날이고, 기간 시트에서 이 날 뒤는 고를 수 없다.
+ * @property from 조회 시작일(포함). [period]를 고르면 오늘 기준으로 정하고, 직접 고르면 시트에서 정한다.
  * @property to 조회 끝 날(포함)
+ * @property isPeriodSheetOpen 기간 시트가 열려 있으면 true
  * @property isRefreshing 당겨서 새로고침 중이면 true. 목록은 그대로 두고 위쪽 표시만 돈다.
  */
 data class WorkLogUiState(
     val keyword: String = "",
     val type: WorkLogType = WorkLogType.ALL,
     val period: WorkLogPeriod = WorkLogPeriod.MONTH,
+    val today: LocalDate,
     val from: LocalDate,
     val to: LocalDate,
+    val isPeriodSheetOpen: Boolean = false,
     val list: WorkLogListState = WorkLogListState.Loading,
     val isRefreshing: Boolean = false,
 ) {
@@ -48,11 +52,29 @@ enum class WorkLogType(val label: String, val types: Set<StockMovementType>) {
     OUTBOUND("출고", setOf(StockMovementType.OUTBOUND)),
 }
 
-/** 기간 버튼. [days]는 오늘을 포함한 날 수다. 기본은 최근 30일이다. */
-enum class WorkLogPeriod(val label: String, val days: Long) {
+/**
+ * 기간 버튼. [days]는 오늘을 포함한 날 수다. 기본은 최근 30일이다.
+ * [CUSTOM]은 기간 시트에서 시작일과 종료일을 고른 것이라 [days]가 없다.
+ */
+enum class WorkLogPeriod(val label: String, val days: Long?) {
     TODAY("오늘", 1),
     WEEK("7일", 7),
     MONTH("30일", 30),
+    CUSTOM("직접", null),
+}
+
+/** 한 번에 볼 수 있는 가장 긴 기간(양 끝 날 포함). 서버도 넘으면 PERIOD_TOO_LONG으로 막는다. */
+internal const val MAX_PERIOD_DAYS = 365L
+
+/**
+ * 기간 시트에서 [date]를 눌렀을 때의 새 (시작일, 종료일).
+ * 시작일만 있으면 종료일을 채우고, 시작일보다 앞선 날이면 그날을 새 시작일로 한다.
+ * 아직 아무것도 없거나 둘 다 골랐으면 그날부터 다시 고른다. 같은 날을 두 번 누르면 하루다.
+ */
+internal fun pickPeriod(start: LocalDate?, end: LocalDate?, date: LocalDate): Pair<LocalDate, LocalDate?> = when {
+    start == null || end != null -> date to null
+    date < start -> date to null
+    else -> start to date
 }
 
 /** 작업 이력 목록. 다음 페이지는 [Success] 안에서 이어 붙인다. */

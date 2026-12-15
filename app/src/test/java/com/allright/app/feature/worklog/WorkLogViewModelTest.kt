@@ -125,6 +125,60 @@ class WorkLogViewModelTest {
     }
 
     @Test
+    fun `직접을 누르면 기간 시트만 열고 고르기 전에는 다시 부르지 않는다`() = runTest {
+        createViewModel()
+
+        viewModel.onPeriodSelect(WorkLogPeriod.CUSTOM)
+
+        assertTrue(state.isPeriodSheetOpen)
+        assertEquals(WorkLogPeriod.MONTH, state.period)
+        assertEquals(1, repository.calls.size)
+
+        viewModel.onPeriodSheetDismiss()
+
+        assertFalse(state.isPeriodSheetOpen)
+        assertEquals(WorkLogPeriod.MONTH, state.period)
+    }
+
+    @Test
+    fun `기간 시트에서 고르면 그 기간으로 첫 페이지부터 다시 부른다`() = runTest {
+        createViewModel()
+        viewModel.onPeriodSelect(WorkLogPeriod.CUSTOM)
+
+        viewModel.onCustomPeriodSelect(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 10))
+
+        val call = repository.calls.last()
+        assertEquals(LocalDate.of(2026, 12, 1), call.from)
+        assertEquals(LocalDate.of(2026, 12, 10), call.to)
+        assertEquals(0, call.page)
+        assertEquals(WorkLogPeriod.CUSTOM, state.period)
+        assertFalse(state.isPeriodSheetOpen)
+        assertTrue(state.isFiltered)
+
+        viewModel.onFilterClear()
+
+        assertEquals(WorkLogPeriod.MONTH, state.period)
+        assertEquals(LocalDate.of(2026, 11, 16), repository.calls.last().from)
+        assertEquals(LocalDate.of(2026, 12, 15), repository.calls.last().to)
+    }
+
+    @Test
+    fun `기간 시트는 시작일 다음 종료일 순서로 고른다`() {
+        val d1 = LocalDate.of(2026, 12, 1)
+        val d5 = LocalDate.of(2026, 12, 5)
+        val d10 = LocalDate.of(2026, 12, 10)
+
+        // 둘 다 골라 둔 상태에서 누르면 그날부터 다시 고른다.
+        assertEquals(d5 to null, pickPeriod(d1, d10, d5))
+        // 시작일만 있으면 종료일을 채운다.
+        assertEquals(d5 to d10, pickPeriod(d5, null, d10))
+        // 시작일보다 앞선 날이면 새 시작일이다.
+        assertEquals(d1 to null, pickPeriod(d5, null, d1))
+        // 같은 날을 두 번 누르면 하루다.
+        assertEquals(d5 to d5, pickPeriod(d5, null, d5))
+    }
+
+    @Test
     fun `날짜별로 묶고 오늘과 어제는 머리글에 붙인다`() = runTest {
         repository.pages += page(
             0,

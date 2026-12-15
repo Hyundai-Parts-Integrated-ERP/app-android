@@ -1,6 +1,7 @@
 package com.allright.app.feature.worklog
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,13 +9,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -25,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -45,7 +51,7 @@ import java.time.LocalDate
 
 /**
  * M-WORKLOG 내 작업 이력. 로그인한 사람이 처리한 입고·출고를 날짜별로 묶어 보여 준다.
- * 부품 코드, 기간, 구분(입고·출고)으로 거른다.
+ * 부품 코드, 기간, 구분(입고·출고)으로 거른다. 기간은 "직접"을 눌러 시트에서 고를 수도 있다.
  */
 @Composable
 fun WorkLogScreen(
@@ -59,6 +65,7 @@ fun WorkLogScreen(
         onBackClick = onBackClick,
         onKeywordChange = viewModel::onKeywordChange,
         onPeriodSelect = viewModel::onPeriodSelect,
+        onPeriodFieldClick = viewModel::onPeriodSheetOpen,
         onTypeSelect = viewModel::onTypeSelect,
         onFilterClear = viewModel::onFilterClear,
         onRetryClick = viewModel::onRetry,
@@ -66,6 +73,16 @@ fun WorkLogScreen(
         onLoadMore = viewModel::onLoadMore,
         onLoadMoreRetryClick = viewModel::onLoadMoreRetry,
     )
+
+    if (uiState.isPeriodSheetOpen) {
+        WorkLogPeriodSheet(
+            from = uiState.from,
+            to = uiState.to,
+            today = uiState.today,
+            onSelect = viewModel::onCustomPeriodSelect,
+            onDismiss = viewModel::onPeriodSheetDismiss,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,6 +92,7 @@ internal fun WorkLogContent(
     onBackClick: () -> Unit,
     onKeywordChange: (String) -> Unit,
     onPeriodSelect: (WorkLogPeriod) -> Unit,
+    onPeriodFieldClick: () -> Unit,
     onTypeSelect: (WorkLogType) -> Unit,
     onFilterClear: () -> Unit,
     onRetryClick: () -> Unit,
@@ -98,6 +116,9 @@ internal fun WorkLogContent(
                 selectedIndex = uiState.period.ordinal,
                 onSelect = { onPeriodSelect(WorkLogPeriod.entries[it]) },
             )
+            if (uiState.period == WorkLogPeriod.CUSTOM) {
+                PeriodField(text = "${uiState.from} ~ ${uiState.to}", onClick = onPeriodFieldClick)
+            }
         }
         Column(
             modifier = Modifier
@@ -152,6 +173,36 @@ internal fun WorkLogContent(
                 }
             }
         }
+    }
+}
+
+/** 직접 고른 기간 칸. 누르면 기간 시트를 다시 연다. */
+@Composable
+private fun PeriodField(text: String, onClick: () -> Unit) {
+    val colors = AllRightTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .cardShadow()
+            .clip(AllRightShapes.large)
+            .background(colors.surface)
+            .clickable(role = Role.Button, onClickLabel = "기간 바꾸기", onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.weight(1f),
+            style = AllRightTheme.typography.bodyMedium,
+            color = colors.text1,
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_down),
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = colors.text3,
+        )
     }
 }
 
@@ -311,13 +362,16 @@ private fun WorkLogContentPreview() {
     AllRightTheme {
         WorkLogContent(
             uiState = WorkLogUiState(
-                from = LocalDate.of(2026, 11, 16),
+                period = WorkLogPeriod.CUSTOM,
+                today = LocalDate.of(2026, 12, 15),
+                from = LocalDate.of(2026, 12, 1),
                 to = LocalDate.of(2026, 12, 15),
                 list = WorkLogListState.Success(days = PreviewDays, totalCount = 3, hasNext = false),
             ),
             onBackClick = {},
             onKeywordChange = {},
             onPeriodSelect = {},
+            onPeriodFieldClick = {},
             onTypeSelect = {},
             onFilterClear = {},
             onRetryClick = {},
@@ -337,6 +391,7 @@ private fun WorkLogContentEmptyPreview() {
                 keyword = "BAT",
                 type = WorkLogType.INBOUND,
                 period = WorkLogPeriod.TODAY,
+                today = LocalDate.of(2026, 12, 15),
                 from = LocalDate.of(2026, 12, 15),
                 to = LocalDate.of(2026, 12, 15),
                 list = WorkLogListState.Success(days = emptyList(), totalCount = 0, hasNext = false),
@@ -344,6 +399,7 @@ private fun WorkLogContentEmptyPreview() {
             onBackClick = {},
             onKeywordChange = {},
             onPeriodSelect = {},
+            onPeriodFieldClick = {},
             onTypeSelect = {},
             onFilterClear = {},
             onRetryClick = {},

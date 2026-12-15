@@ -29,6 +29,7 @@ const val WORK_LOG_SKU_KEY = "sku"
  * M-WORKLOG. 들어올 때 최근 30일 입고·출고 첫 페이지를 한 번 불러온다. 화면 회전에는 다시 부르지 않는다.
  * 재고 부품 상세에서 들어오면 그 부품 코드를 검색 칸에 넣고 부른다.
  * 검색어는 입력을 멈추고 300ms 뒤에, 구분 탭과 기간은 누르자마자 첫 페이지부터 다시 부른다.
+ * "직접"은 기간 시트를 열고, 시트에서 시작일과 종료일을 고른 뒤에 부른다.
  * 새로 부르면 이전 조회는 취소해서 늦게 끝난 결과가 화면을 덮지 않는다.
  */
 @HiltViewModel
@@ -42,6 +43,7 @@ class WorkLogViewModel @Inject constructor(
         LocalDate.now(clock).let { today ->
             WorkLogUiState(
                 keyword = savedStateHandle.get<String>(WORK_LOG_SKU_KEY).orEmpty(),
+                today = today,
                 from = WorkLogPeriod.MONTH.startDate(today),
                 to = today,
             )
@@ -89,11 +91,34 @@ class WorkLogViewModel @Inject constructor(
         loadFirstPage()
     }
 
-    /** 기간을 고르면 오늘을 끝 날로 다시 정한다. */
+    /** 기간을 고르면 오늘을 끝 날로 다시 정한다. "직접"은 시트만 열고, 고른 뒤에 [onCustomPeriodSelect]로 바뀐다. */
     fun onPeriodSelect(period: WorkLogPeriod) {
+        if (period == WorkLogPeriod.CUSTOM) {
+            onPeriodSheetOpen()
+            return
+        }
         if (period == _uiState.value.period) return
         val today = LocalDate.now(clock)
-        _uiState.update { it.copy(period = period, from = period.startDate(today), to = today) }
+        _uiState.update { it.copy(period = period, today = today, from = period.startDate(today), to = today) }
+        searchJob?.cancel()
+        loadFirstPage()
+    }
+
+    /** "직접"을 누르거나 기간 칸을 누르면 기간 시트를 연다. 자정을 넘겨 열 수도 있어 오늘을 다시 잰다. */
+    fun onPeriodSheetOpen() {
+        _uiState.update { it.copy(today = LocalDate.now(clock), isPeriodSheetOpen = true) }
+    }
+
+    /** 기간 시트를 고르지 않고 닫으면 기간은 그대로다. */
+    fun onPeriodSheetDismiss() {
+        _uiState.update { it.copy(isPeriodSheetOpen = false) }
+    }
+
+    /** 기간 시트에서 고른 기간으로 첫 페이지부터 다시 부른다. 고를 수 있는 날은 시트가 막는다. */
+    fun onCustomPeriodSelect(from: LocalDate, to: LocalDate) {
+        _uiState.update {
+            it.copy(period = WorkLogPeriod.CUSTOM, from = from, to = to, isPeriodSheetOpen = false)
+        }
         searchJob?.cancel()
         loadFirstPage()
     }
@@ -107,6 +132,7 @@ class WorkLogViewModel @Inject constructor(
                 keyword = "",
                 type = WorkLogType.ALL,
                 period = WorkLogPeriod.MONTH,
+                today = today,
                 from = WorkLogPeriod.MONTH.startDate(today),
                 to = today,
             )
@@ -204,5 +230,6 @@ class WorkLogViewModel @Inject constructor(
     }
 }
 
-/** 오늘을 포함해 [WorkLogPeriod.days]일이 되는 시작일. 예: 30일이면 29일 전 */
-private fun WorkLogPeriod.startDate(today: LocalDate): LocalDate = today.minusDays(days - 1)
+/** 오늘을 포함해 [WorkLogPeriod.days]일이 되는 시작일. 예: 30일이면 29일 전. 직접 고른 기간에는 쓰지 않는다. */
+private fun WorkLogPeriod.startDate(today: LocalDate): LocalDate =
+    today.minusDays(requireNotNull(days) { "직접 고른 기간은 시작일을 시트에서 정합니다." } - 1)
