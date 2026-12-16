@@ -18,9 +18,15 @@ data class NotificationUiState(
     val isRefreshing: Boolean = false,
     val message: String? = null,
 ) {
-    /** 불러온 알림 중 안 읽은 것이 있으면 true. 없으면 "모두 읽음"을 회색으로 둔다. */
+    /**
+     * 안 읽은 알림이 있을 수 있으면 true. 없으면 "모두 읽음"을 회색으로 둔다.
+     * 불러온 알림에 안 읽은 것이 있거나, 아직 안 불러온 다음 페이지(이전 알림)가 남아 있으면 true다.
+     */
     val hasUnread: Boolean
-        get() = (list as? NotificationListState.Success)?.groups.orEmpty().any { group -> group.items.any { !it.isRead } }
+        get() {
+            val list = list as? NotificationListState.Success ?: return false
+            return list.hasNext || list.groups.any { group -> group.items.any { !it.isRead } }
+        }
 }
 
 /** 알림 목록. 다음 페이지는 [Success] 안에서 이어 붙인다. */

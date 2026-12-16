@@ -249,6 +249,18 @@ class NotificationViewModelTest {
     }
 
     @Test
+    fun `다음 페이지가 남아 있으면 불러온 알림을 다 읽었어도 모두 읽음을 누를 수 있다`() = runTest {
+        // 최신 20개는 읽었지만 아직 안 불러온 이전 알림에 안 읽은 것이 있을 수 있다.
+        repository.pages += page(0, totalPages = 2, shipped(5, "2026-12-16T16:40+09:00", read = true))
+        createViewModel()
+
+        assertTrue(state.hasUnread)
+        viewModel.onReadAllClick()
+
+        assertEquals(1, repository.readAllCount)
+    }
+
+    @Test
     fun `누르면 갈 곳은 종류와 출처 번호로 정한다`() = runTest {
         repository.pages += page(
             0,

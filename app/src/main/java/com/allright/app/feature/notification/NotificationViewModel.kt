@@ -66,10 +66,13 @@ class NotificationViewModel @Inject constructor(
         }
     }
 
-    /** 상단바 "모두 읽음". 불러온 안 읽은 알림을 모두 읽음으로 바꾸고, 실패하면 되돌리고 안내한다. */
+    /**
+     * 상단바 "모두 읽음". 불러온 안 읽은 알림을 모두 읽음으로 바꾸고, 실패하면 되돌리고 안내한다.
+     * 서버는 아직 안 불러온 이전 알림까지 모두 읽음으로 바꾸므로, 다음 페이지가 남아 있으면 불러온 알림을 다 읽었어도 보낸다.
+     */
     fun onReadAllClick() {
+        if (!_uiState.value.hasUnread) return
         val unreadIds = notifications.filterNot { it.isRead }.map { it.id }.toSet()
-        if (unreadIds.isEmpty()) return
         setRead(unreadIds, isRead = true)
         viewModelScope.launch {
             try {
