@@ -44,13 +44,16 @@ class RemoteAuthRepository @Inject constructor(
     /**
      * 토큰 없이 로그인한 임시 비밀번호 계정이면 고른 "로그인 상태 유지" 값, 아니면 null.
      * 비밀번호를 바꾼 뒤 다시 로그인할 때 이 값으로 토큰을 저장한다.
+     * 토큰 알림을 받는 쪽은 다른 스레드에서 읽으므로 [Volatile]이다.
      */
+    @Volatile
     private var pendingKeepLoggedIn: Boolean? = null
 
     init {
         // refresh 토큰까지 만료돼 토큰이 지워지면 사용자도 지운다. 앱은 사용자가 없어진 것을 보고 처음 화면으로 간다.
+        // 토큰 없이 로그인한 임시 비밀번호 계정은 처음부터 토큰이 없어서, 이전 세션을 지운 알림이 늦게 와도 지우지 않는다.
         scope.launch {
-            tokenStore.tokens.collect { if (it == null) _currentUser.value = null }
+            tokenStore.tokens.collect { if (it == null && pendingKeepLoggedIn == null) _currentUser.value = null }
         }
     }
 
@@ -68,6 +71,8 @@ class RemoteAuthRepository @Inject constructor(
         if (accessToken == null || refreshToken == null) {
             // 임시 비밀번호 계정: 토큰이 없어 내 정보를 부를 수 없으니 로그인 응답의 사용자로 변경 화면에 들어간다.
             pendingKeepLoggedIn = keepLoggedIn
+            // 남아 있던 이전 세션(앱을 켤 때 서버에 닿지 못해 남은 토큰 등)을 지운다. 남기면 다음 실행에 그 계정으로 들어간다.
+            tokenStore.clear()
             val user = response.user.toUser()
             _currentUser.value = user
             return LoginResult(user = user, passwordChangeRequired = true)

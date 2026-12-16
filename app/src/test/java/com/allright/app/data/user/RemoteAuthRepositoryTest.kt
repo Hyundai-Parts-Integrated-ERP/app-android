@@ -13,6 +13,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import mockwebserver3.Dispatcher
@@ -396,6 +398,39 @@ class RemoteAuthRepositoryTest {
 
         assertNull(authorization)
         assertEquals(AuthTokens("access-2", "refresh-2"), tokenStore.tokens.value)
+    }
+
+    @Test
+    fun `토큰 없이 로그인하면 남아 있던 이전 세션을 지워 다음 실행에 그 계정으로 들어가지 않는다`() = runTest {
+        // 앱을 켤 때 서버에 닿지 못해 이전 사용자의 저장된 토큰이 남은 상태
+        tokenStore.save(OTHER_TOKENS, keepLoggedIn = true)
+        responses[LOGIN] = { ok(PENDING_LOGIN_BODY) }
+
+        repository.login("BR004", "temporary-1", keepLoggedIn = false)
+
+        assertNull(tokenStore.tokens.value)
+        assertNull(tokenStore.restore())
+        assertEquals("BR004", repository.currentUser.value?.employeeNumber)
+    }
+
+    @Test
+    fun `이전 세션을 지운 알림이 늦게 와도 토큰 없이 로그인한 사용자는 남는다`() = runTest {
+        tokenStore.save(OTHER_TOKENS, keepLoggedIn = true)
+        val json = NetworkModule.provideJson()
+        val baseUrl = server.url("/").toString()
+        val client = NetworkModule.createAuthenticatedClient(baseUrl, tokenStore, json)
+        // 토큰 알림을 받는 쪽이 로그인이 끝난 뒤에야 돈다.
+        val lateRepository = RemoteAuthRepository(
+            NetworkModule.createRetrofit(baseUrl, client, json).create(AuthApi::class.java),
+            tokenStore,
+            CoroutineScope(StandardTestDispatcher(testScheduler)),
+        )
+        responses[LOGIN] = { ok(PENDING_LOGIN_BODY) }
+
+        lateRepository.login("BR004", "temporary-1")
+        advanceUntilIdle()
+
+        assertEquals("BR004", lateRepository.currentUser.value?.employeeNumber)
     }
 
     @Test
