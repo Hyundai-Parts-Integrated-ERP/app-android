@@ -71,7 +71,12 @@ class FakeAuthRepository @Inject constructor() : AuthRepository {
             ?: throw ApiException(401, ErrorCode.UNAUTHENTICATED, "인증이 필요합니다.")
         val account = accounts.getValue(user.employeeNumber)
         if (account.password != currentPassword) {
-            throw ApiException(400, ErrorCode.INVALID_CURRENT_PASSWORD, "현재 비밀번호가 올바르지 않습니다.")
+            // 서버처럼 첫 로그인(초기 비밀번호 API)과 로그인한 사용자의 변경을 다른 코드로 답한다.
+            throw if (user.status == UserStatus.PENDING) {
+                ApiException(401, ErrorCode.INVALID_CREDENTIALS, "사번 또는 비밀번호가 올바르지 않습니다.")
+            } else {
+                ApiException(400, ErrorCode.INVALID_CURRENT_PASSWORD, "현재 비밀번호가 올바르지 않습니다.")
+            }
         }
         if (newPassword.length !in 8..64) {
             throw ApiException(
