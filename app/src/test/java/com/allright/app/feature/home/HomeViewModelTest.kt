@@ -3,6 +3,7 @@ package com.allright.app.feature.home
 import com.allright.app.core.model.FieldOutboundRequest
 import com.allright.app.core.model.FieldOutboundResult
 import com.allright.app.core.model.MobileSummary
+import com.allright.app.core.model.Notification
 import com.allright.app.core.model.Page
 import com.allright.app.core.model.Stock
 import com.allright.app.core.model.StockItemDetail
@@ -205,5 +206,9 @@ class HomeViewModelTest {
             callCount++
             return result()
         }
+
+        override suspend fun getNotifications(page: Int, size: Int): Page<Notification> = error("사용하지 않음")
+        override suspend fun markAsRead(id: Long) = error("사용하지 않음")
+        override suspend fun markAllAsRead() = error("사용하지 않음")
     }
 }

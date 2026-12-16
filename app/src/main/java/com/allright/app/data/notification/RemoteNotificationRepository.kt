@@ -1,10 +1,13 @@
 package com.allright.app.data.notification
 
+import com.allright.app.core.model.Notification
+import com.allright.app.core.model.Page
 import com.allright.app.core.network.apiCall
+import com.allright.app.core.network.toPage
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 서버의 알림을 읽는 [NotificationRepository]. */
+/** 서버의 알림을 읽고 읽음 처리하는 [NotificationRepository]. */
 @Singleton
 class RemoteNotificationRepository @Inject constructor(
     private val api: NotificationApi,
@@ -15,4 +18,13 @@ class RemoteNotificationRepository @Inject constructor(
         apiCall {
             api.getUnreadCount().unreadCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         }
+
+    override suspend fun getNotifications(page: Int, size: Int): Page<Notification> =
+        apiCall { api.getNotifications(page, size).toPage { it.toModel() } }
+
+    override suspend fun markAsRead(id: Long) =
+        apiCall { api.markAsRead(id) }
+
+    override suspend fun markAllAsRead() =
+        apiCall { api.markAllAsRead() }
 }
