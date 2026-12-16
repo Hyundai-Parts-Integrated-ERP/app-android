@@ -1,0 +1,204 @@
+package com.allright.app.feature.notification
+
+import com.allright.app.core.model.Notification
+import com.allright.app.core.model.NotificationSource
+import com.allright.app.core.model.Page
+import com.allright.app.core.network.ApiException
+import com.allright.app.core.network.ErrorCode
+import com.allright.app.data.notification.NotificationRepository
+import com.allright.app.testing.MainDispatcherRule
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class NotificationViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    /** 2026-12-17 (목) 14:00 (서울). 날짜가 바뀌는 경우를 보려고 시각을 옮길 수 있다. */
+    private val clock = MutableClock(Instant.parse("2026-12-17T05:00:00Z"), ZoneId.of("Asia/Seoul"))
+
+    private val repository = ScriptedNotificationRepository()
+
+    private lateinit var viewModel: NotificationViewModel
+    private val state get() = viewModel.uiState.value
+    private val list get() = state.list as NotificationListState.Success
+
+    private fun createViewModel() {
+        viewModel = NotificationViewModel(repository, clock)
+    }
+
+    @Test
+    fun `들어오면 첫 페이지를 불러 오늘·어제·이전으로 묶는다`() = runTest {
+        repository.pages += page(
+            0,
+            totalPages = 1,
+            stockLow(6, "2026-12-17T09:20+09:00", read = false),
+            shipped(5, "2026-12-16T16:40+09:00", read = false),
+            shipped(4, "2026-12-14T10:00+09:00", read = true),
+            shipped(3, "2025-12-30T10:00+09:00", read = true),
+        )
+
+        createViewModel()
+
+        assertEquals(listOf(0), repository.calls)
+        assertEquals(listOf("오늘", "어제", "이전"), list.groups.map { it.title })
+        val (today, yesterday, earlier) = list.groups
+        assertEquals("재고 · 09:20", today.items.single().metaText)
+        assertEquals("발주 · 16:40", yesterday.items.single().metaText)
+        assertEquals(listOf("발주 · 12월 14일", "발주 · 2025년 12월 30일"), earlier.items.map { it.metaText })
+        assertFalse(today.items.single().isRead)
+        assertTrue(earlier.items.first().isRead)
+        assertFalse(list.hasNext)
+    }
+
+    @Test
+    fun `본문은 문장마다 줄을 나누고 서버 줄바꿈은 그대로 둔다`() {
+        assertEquals(
+            "SO-2026-0003이 출고되었습니다.\n도착 시 입고를 확인해 주세요.",
+            "SO-2026-0003이 출고되었습니다. 도착 시 입고를 확인해 주세요.".toDisplayBody(),
+        )
+        assertEquals(
+            "배터리 12V 60Ah\n현재 5 EA · 안전재고 8 EA",
+            " 배터리 12V 60Ah \r\n\n현재 5 EA · 안전재고 8 EA".toDisplayBody(),
+        )
+        // 문장 끝("다.")이 아닌 마침표에서는 나누지 않는다.
+        assertEquals("엔진오일 0.5L 남음", "엔진오일 0.5L 남음".toDisplayBody())
+    }
+
+    @Test
+    fun `목록 끝에서 다음 페이지를 이어 붙이고 겹친 알림은 한 번만 둔다`() = runTest {
+        repository.pages += page(0, totalPages = 2, shipped(5, "2026-12-16T16:40+09:00"), shipped(4, "2026-12-10T10:00+09:00"))
+        // 첫 페이지 뒤에 새 알림이 와서 4번이 다음 페이지에도 온다.
+        repository.pages += page(1, totalPages = 2, shipped(4, "2026-12-10T10:00+09:00"), shipped(2, "2026-12-01T10:00+09:00"))
+        createViewModel()
+        assertTrue(list.hasNext)
+
+        viewModel.onLoadMore()
+
+        assertEquals(listOf(0, 1), repository.calls)
+        assertEquals(listOf("어제", "이전"), list.groups.map { it.title })
+        assertEquals(listOf(4L, 2L), list.groups[1].items.map { it.id })
+        assertFalse(list.hasNext)
+
+        viewModel.onLoadMore()
+        assertEquals("다음 페이지가 없으면 부르지 않는다", listOf(0, 1), repository.calls)
+    }
+
+    @Test
+    fun `첫 페이지를 못 받으면 오류를 보여 주고 다시 시도로 다시 부른다`() = runTest {
+        repository.pages += null
+        createViewModel()
+        assertEquals(NotificationListState.Error, state.list)
+
+        repository.pages += page(0, totalPages = 1, shipped(5, "2026-12-16T16:40+09:00"))
+        viewModel.onRetry()
+
+        assertEquals(listOf(0, 0), repository.calls)
+        assertEquals(1, list.groups.single().items.size)
+    }
+
+    @Test
+    fun `다음 페이지를 못 받으면 목록은 두고 끝에 다시 시도를 둔다`() = runTest {
+        repository.pages += page(0, totalPages = 2, shipped(5, "2026-12-16T16:40+09:00"))
+        repository.pages += null
+        createViewModel()
+
+        viewModel.onLoadMore()
+        assertTrue(list.isLoadMoreFailed)
+        assertEquals(1, list.groups.single().items.size)
+
+        viewModel.onLoadMore()
+        assertEquals("실패한 뒤에는 스크롤로 다시 부르지 않는다", listOf(0, 1), repository.calls)
+
+        repository.pages += page(1, totalPages = 2, shipped(4, "2026-12-10T10:00+09:00"))
+        viewModel.onLoadMoreRetry()
+
+        assertFalse(list.isLoadMoreFailed)
+        assertEquals(listOf(0, 1, 1), repository.calls)
+        assertEquals(listOf("어제", "이전"), list.groups.map { it.title })
+    }
+
+    @Test
+    fun `알림이 없으면 빈 목록이다`() = runTest {
+        createViewModel()
+
+        assertTrue(list.groups.isEmpty())
+    }
+
+    @Test
+    fun `자정을 넘겨 새로고침하면 오늘·어제 묶음을 다시 정한다`() = runTest {
+        repository.pages += page(0, totalPages = 1, stockLow(6, "2026-12-17T09:20+09:00"))
+        createViewModel()
+        assertEquals("오늘", list.groups.single().title)
+
+        clock.now = Instant.parse("2026-12-17T15:30:00Z") // 12-18 00:30 (서울)
+        repository.pages += page(0, totalPages = 1, stockLow(6, "2026-12-17T09:20+09:00"))
+        viewModel.onRefresh()
+
+        assertFalse(state.isRefreshing)
+        assertEquals("어제", list.groups.single().title)
+    }
+
+    private class MutableClock(var now: Instant, private val zone: ZoneId) : Clock() {
+        override fun getZone(): ZoneId = zone
+        override fun withZone(zone: ZoneId): Clock = MutableClock(now, zone)
+        override fun instant(): Instant = now
+    }
+
+    /** 부를 때마다 [pages]에서 하나씩 꺼낸다. null이면 서버 오류, 비어 있으면 빈 페이지다. */
+    private class ScriptedNotificationRepository : NotificationRepository {
+        val calls = mutableListOf<Int>()
+        val pages = ArrayDeque<Page<Notification>?>()
+
+        override suspend fun getNotifications(page: Int, size: Int): Page<Notification> {
+            calls += page
+            if (pages.isEmpty()) return page(page, totalPages = 0)
+            return pages.removeFirst() ?: throw ApiException(503, ErrorCode.SERVICE_UNAVAILABLE, "오류")
+        }
+
+        override suspend fun getUnreadCount(): Int = error("사용하지 않음")
+        override suspend fun markAsRead(id: Long) = error("사용하지 않음")
+        override suspend fun markAllAsRead() = error("사용하지 않음")
+    }
+
+    private companion object {
+        fun page(page: Int, totalPages: Int, vararg notifications: Notification) = Page(
+            content = notifications.toList(),
+            page = page,
+            size = 20,
+            totalElements = notifications.size.toLong(),
+            totalPages = totalPages,
+        )
+
+        fun shipped(id: Long, time: String, read: Boolean = false) = Notification(
+            id = id,
+            source = NotificationSource.SALES_ORDER,
+            title = "발주 출고",
+            body = "SO-2026-0003이 출고되었습니다. 도착 시 입고를 확인해 주세요.",
+            sourceNo = "SO-2026-0003",
+            isRead = read,
+            createdAt = OffsetDateTime.parse(time),
+        )
+
+        fun stockLow(id: Long, time: String, read: Boolean = false) = Notification(
+            id = id,
+            source = NotificationSource.STOCK,
+            title = "재고 부족",
+            body = "배터리 12V 60Ah\n현재 5 EA · 안전재고 8 EA",
+            sourceNo = "BAT-12V-60",
+            isRead = read,
+            createdAt = OffsetDateTime.parse(time),
+        )
+    }
+}

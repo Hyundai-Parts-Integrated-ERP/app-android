@@ -1,0 +1,19 @@
+<!-- 알림 그림: 노란 종. 알림이 없을 때와 모르는 종류의 알림에 쓴다. 색을 그대로 쓰므로 tint를 주지 않는다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 종 -->
+    <path
+        android:fillColor="#FFC23D"
+        android:pathData="M12,2.6Q13,2.6 13,3.6V4.1Q17.6,5 17.6,10.2V14.6L19.6,17.2Q20.1,18 19.2,18H4.8Q3.9,18 4.4,17.2L6.4,14.6V10.2Q6.4,5 11,4.1V3.6Q11,2.6 12,2.6Z" />
+    <!-- 빛 -->
+    <path
+        android:fillColor="#FFE08A"
+        android:pathData="M9,10.2Q9,7.4 11.2,6.6Q9.8,8.2 9.9,11.6H9Z" />
+    <!-- 추 -->
+    <path
+        android:fillColor="#E59A1F"
+        android:pathData="M9.6,19H14.4Q14.2,21.4 12,21.4Q9.8,21.4 9.6,19Z" />
+</vector>
