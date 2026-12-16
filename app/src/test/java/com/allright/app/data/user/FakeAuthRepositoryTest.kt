@@ -50,6 +50,24 @@ class FakeAuthRepositoryTest {
     }
 
     @Test
+    fun `첫 로그인 계정의 임시 비밀번호가 틀리면 서버처럼 INVALID_CREDENTIALS`() = runTest {
+        repository.login("BR004", FakeAuthRepository.TEMPORARY_PASSWORD)
+
+        val error = captureApiException { repository.changePassword("Wrong1234", "Newpass99") }
+
+        assertEquals(ErrorCode.INVALID_CREDENTIALS, error.code)
+    }
+
+    @Test
+    fun `활성 계정의 현재 비밀번호가 틀리면 INVALID_CURRENT_PASSWORD`() = runTest {
+        repository.login("BR002", "Allright1")
+
+        val error = captureApiException { repository.changePassword("Wrong1234", "Newpass99") }
+
+        assertEquals(ErrorCode.INVALID_CURRENT_PASSWORD, error.code)
+    }
+
+    @Test
     fun `새 비밀번호가 8자보다 짧으면 VALIDATION_ERROR`() = runTest {
         repository.login("BR002", "Allright1")
 

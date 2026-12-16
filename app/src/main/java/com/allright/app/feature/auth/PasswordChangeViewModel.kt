@@ -83,8 +83,14 @@ class PasswordChangeViewModel @Inject constructor(
 
     private fun PasswordChangeUiState.withError(e: ApiException): PasswordChangeUiState =
         when (e.code) {
-            ErrorCode.INVALID_CURRENT_PASSWORD ->
+            // 첫 로그인(초기 비밀번호 API)은 임시 비밀번호가 틀리면 INVALID_CREDENTIALS로 온다.
+            ErrorCode.INVALID_CURRENT_PASSWORD, ErrorCode.INVALID_CREDENTIALS ->
                 copy(isSubmitting = false, currentPasswordError = MESSAGE_CURRENT_PASSWORD_MISMATCH)
+            // 그사이 웹 등에서 이미 바꾼 계정. 임시 비밀번호로는 더 바꿀 수 없다.
+            ErrorCode.PASSWORD_CHANGE_NOT_REQUIRED ->
+                copy(isSubmitting = false, snackbarMessage = MESSAGE_ALREADY_CHANGED)
+            ErrorCode.ACCOUNT_SUSPENDED ->
+                copy(isSubmitting = false, snackbarMessage = MESSAGE_SUSPENDED)
             ErrorCode.SAME_AS_CURRENT_PASSWORD ->
                 copy(isSubmitting = false, violatedRules = setOf(PasswordRule.DifferentFromCurrent))
             // 서버의 길이 검사(8~64자). 앱이 먼저 막으므로 거의 오지 않는다.
@@ -105,6 +111,8 @@ class PasswordChangeViewModel @Inject constructor(
         // 팀 공통 에러 정책의 문구 형식(상황 + 할 일, 마침표)
         const val MESSAGE_CURRENT_PASSWORD_MISMATCH = "현재 비밀번호가 일치하지 않습니다."
         const val MESSAGE_POLICY_VIOLATION = "비밀번호 규칙에 맞지 않습니다. 조건을 확인해 주세요."
+        const val MESSAGE_ALREADY_CHANGED = "이미 비밀번호를 바꾼 계정입니다. 로그아웃한 뒤 새 비밀번호로 로그인해 주세요."
+        const val MESSAGE_SUSPENDED = "정지된 계정입니다. 관리자에게 문의해 주세요."
         const val MESSAGE_NETWORK = "서버에 연결할 수 없습니다. 네트워크를 확인해 주세요."
         const val MESSAGE_UNKNOWN = "일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요."
     }
