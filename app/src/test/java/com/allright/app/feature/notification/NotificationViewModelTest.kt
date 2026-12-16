@@ -7,7 +7,10 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.notification.NotificationRepository
 import com.allright.app.testing.MainDispatcherRule
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -219,6 +222,33 @@ class NotificationViewModelTest {
     }
 
     @Test
+    fun `재고 알림을 누르고 바로 화면이 닫혀도 읽음 요청은 끝까지 보낸다`() = runTest {
+        repository.pages += page(0, totalPages = 1, stockLow(6, "2026-12-17T09:20+09:00"))
+        repository.gate = CompletableDeferred()
+        createViewModel()
+
+        viewModel.onItemClick(6)
+        // 재고 탭으로 가면서 알림 화면이 닫히면 ViewModel의 범위가 취소된다.
+        viewModel.viewModelScope.cancel()
+        repository.gate!!.complete(Unit)
+
+        assertEquals(listOf(6L), repository.completedReadIds)
+    }
+
+    @Test
+    fun `모두 읽음을 누르고 바로 화면을 떠나도 끝까지 보낸다`() = runTest {
+        repository.pages += page(0, totalPages = 1, shipped(5, "2026-12-16T16:40+09:00"))
+        repository.gate = CompletableDeferred()
+        createViewModel()
+
+        viewModel.onReadAllClick()
+        viewModel.viewModelScope.cancel()
+        repository.gate!!.complete(Unit)
+
+        assertEquals(1, repository.completedReadAllCount)
+    }
+
+    @Test
     fun `누르면 갈 곳은 종류와 출처 번호로 정한다`() = runTest {
         repository.pages += page(
             0,
@@ -252,6 +282,11 @@ class NotificationViewModelTest {
         var failRead = false
         var failReadAll = false
 
+        /** 주면 읽음 요청이 이것을 기다린다. 기다린 뒤 끝난 요청만 아래에 남는다. */
+        var gate: CompletableDeferred<Unit>? = null
+        val completedReadIds = mutableListOf<Long>()
+        var completedReadAllCount = 0
+
         override suspend fun getNotifications(page: Int, size: Int): Page<Notification> {
             calls += page
             if (pages.isEmpty()) return page(page, totalPages = 0)
@@ -262,12 +297,16 @@ class NotificationViewModelTest {
 
         override suspend fun markAsRead(id: Long) {
             readIds += id
+            gate?.await()
             if (failRead) throw ApiException(503, ErrorCode.SERVICE_UNAVAILABLE, "오류")
+            completedReadIds += id
         }
 
         override suspend fun markAllAsRead() {
             readAllCount++
+            gate?.await()
             if (failReadAll) throw ApiException(503, ErrorCode.SERVICE_UNAVAILABLE, "오류")
+            completedReadAllCount++
         }
     }
 

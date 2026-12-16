@@ -8,11 +8,13 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.data.notification.NotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.LocalDate
 import javax.inject.Inject
@@ -22,6 +24,7 @@ import javax.inject.Inject
  * 목록 끝에 닿으면 다음 페이지를 이어 붙이고, 당겨서 새로고침하면 첫 페이지부터 다시 받는다.
  * 새로 부르면 이전 조회는 취소해서 늦게 끝난 결과가 화면을 덮지 않는다.
  * 읽음 처리는 화면부터 바꾸고 서버에 알린다. 서버가 실패하면 바꾼 알림만 안 읽음으로 되돌린다.
+ * 읽음 요청은 화면을 바로 떠나도(재고 탭으로 이동, 뒤로 가기) 끝까지 보낸다([NonCancellable]).
  */
 @HiltViewModel
 class NotificationViewModel @Inject constructor(
@@ -47,6 +50,7 @@ class NotificationViewModel @Inject constructor(
 
     /**
      * 알림을 누르면 읽음으로 바꾼다. 갈 화면이 있으면 화면이 이동은 따로 한다(읽음 결과를 기다리지 않는다).
+     * 재고 알림은 이동하면서 이 화면을 닫으므로, 요청이 취소되지 않게 끝까지 보낸다.
      * 이미 읽은 알림은 서버에 다시 알리지 않는다.
      */
     fun onItemClick(id: Long) {
@@ -55,7 +59,7 @@ class NotificationViewModel @Inject constructor(
         setRead(setOf(id), isRead = true)
         viewModelScope.launch {
             try {
-                notificationRepository.markAsRead(id)
+                withContext(NonCancellable) { notificationRepository.markAsRead(id) }
             } catch (e: ApiException) {
                 setRead(setOf(id), isRead = false)
             }
@@ -69,7 +73,7 @@ class NotificationViewModel @Inject constructor(
         setRead(unreadIds, isRead = true)
         viewModelScope.launch {
             try {
-                notificationRepository.markAllAsRead()
+                withContext(NonCancellable) { notificationRepository.markAllAsRead() }
             } catch (e: ApiException) {
                 setRead(unreadIds, isRead = false)
                 _uiState.update { it.copy(message = "모두 읽음으로 바꾸지 못했습니다") }
