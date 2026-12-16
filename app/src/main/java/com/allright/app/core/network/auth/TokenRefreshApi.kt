@@ -32,3 +32,4 @@ data class TokenResponse(
 
 internal const val LOGIN_PATH = "api/v1/user/auth/app/login"
 internal const val REFRESH_PATH = "api/v1/user/auth/app/refresh"
+internal const val INITIAL_PASSWORD_PATH = "api/v1/user/auth/initial-password"

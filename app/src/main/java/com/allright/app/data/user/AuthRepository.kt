@@ -13,6 +13,7 @@ interface AuthRepository {
 
     /**
      * `POST /api/v1/user/auth/app/login` (트래커 #1). 첫 로그인이면 `passwordChangeRequired`가 true다.
+     * 임시 비밀번호 계정은 서버가 토큰을 주지 않아, 로그인 응답의 사용자로만 비밀번호 변경 화면에 들어간다.
      *
      * @param keepLoggedIn "로그인 상태 유지". true면 앱을 다시 켜도 로그인된 채로 시작한다.
      */
@@ -24,7 +25,11 @@ interface AuthRepository {
      */
     suspend fun restoreSession(): LoginResult?
 
-    /** `PATCH /api/v1/user/users/me/password` (트래커 #2). 성공하면 계정이 ACTIVE가 된다. */
+    /**
+     * 비밀번호를 바꾸고 새 비밀번호로 다시 로그인한다. 성공하면 계정이 ACTIVE다.
+     * 토큰 없이 로그인한 임시 비밀번호 계정은 `POST /api/v1/user/auth/initial-password`,
+     * 로그인한 사용자는 `PATCH /api/v1/user/users/me/password` (트래커 #2)를 쓴다.
+     */
     suspend fun changePassword(currentPassword: String, newPassword: String)
 
     /** `POST /api/v1/user/auth/app/logout` (트래커 #12) */

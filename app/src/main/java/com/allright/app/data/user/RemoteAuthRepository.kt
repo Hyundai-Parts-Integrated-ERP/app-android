@@ -41,6 +41,12 @@ class RemoteAuthRepository @Inject constructor(
 
     private val authLock = Mutex()
 
+    /**
+     * 토큰 없이 로그인한 임시 비밀번호 계정이면 고른 "로그인 상태 유지" 값, 아니면 null.
+     * 비밀번호를 바꾼 뒤 다시 로그인할 때 이 값으로 토큰을 저장한다.
+     */
+    private var pendingKeepLoggedIn: Boolean? = null
+
     init {
         // refresh 토큰까지 만료돼 토큰이 지워지면 사용자도 지운다. 앱은 사용자가 없어진 것을 보고 처음 화면으로 간다.
         scope.launch {
@@ -57,7 +63,17 @@ class RemoteAuthRepository @Inject constructor(
 
     private suspend fun signIn(employeeNumber: String, password: String, keepLoggedIn: Boolean): LoginResult {
         val response = apiCall { api.login(LoginRequest(employeeNumber, password)) }
-        tokenStore.save(AuthTokens(response.accessToken, response.refreshToken), keepLoggedIn)
+        val accessToken = response.accessToken
+        val refreshToken = response.refreshToken
+        if (accessToken == null || refreshToken == null) {
+            // 임시 비밀번호 계정: 토큰이 없어 내 정보를 부를 수 없으니 로그인 응답의 사용자로 변경 화면에 들어간다.
+            pendingKeepLoggedIn = keepLoggedIn
+            val user = response.user.toUser()
+            _currentUser.value = user
+            return LoginResult(user = user, passwordChangeRequired = true)
+        }
+        pendingKeepLoggedIn = null
+        tokenStore.save(AuthTokens(accessToken, refreshToken), keepLoggedIn)
         val user = try {
             apiCall { api.me() }.toUser()
         } catch (e: ApiException) {
@@ -87,7 +103,8 @@ class RemoteAuthRepository @Inject constructor(
         }
 
     /**
-     * 서버는 비밀번호를 바꾸면 이 사용자의 refresh 토큰을 모두 폐기한다.
+     * 토큰 없이 로그인한 임시 비밀번호 계정은 초기 비밀번호 API로, 로그인한 사용자는 내 비밀번호 API로 바꾼다.
+     * 서버는 비밀번호를 바꾸면 이 사용자의 refresh 토큰을 모두 폐기한다(임시 비밀번호 계정은 처음부터 토큰이 없다).
      * 지금 access 토큰이 만료되면 재발급이 안 되므로 새 비밀번호로 바로 다시 로그인해 새 토큰을 받는다.
      * 다시 로그인하지 못하면 비밀번호는 이미 바뀐 것이라, 토큰을 지우고 로그인 화면에서 새 비밀번호로 들어오게 한다.
      *
@@ -97,11 +114,18 @@ class RemoteAuthRepository @Inject constructor(
     override suspend fun changePassword(currentPassword: String, newPassword: String) {
         authLock.withLock {
             val employeeNumber = _currentUser.value?.employeeNumber ?: throw unauthenticated()
-            apiCall { api.changePassword(ChangePasswordRequest(currentPassword, newPassword)) }
+            val initialKeepLoggedIn = pendingKeepLoggedIn
+            if (initialKeepLoggedIn != null) {
+                apiCall { api.changeInitialPassword(InitialPasswordRequest(employeeNumber, currentPassword, newPassword)) }
+            } else {
+                apiCall { api.changePassword(ChangePasswordRequest(currentPassword, newPassword)) }
+            }
+            val keepLoggedIn = initialKeepLoggedIn ?: tokenStore.keepLoggedIn
             withContext(NonCancellable) {
                 try {
-                    signIn(employeeNumber, newPassword, tokenStore.keepLoggedIn)
+                    signIn(employeeNumber, newPassword, keepLoggedIn)
                 } catch (e: ApiException) {
+                    pendingKeepLoggedIn = null
                     tokenStore.clear()
                     _currentUser.value = null
                     throw unauthenticated()
@@ -118,6 +142,7 @@ class RemoteAuthRepository @Inject constructor(
                 if (refreshToken != null) apiCall { api.logout(RefreshRequest(refreshToken)) }
             } finally {
                 withContext(NonCancellable) {
+                    pendingKeepLoggedIn = null
                     tokenStore.clear()
                     _currentUser.value = null
                 }
@@ -127,6 +152,18 @@ class RemoteAuthRepository @Inject constructor(
 }
 
 private fun unauthenticated() = ApiException(401, ErrorCode.UNAUTHENTICATED, "인증이 필요합니다.")
+
+/** 로그인 응답에는 근무 환경이 없다. 토큰 없이 로그인한 임시 비밀번호 계정만 쓴다. */
+private fun LoginUserResponse.toUser() = User(
+    employeeNumber = employeeNumber,
+    name = name,
+    role = role,
+    tenancyType = tenancyType,
+    tenancyCode = tenancyCode,
+    tenancyName = tenancyName.orEmpty(),
+    workContext = null,
+    status = status,
+)
 
 private fun MyInfoResponse.toUser() = User(
     employeeNumber = employeeNumber,

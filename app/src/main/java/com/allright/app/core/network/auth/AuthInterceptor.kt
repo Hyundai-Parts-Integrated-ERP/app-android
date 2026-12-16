@@ -20,9 +20,12 @@ class AuthInterceptor(
     }
 }
 
-/** 토큰 없이 보내는 요청. 만료된 토큰을 붙이면 Gateway가 로그인 요청까지 거절한다. */
+/**
+ * 토큰 없이 보내는 요청. 만료된 토큰을 붙이면 Gateway가 로그인 요청까지 거절한다.
+ * 초기 비밀번호 변경은 토큰을 받기 전에 부르므로 이전 세션의 토큰이 남아 있어도 붙이지 않는다.
+ */
 internal fun Request.isTokenFree(): Boolean =
-    url.encodedPath.let { it.endsWith(LOGIN_PATH) || it.endsWith(REFRESH_PATH) }
+    url.encodedPath.let { it.endsWith(LOGIN_PATH) || it.endsWith(REFRESH_PATH) || it.endsWith(INITIAL_PASSWORD_PATH) }
 
 internal fun Request.withSession(session: TokenSession): Request =
     newBuilder()
