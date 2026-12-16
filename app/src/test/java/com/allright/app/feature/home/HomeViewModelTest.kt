@@ -110,6 +110,35 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `홈이 다시 보이면 알림 수를 다시 받는다`() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.onResume() // 처음 보일 때는 init에서 이미 불렀다.
+        assertEquals(1, notificationRepository.callCount)
+
+        notificationRepository.result = { 1 } // 알림 화면에서 두 건을 읽고 돌아옴
+        viewModel.onResume()
+
+        assertEquals(2, notificationRepository.callCount)
+        assertEquals(1, viewModel.uiState.value.unreadNotificationCount)
+        assertEquals("요약은 다시 부르지 않는다", 1, inventoryRepository.callCount)
+    }
+
+    @Test
+    fun `알림 수를 다시 받다 실패하면 배지를 그대로 두고 다음에 다시 받는다`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onResume()
+
+        notificationRepository.result = { throw ApiException(503, "SERVICE_UNAVAILABLE", "일시적인 오류") }
+        viewModel.onResume()
+        assertEquals(3, viewModel.uiState.value.unreadNotificationCount)
+
+        notificationRepository.result = { 0 }
+        viewModel.onResume()
+        assertEquals(0, viewModel.uiState.value.unreadNotificationCount)
+    }
+
+    @Test
     fun `날짜가 바뀐 뒤 돌아오면 다시 조회하지 않고 오늘을 어제로 바꾼다`() = runTest {
         inventoryRepository.result = { summary(awaitingReceiptCount = 1, movementCount = 1) }
         val viewModel = createViewModel()
