@@ -217,7 +217,7 @@ internal fun WorkLogEntry.toDetail(today: LocalDate, zone: ZoneId): WorkLogDetai
 }
 
 /** 부호를 붙인 수량과 단위. 예: "+10 EA", "-4 SET". 단위를 모르면 숫자만 쓴다. */
-private val WorkLogEntry.quantityText: String
+internal val WorkLogEntry.quantityText: String
     get() = listOfNotNull("%+d".format(quantity), unit).joinToString(" ")
 
 /** 카드 제목. 발주로 들어온 입고는 "발주 도착 입고", 현장 출고는 사용 사유를 붙인다. */
