@@ -147,7 +147,7 @@ fun AllRightNavHost(
             MyScreen(
                 onWorkLogClick = { navController.navigate(WorkLogRoute()) },
                 onPasswordChangeClick = { navController.navigate(PasswordChangeRoute(isForced = false)) },
-                onLogoutClick = onLogout,
+                onLogout = onLogout,
             )
         }
     }

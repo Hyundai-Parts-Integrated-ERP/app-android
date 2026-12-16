@@ -1,6 +1,8 @@
 package com.allright.app.feature.my
 
 import androidx.compose.runtime.Immutable
+import com.allright.app.core.model.ClientType
+import com.allright.app.core.model.LoginHistory
 import com.allright.app.core.model.MyProfile
 import com.allright.app.core.model.User
 import com.allright.app.core.model.UserRole
@@ -20,6 +22,8 @@ import java.time.format.DateTimeFormatter
  * @property employeeText 예: "사번 BR002 · 정비사". 직책을 모르면 사번만
  * @property tenancyText 예: "서울 강남지점 · WH-BR-001"
  * @property passwordChangedText 비밀번호 변경 줄 아래 글자. 예: "마지막 변경: 2026-12-10". 모르면 null
+ * @property loginHistory null이면 최근 로그인 기록 시트가 닫혀 있다. 시트를 열 때 불러온다.
+ * @property isLogoutDialogOpen 로그아웃 확인 창이 열려 있으면 true
  */
 data class MyUiState(
     val name: String = "",
@@ -28,6 +32,8 @@ data class MyUiState(
     val tenancyText: String = "",
     val passwordChangedText: String? = null,
     val recentWork: RecentWorkState = RecentWorkState.Loading,
+    val loginHistory: LoginHistoryState? = null,
+    val isLogoutDialogOpen: Boolean = false,
 )
 
 /** 내 작업 이력 최근 5건 카드. */
@@ -53,6 +59,26 @@ data class RecentWorkItem(
     val isIncrease: Boolean,
     /** 예: "오늘 14:02", "5/21 16:40" */
     val timeText: String,
+)
+
+/** 최근 로그인 기록 시트. */
+sealed interface LoginHistoryState {
+    data object Loading : LoginHistoryState
+    data object Error : LoginHistoryState
+
+    @Immutable
+    data class Success(val items: List<LoginHistoryItem>) : LoginHistoryState
+}
+
+/** 로그인 기록 한 줄. */
+@Immutable
+data class LoginHistoryItem(
+    /** 예: "모바일 앱", "Chrome / macOS" */
+    val device: String,
+    /** 예: "앱", "웹" */
+    val clientLabel: String,
+    /** 예: "오늘 09:14 · 서울 강남지점" */
+    val caption: String,
 )
 
 private val DateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
@@ -87,6 +113,15 @@ internal fun WorkLogEntry.toRecentWorkItem(today: LocalDate, zone: ZoneId) = Rec
     quantityText = quantityText,
     isIncrease = quantity > 0,
     timeText = occurredAt.toRelativeTimeText(today, zone),
+)
+
+internal fun LoginHistory.toItem(today: LocalDate, zone: ZoneId) = LoginHistoryItem(
+    device = device,
+    clientLabel = when (clientType) {
+        ClientType.APP -> "앱"
+        ClientType.WEB -> "웹"
+    },
+    caption = listOfNotNull(loggedInAt.toRelativeTimeText(today, zone), tenancyName).joinToString(" · "),
 )
 
 /** 역할 이름. 서버 값 대신 화면에 쓰는 말이다. */

@@ -37,6 +37,7 @@ import com.allright.app.BuildConfig
 import com.allright.app.R
 import com.allright.app.core.designsystem.component.AllRightButton
 import com.allright.app.core.designsystem.component.AllRightButtonStyle
+import com.allright.app.core.designsystem.component.AllRightDialog
 import com.allright.app.core.designsystem.component.AllRightImageTile
 import com.allright.app.core.designsystem.component.AllRightTopBar
 import com.allright.app.core.designsystem.theme.AllRightShapes
@@ -52,7 +53,7 @@ import com.allright.app.feature.inventory.LoadingIndicator
 fun MyScreen(
     onWorkLogClick: () -> Unit,
     onPasswordChangeClick: () -> Unit,
-    onLogoutClick: () -> Unit,
+    onLogout: () -> Unit,
     viewModel: MyViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -69,8 +70,31 @@ fun MyScreen(
         onWorkLogClick = onWorkLogClick,
         onRecentWorkRetryClick = viewModel::onRecentWorkRetry,
         onPasswordChangeClick = onPasswordChangeClick,
-        onLogoutClick = onLogoutClick,
+        onLoginHistoryClick = viewModel::onLoginHistoryClick,
+        onLogoutClick = viewModel::onLogoutClick,
     )
+
+    uiState.loginHistory?.let { loginHistory ->
+        LoginHistorySheet(
+            state = loginHistory,
+            onDismiss = viewModel::onLoginHistoryDismiss,
+            onRetryClick = viewModel::onLoginHistoryRetry,
+        )
+    }
+    if (uiState.isLogoutDialogOpen) {
+        AllRightDialog(
+            title = "로그아웃하시겠습니까?",
+            message = "다시 사용하려면 사번으로 로그인해야 합니다.",
+            confirmText = "로그아웃",
+            dismissText = "취소",
+            confirmStyle = AllRightButtonStyle.DangerSolid,
+            onConfirm = {
+                viewModel.onLogoutDismiss()
+                onLogout()
+            },
+            onDismissRequest = viewModel::onLogoutDismiss,
+        )
+    }
 }
 
 @Composable
@@ -80,6 +104,7 @@ internal fun MyContent(
     onWorkLogClick: () -> Unit,
     onRecentWorkRetryClick: () -> Unit,
     onPasswordChangeClick: () -> Unit,
+    onLoginHistoryClick: () -> Unit,
     onLogoutClick: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -101,6 +126,17 @@ internal fun MyContent(
                     title = "비밀번호 변경",
                     caption = uiState.passwordChangedText,
                     onClick = onPasswordChangeClick,
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    thickness = 1.dp,
+                    color = AllRightTheme.colors.divider,
+                )
+                MenuRow(
+                    icon = R.drawable.ic_clock,
+                    title = "최근 로그인 기록",
+                    caption = "최근 5건",
+                    onClick = onLoginHistoryClick,
                 )
             }
             SectionTitle(title = "앱")
@@ -376,6 +412,7 @@ private fun MyContentPreview() {
             onWorkLogClick = {},
             onRecentWorkRetryClick = {},
             onPasswordChangeClick = {},
+            onLoginHistoryClick = {},
             onLogoutClick = {},
         )
     }

@@ -24,6 +24,7 @@ import javax.inject.Inject
  * M-MY. 들어올 때 내 정보와 내 작업 이력 최근 5건을 한 번씩 불러온다. 화면 회전에는 다시 부르지 않는다.
  * 다른 화면에서 돌아오면 내 정보만 다시 받는다(비밀번호를 바꾸고 오면 마지막 변경일이 달라진다).
  * 이 앱에서 재고가 바뀌면(출고 등) 최근 작업을 다시 부른다.
+ * 최근 로그인 기록은 시트를 열 때, 로그아웃은 확인 창을 거쳐서 한다.
  */
 @HiltViewModel
 class MyViewModel @Inject constructor(
@@ -39,6 +40,7 @@ class MyViewModel @Inject constructor(
 
     private var profileJob: Job? = null
     private var recentWorkJob: Job? = null
+    private var loginHistoryJob: Job? = null
 
     /** 처음 화면이 보일 때는 init에서 이미 불렀으니 다시 부르지 않는다. */
     private var hasResumed = false
@@ -63,6 +65,31 @@ class MyViewModel @Inject constructor(
     /** 최근 작업을 못 받았을 때 "다시 시도" */
     fun onRecentWorkRetry() {
         loadRecentWork()
+    }
+
+    /** 계정의 "최근 로그인 기록". 시트를 열고 그때 불러온다(열 때마다 새로 받는다). */
+    fun onLoginHistoryClick() {
+        loadLoginHistory()
+    }
+
+    fun onLoginHistoryRetry() {
+        loadLoginHistory()
+    }
+
+    /** 시트를 닫으면 불러오던 기록도 취소해서 늦게 온 결과가 시트를 다시 열지 않게 한다. */
+    fun onLoginHistoryDismiss() {
+        loginHistoryJob?.cancel()
+        loginHistoryJob = null
+        _uiState.update { it.copy(loginHistory = null) }
+    }
+
+    /** "로그아웃"을 누르면 바로 로그아웃하지 않고 확인 창을 연다. 확인하면 화면이 로그아웃을 부른다. */
+    fun onLogoutClick() {
+        _uiState.update { it.copy(isLogoutDialogOpen = true) }
+    }
+
+    fun onLogoutDismiss() {
+        _uiState.update { it.copy(isLogoutDialogOpen = false) }
     }
 
     /** 내 정보를 못 받으면 로그인 때 받은 정보를 그대로 둔다. 직책과 마지막 변경일만 빠진다. */
@@ -98,6 +125,22 @@ class MyViewModel @Inject constructor(
                 RecentWorkState.Error
             }
             _uiState.update { it.copy(recentWork = recentWork) }
+        }
+    }
+
+    private fun loadLoginHistory() {
+        loginHistoryJob?.cancel()
+        _uiState.update { it.copy(loginHistory = LoginHistoryState.Loading) }
+        loginHistoryJob = viewModelScope.launch {
+            val loginHistory = try {
+                val today = LocalDate.now(clock)
+                LoginHistoryState.Success(
+                    profileRepository.getLoginHistories().map { it.toItem(today, clock.zone) },
+                )
+            } catch (e: ApiException) {
+                LoginHistoryState.Error
+            }
+            _uiState.update { it.copy(loginHistory = loginHistory) }
         }
     }
 

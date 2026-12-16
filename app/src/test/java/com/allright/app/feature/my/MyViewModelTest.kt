@@ -1,5 +1,6 @@
 package com.allright.app.feature.my
 
+import com.allright.app.core.model.ClientType
 import com.allright.app.core.model.LoginHistory
 import com.allright.app.core.model.MovementSource
 import com.allright.app.core.model.MyProfile
@@ -19,7 +20,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.Clock
@@ -122,22 +125,70 @@ class MyViewModelTest {
     }
 
     @Test
+    fun `최근 로그인 기록은 시트를 열 때 불러오고 닫으면 지운다`() = runTest {
+        createViewModel()
+        assertNull(state.loginHistory)
+        assertEquals(0, profiles.historyCalls)
+
+        viewModel.onLoginHistoryClick()
+
+        val items = (state.loginHistory as LoginHistoryState.Success).items
+        assertEquals(listOf("모바일 앱", "Chrome / macOS"), items.map { it.device })
+        assertEquals(listOf("앱", "웹"), items.map { it.clientLabel })
+        assertEquals(listOf("오늘 09:14 · 서울 강남지점", "어제 18:02 · 서울 강남지점"), items.map { it.caption })
+
+        viewModel.onLoginHistoryDismiss()
+
+        assertNull(state.loginHistory)
+    }
+
+    @Test
+    fun `로그인 기록을 못 받으면 시트에 실패를 보여 주고 다시 시도하면 다시 부른다`() = runTest {
+        profiles.histories = null
+        createViewModel()
+        viewModel.onLoginHistoryClick()
+        assertEquals(LoginHistoryState.Error, state.loginHistory)
+
+        profiles.histories = emptyList()
+        viewModel.onLoginHistoryRetry()
+
+        assertEquals(LoginHistoryState.Success(emptyList()), state.loginHistory)
+        assertEquals(2, profiles.historyCalls)
+    }
+
+    @Test
+    fun `로그아웃은 확인 창을 먼저 연다`() = runTest {
+        createViewModel()
+
+        viewModel.onLogoutClick()
+        assertTrue(state.isLogoutDialogOpen)
+
+        viewModel.onLogoutDismiss()
+        assertFalse(state.isLogoutDialogOpen)
+    }
+
+    @Test
     fun `역할은 화면에 쓰는 말로 보여 준다`() {
         assertEquals("지점장", UserRole.BRANCH_MANAGER.label)
         assertEquals("본사 직원", UserRole.HQ_STAFF.label)
     }
 
-    /** [profile]이 null이면 실패한다. */
+    /** [profile]·[histories]가 null이면 실패한다. */
     private class ScriptedProfileRepository : ProfileRepository {
         var profile: MyProfile? = PROFILE
+        var histories: List<LoginHistory>? = HISTORIES
         var profileCalls = 0
+        var historyCalls = 0
 
         override suspend fun getMyProfile(): MyProfile {
             profileCalls++
             return profile ?: throw ApiException(503, ErrorCode.SERVICE_UNAVAILABLE, "오류")
         }
 
-        override suspend fun getLoginHistories(): List<LoginHistory> = emptyList()
+        override suspend fun getLoginHistories(): List<LoginHistory> {
+            historyCalls++
+            return histories ?: throw ApiException(503, ErrorCode.SERVICE_UNAVAILABLE, "오류")
+        }
     }
 
     /** 부른 조건을 남기고 [page]를 돌려준다. null이면 실패한다. */
@@ -169,6 +220,11 @@ class MyViewModelTest {
             tenancyName = "서울 강남지점",
             position = "정비사",
             passwordChangedAt = OffsetDateTime.parse("2026-12-09T23:30:00Z"),
+        )
+
+        val HISTORIES = listOf(
+            LoginHistory(OffsetDateTime.parse("2026-12-16T09:14+09:00"), ClientType.APP, "모바일 앱", "서울 강남지점"),
+            LoginHistory(OffsetDateTime.parse("2026-12-15T18:02+09:00"), ClientType.WEB, "Chrome / macOS", "서울 강남지점"),
         )
 
         fun page(vararg entries: WorkLogEntry) = Page(
