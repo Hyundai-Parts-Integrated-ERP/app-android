@@ -3,6 +3,7 @@ package com.allright.app.feature.notification
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,8 +34,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -44,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.allright.app.R
 import com.allright.app.core.designsystem.component.AllRightBackTopBar
 import com.allright.app.core.designsystem.component.AllRightImageTile
+import com.allright.app.core.designsystem.component.AllRightTopBarTextAction
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
@@ -54,17 +56,41 @@ import com.allright.app.feature.inventory.LoadingIndicator
 /**
  * M-NOTI 알림. 내 알림을 오늘·어제·이전으로 묶어 카드로 보여 준다(피그마 "MOBILE · M-NOTI 알림"을 내 작업 이력과 같은 카드 모양으로).
  * 종류 탭은 서버에 종류 조건이 없어 두지 않고, 카드의 그림과 "발주 · 16:40" 같은 글자로 종류를 알린다.
+ * 카드를 누르면 읽음으로 바꾸고, 발주 알림은 발주 상세로, 재고 알림은 재고 탭으로 간다.
+ *
+ * @param onOrderClick 발주 상세로 간다. 발주 번호를 받는다.
+ * @param onStockClick 재고 탭으로 간다.
+ * @param onShowMessage 화면 아래 안내(토스트)를 띄운다.
  */
 @Composable
 fun NotificationScreen(
     onBackClick: () -> Unit,
+    onOrderClick: (soNumber: String) -> Unit,
+    onStockClick: () -> Unit,
+    onShowMessage: (String) -> Unit,
     viewModel: NotificationViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    LaunchedEffect(uiState.message) {
+        uiState.message?.let {
+            onShowMessage(it)
+            viewModel.onMessageShown()
+        }
+    }
+
     NotificationContent(
         uiState = uiState,
         onBackClick = onBackClick,
+        onReadAllClick = viewModel::onReadAllClick,
+        onItemClick = { item ->
+            viewModel.onItemClick(item.id)
+            when (val destination = item.destination) {
+                is NotificationDestination.Order -> onOrderClick(destination.soNumber)
+                NotificationDestination.Stock -> onStockClick()
+                null -> Unit
+            }
+        },
         onRetryClick = viewModel::onRetry,
         onRefresh = viewModel::onRefresh,
         onLoadMore = viewModel::onLoadMore,
@@ -77,13 +103,17 @@ fun NotificationScreen(
 internal fun NotificationContent(
     uiState: NotificationUiState,
     onBackClick: () -> Unit,
+    onReadAllClick: () -> Unit,
+    onItemClick: (NotificationItem) -> Unit,
     onRetryClick: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onLoadMoreRetryClick: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        AllRightBackTopBar(title = "알림", onBackClick = onBackClick)
+        AllRightBackTopBar(title = "알림", onBackClick = onBackClick) {
+            AllRightTopBarTextAction(text = "모두 읽음", onClick = onReadAllClick, enabled = uiState.hasUnread)
+        }
         PullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = onRefresh,
@@ -107,6 +137,7 @@ internal fun NotificationContent(
                             isRefreshing = uiState.isRefreshing,
                             onLoadMore = onLoadMore,
                             onLoadMoreRetryClick = onLoadMoreRetryClick,
+                            onItemClick = onItemClick,
                         )
                     }
             }
@@ -175,6 +206,7 @@ private fun NotificationList(
     isRefreshing: Boolean,
     onLoadMore: () -> Unit,
     onLoadMoreRetryClick: () -> Unit,
+    onItemClick: (NotificationItem) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val isNearEnd by remember {
@@ -205,7 +237,7 @@ private fun NotificationList(
                 )
             }
             items(items = group.items, key = { it.id }) { item ->
-                NotificationCard(item = item)
+                NotificationCard(item = item, onClick = { onItemClick(item) })
             }
         }
         if (list.isLoadingMore || list.isLoadMoreFailed) {
@@ -236,7 +268,7 @@ private fun NotificationList(
  * 본문은 띄어쓰기 단위로 줄을 바꾼다(Android 13 이상. 그 아래에서는 글자 단위로 바뀐다).
  */
 @Composable
-private fun NotificationCard(item: NotificationItem, modifier: Modifier = Modifier) {
+private fun NotificationCard(item: NotificationItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AllRightTheme.colors
     val typography = AllRightTheme.typography
     Row(
@@ -245,7 +277,7 @@ private fun NotificationCard(item: NotificationItem, modifier: Modifier = Modifi
             .cardShadow()
             .clip(AllRightShapes.large)
             .background(colors.surface)
-            .semantics(mergeDescendants = true) {}
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -310,7 +342,7 @@ private val PreviewGroups = listOf(
     NotificationGroup(
         title = "오늘",
         items = listOf(
-            NotificationItem(6, NotificationSource.STOCK, "재고 부족", "배터리 12V 60Ah\n현재 5 EA · 안전재고 8 EA", "재고 · 09:20", false),
+            NotificationItem(6, NotificationSource.STOCK, "재고 부족", "배터리 12V 60Ah\n현재 5 EA · 안전재고 8 EA", "재고 · 09:20", false, NotificationDestination.Stock),
         ),
     ),
     NotificationGroup(
@@ -323,6 +355,7 @@ private val PreviewGroups = listOf(
                 "SO-2026-0003이 출고되었습니다.\n도착 시 입고를 확인해 주세요.",
                 "발주 · 16:40",
                 false,
+                NotificationDestination.Order("SO-2026-0003"),
             ),
         ),
     ),
@@ -336,6 +369,7 @@ private val PreviewGroups = listOf(
                 "SO-2026-0002가 출고되었습니다.\n도착 시 입고를 확인해 주세요.",
                 "발주 · 12월 14일",
                 true,
+                NotificationDestination.Order("SO-2026-0002"),
             ),
         ),
     ),
@@ -348,6 +382,8 @@ private fun NotificationContentPreview() {
         NotificationContent(
             uiState = NotificationUiState(list = NotificationListState.Success(groups = PreviewGroups, hasNext = false)),
             onBackClick = {},
+            onReadAllClick = {},
+            onItemClick = {},
             onRetryClick = {},
             onRefresh = {},
             onLoadMore = {},
@@ -363,6 +399,8 @@ private fun NotificationContentEmptyPreview() {
         NotificationContent(
             uiState = NotificationUiState(list = NotificationListState.Success(groups = emptyList(), hasNext = false)),
             onBackClick = {},
+            onReadAllClick = {},
+            onItemClick = {},
             onRetryClick = {},
             onRefresh = {},
             onLoadMore = {},

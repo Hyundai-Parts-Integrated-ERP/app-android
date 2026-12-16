@@ -16,6 +16,16 @@ fun NavController.navigateToTab(route: Any) {
 }
 
 /**
+ * 탭이 아닌 화면(알림 등)에서 하단 탭으로 갈 때. 홈 위의 화면을 저장하지 않고 닫은 뒤, 홈에서 탭을 누른 것처럼 간다.
+ * [navigateToTab]만 쓰면 지금 화면이 홈 아래에 저장돼, 나중에 홈 탭을 눌렀을 때 홈 위에 되살아난다.
+ * 홈에서 탭을 누른 것과 같은 순서로 가야, 나중에 홈 탭을 눌렀을 때 홈이 그대로 열린다. 가는 탭의 저장 상태는 되살린다.
+ */
+fun NavController.navigateToTabClosingCurrent(route: Any) {
+    popBackStack<HomeRoute>(inclusive = false)
+    navigateToTab(route)
+}
+
+/**
  * 지금까지의 화면을 모두 지우고 이동한다. 로그인·로그아웃처럼 뒤로 돌아가면 안 될 때 쓴다.
  * 탭을 옮길 때 저장해 둔 화면 상태도 함께 지운다. 남겨 두면 세션이 끝난 뒤 다른 사람이 로그인해 탭을 눌렀을 때 이전 사용자의 화면(ViewModel)이 되살아난다.
  */

@@ -21,6 +21,7 @@ import javax.inject.Inject
  * M-NOTI. 들어올 때 내 알림 첫 페이지를 한 번 불러온다. 화면 회전에는 다시 부르지 않는다.
  * 목록 끝에 닿으면 다음 페이지를 이어 붙이고, 당겨서 새로고침하면 첫 페이지부터 다시 받는다.
  * 새로 부르면 이전 조회는 취소해서 늦게 끝난 결과가 화면을 덮지 않는다.
+ * 읽음 처리는 화면부터 바꾸고 서버에 알린다. 서버가 실패하면 바꾼 알림만 안 읽음으로 되돌린다.
  */
 @HiltViewModel
 class NotificationViewModel @Inject constructor(
@@ -42,6 +43,42 @@ class NotificationViewModel @Inject constructor(
 
     init {
         loadFirstPage()
+    }
+
+    /**
+     * 알림을 누르면 읽음으로 바꾼다. 갈 화면이 있으면 화면이 이동은 따로 한다(읽음 결과를 기다리지 않는다).
+     * 이미 읽은 알림은 서버에 다시 알리지 않는다.
+     */
+    fun onItemClick(id: Long) {
+        val notification = notifications.firstOrNull { it.id == id } ?: return
+        if (notification.isRead) return
+        setRead(setOf(id), isRead = true)
+        viewModelScope.launch {
+            try {
+                notificationRepository.markAsRead(id)
+            } catch (e: ApiException) {
+                setRead(setOf(id), isRead = false)
+            }
+        }
+    }
+
+    /** 상단바 "모두 읽음". 불러온 안 읽은 알림을 모두 읽음으로 바꾸고, 실패하면 되돌리고 안내한다. */
+    fun onReadAllClick() {
+        val unreadIds = notifications.filterNot { it.isRead }.map { it.id }.toSet()
+        if (unreadIds.isEmpty()) return
+        setRead(unreadIds, isRead = true)
+        viewModelScope.launch {
+            try {
+                notificationRepository.markAllAsRead()
+            } catch (e: ApiException) {
+                setRead(unreadIds, isRead = false)
+                _uiState.update { it.copy(message = "모두 읽음으로 바꾸지 못했습니다") }
+            }
+        }
+    }
+
+    fun onMessageShown() {
+        _uiState.update { it.copy(message = null) }
     }
 
     /** 목록을 못 받았을 때 "다시 시도" */
@@ -106,6 +143,13 @@ class NotificationViewModel @Inject constructor(
         groups = notifications.groupByDay(LocalDate.now(clock), clock.zone),
         hasNext = page.hasNext,
     )
+
+    /** [ids] 알림의 읽음 여부를 바꾸고 목록을 다시 묶는다. 목록이 아직 없으면 화면은 그대로다. */
+    private fun setRead(ids: Set<Long>, isRead: Boolean) {
+        notifications = notifications.map { if (it.id in ids) it.copy(isRead = isRead) else it }
+        val groups = notifications.groupByDay(LocalDate.now(clock), clock.zone)
+        updateList { it.copy(groups = groups) }
+    }
 
     private fun updateList(transform: (NotificationListState.Success) -> NotificationListState.Success) {
         _uiState.update { state ->

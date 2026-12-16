@@ -150,6 +150,93 @@ class NotificationViewModelTest {
         assertEquals("어제", list.groups.single().title)
     }
 
+    @Test
+    fun `알림을 누르면 바로 읽음으로 바꾸고 서버에 알린다`() = runTest {
+        repository.pages += page(0, totalPages = 1, shipped(5, "2026-12-16T16:40+09:00"), stockLow(4, "2026-12-16T10:00+09:00"))
+        createViewModel()
+        assertTrue(state.hasUnread)
+
+        viewModel.onItemClick(5)
+
+        assertEquals(listOf(5L), repository.readIds)
+        val items = list.groups.single().items
+        assertTrue(items.first { it.id == 5L }.isRead)
+        assertFalse(items.first { it.id == 4L }.isRead)
+        assertTrue(state.hasUnread)
+
+        viewModel.onItemClick(5)
+        assertEquals("이미 읽은 알림은 다시 알리지 않는다", listOf(5L), repository.readIds)
+    }
+
+    @Test
+    fun `읽음 처리가 실패하면 안 읽음으로 되돌린다`() = runTest {
+        repository.pages += page(0, totalPages = 1, shipped(5, "2026-12-16T16:40+09:00"))
+        repository.failRead = true
+        createViewModel()
+
+        viewModel.onItemClick(5)
+
+        assertFalse(list.groups.single().items.single().isRead)
+        assertEquals(null, state.message)
+    }
+
+    @Test
+    fun `모두 읽음은 불러온 알림을 모두 읽음으로 바꾼다`() = runTest {
+        repository.pages += page(
+            0,
+            totalPages = 1,
+            shipped(5, "2026-12-16T16:40+09:00"),
+            stockLow(4, "2026-12-16T10:00+09:00"),
+            shipped(3, "2026-12-10T10:00+09:00", read = true),
+        )
+        createViewModel()
+
+        viewModel.onReadAllClick()
+
+        assertEquals(1, repository.readAllCount)
+        assertTrue(list.groups.flatMap { it.items }.all { it.isRead })
+        assertFalse(state.hasUnread)
+
+        viewModel.onReadAllClick()
+        assertEquals("안 읽은 알림이 없으면 부르지 않는다", 1, repository.readAllCount)
+    }
+
+    @Test
+    fun `모두 읽음이 실패하면 바꾼 알림만 되돌리고 안내한다`() = runTest {
+        repository.pages += page(0, totalPages = 1, shipped(5, "2026-12-16T16:40+09:00"), shipped(3, "2026-12-10T10:00+09:00", read = true))
+        repository.failReadAll = true
+        createViewModel()
+
+        viewModel.onReadAllClick()
+
+        val items = list.groups.flatMap { it.items }
+        assertFalse(items.first { it.id == 5L }.isRead)
+        assertTrue("원래 읽은 알림은 그대로", items.first { it.id == 3L }.isRead)
+        assertEquals("모두 읽음으로 바꾸지 못했습니다", state.message)
+
+        viewModel.onMessageShown()
+        assertEquals(null, state.message)
+    }
+
+    @Test
+    fun `누르면 갈 곳은 종류와 출처 번호로 정한다`() = runTest {
+        repository.pages += page(
+            0,
+            totalPages = 1,
+            shipped(5, "2026-12-17T10:00+09:00"),
+            shipped(4, "2026-12-17T09:00+09:00").copy(sourceNo = null),
+            stockLow(3, "2026-12-17T08:00+09:00"),
+            shipped(2, "2026-12-17T07:00+09:00").copy(source = NotificationSource.PURCHASE_ORDER, sourceNo = "PO-2026-0001"),
+        )
+        createViewModel()
+
+        val destinations = list.groups.single().items.associate { it.id to it.destination }
+        assertEquals(NotificationDestination.Order("SO-2026-0003"), destinations[5])
+        assertEquals(null, destinations[4])
+        assertEquals(NotificationDestination.Stock, destinations[3])
+        assertEquals("구매 발주는 앱에 화면이 없다", null, destinations[2])
+    }
+
     private class MutableClock(var now: Instant, private val zone: ZoneId) : Clock() {
         override fun getZone(): ZoneId = zone
         override fun withZone(zone: ZoneId): Clock = MutableClock(now, zone)
@@ -160,6 +247,10 @@ class NotificationViewModelTest {
     private class ScriptedNotificationRepository : NotificationRepository {
         val calls = mutableListOf<Int>()
         val pages = ArrayDeque<Page<Notification>?>()
+        val readIds = mutableListOf<Long>()
+        var readAllCount = 0
+        var failRead = false
+        var failReadAll = false
 
         override suspend fun getNotifications(page: Int, size: Int): Page<Notification> {
             calls += page
@@ -168,8 +259,16 @@ class NotificationViewModelTest {
         }
 
         override suspend fun getUnreadCount(): Int = error("사용하지 않음")
-        override suspend fun markAsRead(id: Long) = error("사용하지 않음")
-        override suspend fun markAllAsRead() = error("사용하지 않음")
+
+        override suspend fun markAsRead(id: Long) {
+            readIds += id
+            if (failRead) throw ApiException(503, ErrorCode.SERVICE_UNAVAILABLE, "오류")
+        }
+
+        override suspend fun markAllAsRead() {
+            readAllCount++
+            if (failReadAll) throw ApiException(503, ErrorCode.SERVICE_UNAVAILABLE, "오류")
+        }
     }
 
     private companion object {

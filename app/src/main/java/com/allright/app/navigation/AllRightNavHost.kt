@@ -90,7 +90,12 @@ fun AllRightNavHost(
             )
         }
         composable<NotificationRoute> {
-            NotificationScreen(onBackClick = { navController.popBackStack() })
+            NotificationScreen(
+                onBackClick = { navController.popBackStack() },
+                onOrderClick = { soNumber -> navController.navigate(OrderDetailRoute(soNumber)) },
+                onStockClick = { navController.navigateToTabClosingCurrent(InventoryRoute) },
+                onShowMessage = onShowMessage,
+            )
         }
         composable<ScanInRoute> {
             ScanInScreen(

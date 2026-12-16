@@ -11,11 +11,17 @@ import java.time.format.DateTimeFormatter
  * M-NOTI 화면 상태.
  *
  * @property isRefreshing 당겨서 새로고침 중이면 true. 목록은 그대로 두고 위쪽 표시만 돈다.
+ * @property message 화면 아래에 한 번 띄울 안내(토스트). 띄운 뒤에는 null로 돌린다.
  */
 data class NotificationUiState(
     val list: NotificationListState = NotificationListState.Loading,
     val isRefreshing: Boolean = false,
-)
+    val message: String? = null,
+) {
+    /** 불러온 알림 중 안 읽은 것이 있으면 true. 없으면 "모두 읽음"을 회색으로 둔다. */
+    val hasUnread: Boolean
+        get() = (list as? NotificationListState.Success)?.groups.orEmpty().any { group -> group.items.any { !it.isRead } }
+}
 
 /** 알림 목록. 다음 페이지는 [Success] 안에서 이어 붙인다. */
 sealed interface NotificationListState {
@@ -54,7 +60,18 @@ data class NotificationItem(
     /** 예: "재고 · 09:20", "발주 · 12월 14일" */
     val metaText: String,
     val isRead: Boolean,
+    /** 누르면 갈 화면. null이면 읽음 처리만 한다. */
+    val destination: NotificationDestination?,
 )
+
+/** 알림을 눌렀을 때 갈 화면. */
+sealed interface NotificationDestination {
+    /** 발주 상세. 판매 발주 알림에 발주 번호가 있을 때 */
+    data class Order(val soNumber: String) : NotificationDestination
+
+    /** 재고 탭. 재고 알림의 출처 번호가 무엇인지(부품 코드 등) 아직 정해지지 않아 목록으로 보낸다. */
+    data object Stock : NotificationDestination
+}
 
 /** 카드의 종류 글자. 서버에 새 종류가 생겨 앱이 모르면 "알림"이라고 쓴다. */
 internal val NotificationSource.label: String
@@ -108,8 +125,17 @@ private fun Notification.toItem(group: DayGroup, today: LocalDate, zone: ZoneId)
         body = body.toDisplayBody(),
         metaText = "${source.label} · $whenText",
         isRead = isRead,
+        destination = destination,
     )
 }
+
+/** 구매 발주는 본사 업무라 앱에 화면이 없고, 모르는 종류도 갈 곳이 없다. */
+private val Notification.destination: NotificationDestination?
+    get() = when (source) {
+        NotificationSource.SALES_ORDER -> sourceNo?.let { NotificationDestination.Order(it) }
+        NotificationSource.STOCK -> NotificationDestination.Stock
+        NotificationSource.PURCHASE_ORDER, NotificationSource.UNKNOWN -> null
+    }
 
 /**
  * 서버 본문을 화면에 쓸 모양으로 바꾼다. 문장이 끝나는 "다." 뒤의 띄어쓰기는 줄바꿈으로 바꿔 한 줄에 한 문장씩 보이게 하고,
