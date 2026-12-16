@@ -34,6 +34,10 @@ interface AuthApi {
     @PATCH("api/v1/user/users/me/password")
     suspend fun changePassword(@Body body: ChangePasswordRequest)
 
+    /** 마이 화면의 최근 로그인 5건. 최신순이고 페이지 없이 배열로 온다. */
+    @GET("api/v1/user/users/me/login-histories")
+    suspend fun loginHistories(): List<LoginHistoryResponse>
+
     /** 트래커 #12. 204. Gateway가 토큰을 검사하므로 access 토큰이 살아 있어야 한다. */
     @POST("api/v1/user/auth/app/logout")
     suspend fun logout(@Body body: RefreshRequest)
@@ -70,7 +74,10 @@ data class LoginUserResponse(
     val status: UserStatus,
 )
 
-/** `GET /users/me`. 이메일·직책·마지막 로그인 시각 등도 오지만 앱이 쓰는 것만 받는다. */
+/**
+ * `GET /users/me`. 이메일·마지막 로그인 시각 등도 오지만 앱이 쓰는 것만 받는다.
+ * [position]·[passwordChangedAt]은 마이 화면만 쓴다([toProfile]).
+ */
 @Serializable
 data class MyInfoResponse(
     val employeeNumber: String,
@@ -81,6 +88,8 @@ data class MyInfoResponse(
     val tenancyName: String? = null,
     val workContext: WorkContext? = null,
     val status: UserStatus,
+    val position: String? = null,
+    val passwordChangedAt: String? = null,
 )
 
 /** `currentPassword`에는 관리자에게 받은 임시 비밀번호를 보낸다. */

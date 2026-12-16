@@ -12,6 +12,7 @@ import com.allright.app.feature.auth.LoginScreen
 import com.allright.app.feature.auth.PasswordChangeScreen
 import com.allright.app.feature.home.HomeScreen
 import com.allright.app.feature.inventory.InventoryScreen
+import com.allright.app.feature.my.MyScreen
 import com.allright.app.feature.order.OrderDetailScreen
 import com.allright.app.feature.order.OrderFilter
 import com.allright.app.feature.order.OrderListScreen
@@ -143,16 +144,10 @@ fun AllRightNavHost(
             WorkLogScreen(onBackClick = { navController.popBackStack() })
         }
         composable<MyRoute> {
-            PlaceholderScreen(
-                screenId = "M-MY",
-                title = "마이",
-                actions = listOf(
-                    PlaceholderAction("내 작업 이력") { navController.navigate(WorkLogRoute()) },
-                    PlaceholderAction("비밀번호 변경") {
-                        navController.navigate(PasswordChangeRoute(isForced = false))
-                    },
-                    PlaceholderAction("로그아웃", onLogout),
-                ),
+            MyScreen(
+                onWorkLogClick = { navController.navigate(WorkLogRoute()) },
+                onPasswordChangeClick = { navController.navigate(PasswordChangeRoute(isForced = false)) },
+                onLogout = onLogout,
             )
         }
     }

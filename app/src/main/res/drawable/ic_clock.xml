@@ -1,0 +1,25 @@
+<!-- 로그인 기록 그림: 파란 테두리 시계. 색을 그대로 쓰므로 tint를 주지 않는다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 테두리 -->
+    <path
+        android:fillColor="#2386F7"
+        android:pathData="M2.5,12A9.5,9.5 0 1,0 21.5,12A9.5,9.5 0 1,0 2.5,12Z" />
+    <!-- 시계판 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M4.7,12A7.3,7.3 0 1,0 19.3,12A7.3,7.3 0 1,0 4.7,12Z" />
+    <!-- 바늘 -->
+    <path
+        android:strokeColor="#2386F7"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M12,7.6V12L15.2,14" />
+    <path
+        android:fillColor="#2386F7"
+        android:pathData="M11,12A1,1 0 1,0 13,12A1,1 0 1,0 11,12Z" />
+</vector>
