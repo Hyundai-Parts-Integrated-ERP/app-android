@@ -27,6 +27,9 @@ enum class AllRightBadgeStyle {
 
     /** 파란 글자, 흰 바탕에 파란 테두리 (승인 대기) */
     Outline,
+
+    /** 갈색 글자, 연한 노란 바탕 (지연) */
+    Warning,
 }
 
 /** 상태를 짧게 보여 주는 작은 표. */
@@ -42,6 +45,7 @@ fun AllRightBadge(
         AllRightBadgeStyle.Danger -> colors.redTint to colors.red
         AllRightBadgeStyle.Neutral -> colors.secondary to colors.text3
         AllRightBadgeStyle.Outline -> colors.surface to colors.main
+        AllRightBadgeStyle.Warning -> colors.amberTint to colors.amber
     }
     val borderColor = if (style == AllRightBadgeStyle.Outline) colors.mainDisabled else Color.Transparent
 
@@ -69,6 +73,7 @@ private fun AllRightBadgePreview() {
             AllRightBadge(text = "없음", style = AllRightBadgeStyle.Danger)
             AllRightBadge(text = "정상", style = AllRightBadgeStyle.Neutral)
             AllRightBadge(text = "승인 대기", style = AllRightBadgeStyle.Outline)
+            AllRightBadge(text = "지연", style = AllRightBadgeStyle.Warning)
         }
     }
 }

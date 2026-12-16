@@ -7,11 +7,11 @@ import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderCounts
 import com.allright.app.core.model.SalesOrderCreateRequest
 import com.allright.app.core.model.SalesOrderLine
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
 import com.allright.app.core.model.TenancyType
 import com.allright.app.core.model.User
-import com.allright.app.core.model.UserRole
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.FakeInventoryRepository
@@ -31,14 +31,16 @@ import javax.inject.Singleton
  * 시드 발주 4건(값은 시드 그대로)에 화면 확인용 반려·취소 발주를 더했다.
  * 도착을 확정하면 재고 목업의 지점 재고를 늘린다. 앱을 다시 켜면 처음으로 돌아간다.
  *
- * | 발주 | 상태 | 요청자 | 부품 |
- * |---|---|---|---|
- * | SO-2026-0001 | 입고 완료 | BR003 | 오일필터 50, 에어필터 30, 와이퍼 20 |
- * | SO-2026-0002 | 입고 대기 | BR003 | 브레이크 패드 (후륜) 15 SET, 브레이크 액 10 EA |
- * | SO-2026-0003 | 입고 대기 | BR002 | 배터리 60Ah 10 EA, 브레이크 패드 (전륜) 8 SET |
- * | SO-2026-0004 | 승인 대기 | BR003 | 엔진오일 5W-30 1L 30 EA |
- * | SO-2026-0007 | 반려 | BR002 | 엔진오일 5W-30 1L 20 EA, 브레이크 디스크 (전륜) 10 EA |
- * | SO-2026-0008 | 취소 | BR002 | 워셔액 2L 10 EA |
+ * | 발주 | 상태 | 요청자 | 긴급도 | 도착 희망일 | 부품 |
+ * |---|---|---|---|---|---|
+ * | SO-2026-0001 | 입고 완료 | BR003 | 일반 | 04-25 | 오일필터 50, 에어필터 30, 와이퍼 20 |
+ * | SO-2026-0002 | 입고 대기 | BR003 | 일반 | 05-20 | 브레이크 패드 (후륜) 15 SET, 브레이크 액 10 EA |
+ * | SO-2026-0003 | 입고 대기 | BR002 | 일반 | 05-26 | 배터리 60Ah 10 EA, 브레이크 패드 (전륜) 8 SET |
+ * | SO-2026-0004 | 승인 대기 | BR003 | 긴급 | 06-01 | 엔진오일 5W-30 1L 30 EA |
+ * | SO-2026-0007 | 반려 | BR002 | 긴급 | 05-26 | 엔진오일 5W-30 1L 20 EA, 브레이크 디스크 (전륜) 10 EA |
+ * | SO-2026-0008 | 취소 | BR002 | 일반 | 05-28 | 워셔액 2L 10 EA |
+ *
+ * 긴급도와 도착 희망일은 시드에 없어 목업 값이다. 입고 대기 발주는 희망일이 지나 "지연"으로 보인다.
  *
  * 시드의 SO-2026-0005·0006은 다른 지점 발주라 넣지 않았다. 새 요청은 SO-2026-0009부터 번호를 붙인다.
  */
@@ -61,12 +63,16 @@ class FakeSalesOrderRepository @Inject constructor(
     private val _orderChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val orderChanges: Flow<Unit> = _orderChanges.asSharedFlow()
 
+    /** 목업은 취소·입고 확인을 메모리에서 처리한다. */
+    override val supportsCancel: Boolean = true
+    override val supportsReceive: Boolean = true
+
     override suspend fun getArrivalWaitingOrders(sku: String): List<SalesOrderSummary> {
         delay(FAKE_DELAY_MILLIS)
         return orders.values
             .filter { order -> order.status == SalesOrderStatus.ARRIVAL_WAITING && order.lines.any { it.sku == sku } }
             .sortedWith(compareBy<SalesOrder> { it.requestedAt }.thenBy { it.soNumber })
-            .map { it.toSummary() }
+            .map { it.toSummary(LocalDate.now(clock)) }
     }
 
     override suspend fun getOrders(
@@ -89,7 +95,7 @@ class FakeSalesOrderRepository @Inject constructor(
             // 요청일은 날짜만 있어서 같은 날이면 나중 번호를 앞에 둔다.
             .sortedWith(compareByDescending<SalesOrder> { it.requestedAt }.thenByDescending { it.soNumber })
         return Page(
-            content = matched.drop(page * size).take(size).map { it.toSummary() },
+            content = matched.drop(page * size).take(size).map { it.toSummary(LocalDate.now(clock)) },
             page = page,
             size = size,
             totalElements = matched.size.toLong(),
@@ -122,9 +128,12 @@ class FakeSalesOrderRepository @Inject constructor(
             throw ApiException(403, ErrorCode.FORBIDDEN, "권한이 없습니다.")
         }
         val skus = request.lines.map { it.sku }
-        // 서버는 빈 줄, 1보다 작은 수량, 200자 넘는 비고를 막는다. 같은 부품 두 줄도 목업에서는 막는다.
+        val today = LocalDate.now(clock)
+        // 서버는 빈 줄, 1보다 작은 수량, 200자 넘는 비고, 오늘~60일 뒤를 벗어난 희망일을 막는다.
+        // 같은 부품 두 줄도 목업에서는 막는다.
         if (request.lines.isEmpty() || request.lines.any { it.quantity < 1 } ||
-            (request.note?.length ?: 0) > MAX_NOTE_LENGTH || skus.toSet().size != skus.size
+            (request.note?.length ?: 0) > MAX_NOTE_LENGTH || skus.toSet().size != skus.size ||
+            request.desiredDate.isBefore(today) || request.desiredDate.isAfter(today.plusDays(MAX_DESIRED_DAYS))
         ) {
             throw ApiException(400, ErrorCode.VALIDATION_ERROR, "입력값을 확인해 주세요.")
         }
@@ -137,9 +146,11 @@ class FakeSalesOrderRepository @Inject constructor(
         val order = SalesOrder(
             soNumber = "SO-2026-%04d".format(nextOrderNumber++),
             status = SalesOrderStatus.REQUESTED,
+            priority = request.priority,
             fromWarehouseCode = SUPPLY_WAREHOUSE_CODE,
             toWarehouseCode = BRANCH_WAREHOUSE_CODE,
-            requestedAt = LocalDate.now(clock),
+            requestedAt = today,
+            desiredDate = request.desiredDate,
             approvedAt = null,
             receivedAt = null,
             requestedBy = user.employeeNumber,
@@ -158,11 +169,12 @@ class FakeSalesOrderRepository @Inject constructor(
 
         val user = currentUser()
         val order = orders[soNumber] ?: throw orderNotFound()
-        if (order.status != SalesOrderStatus.REQUESTED) {
-            throw ApiException(409, ErrorCode.INVALID_STATE_TRANSITION, "취소할 수 없는 상태입니다.")
-        }
-        if (user.role != UserRole.BRANCH_MANAGER && order.requestedBy != user.employeeNumber) {
+        // 서버와 같은 순서로 막는다. 지점은 직급과 관계없이 본인 요청만, 승인된 발주는 본사만 취소한다.
+        if (order.requestedBy != user.employeeNumber || order.status == SalesOrderStatus.APPROVED) {
             throw ApiException(403, ErrorCode.FORBIDDEN, "권한이 없습니다.")
+        }
+        if (order.status != SalesOrderStatus.REQUESTED) {
+            throw ApiException(409, ErrorCode.INVALID_STATUS_TRANSITION, "취소할 수 없는 상태입니다.")
         }
         val updated = order.copy(status = SalesOrderStatus.CANCELED)
         save(updated, idempotencyKey, soNumber)
@@ -175,7 +187,7 @@ class FakeSalesOrderRepository @Inject constructor(
 
         val order = orders[soNumber] ?: throw orderNotFound()
         if (order.status != SalesOrderStatus.ARRIVAL_WAITING) {
-            throw ApiException(409, ErrorCode.INVALID_STATE_TRANSITION, "입고할 수 없는 상태입니다.")
+            throw ApiException(409, ErrorCode.INVALID_STATUS_TRANSITION, "입고할 수 없는 상태입니다.")
         }
 
         val received = request.lines.associate { it.lineNo to it.receivedQuantity }
@@ -237,6 +249,7 @@ class FakeSalesOrderRepository @Inject constructor(
             status = SalesOrderStatus.RECEIVED,
             requestedBy = "BR003",
             requestedAt = LocalDate.of(2026, 4, 20),
+            desiredDate = LocalDate.of(2026, 4, 25),
             approvedAt = LocalDate.of(2026, 4, 21),
             receivedAt = LocalDate.of(2026, 4, 22),
             note = "정상 도착 완료",
@@ -251,6 +264,7 @@ class FakeSalesOrderRepository @Inject constructor(
             status = SalesOrderStatus.APPROVED,
             requestedBy = "BR003",
             requestedAt = LocalDate.of(2026, 5, 15),
+            desiredDate = LocalDate.of(2026, 5, 20),
             approvedAt = LocalDate.of(2026, 5, 16),
             note = "도착 확인 대기",
             lines = listOf(
@@ -263,6 +277,7 @@ class FakeSalesOrderRepository @Inject constructor(
             status = SalesOrderStatus.APPROVED,
             requestedBy = "BR002",
             requestedAt = LocalDate.of(2026, 5, 22),
+            desiredDate = LocalDate.of(2026, 5, 26),
             approvedAt = LocalDate.of(2026, 5, 23),
             note = "정민수 정비사 모바일 등록 · 도착 확인 대기",
             lines = listOf(
@@ -275,6 +290,8 @@ class FakeSalesOrderRepository @Inject constructor(
             status = SalesOrderStatus.REQUESTED,
             requestedBy = "BR003",
             requestedAt = LocalDate.of(2026, 5, 25),
+            desiredDate = LocalDate.of(2026, 6, 1),
+            priority = SalesOrderPriority.URGENT,
             note = "본사 검토 대기",
             lines = listOf(
                 line(1, "ENG-OIL-5W30-1L", "엔진오일 5W-30 1L", "EA", 8500, 30),
@@ -285,6 +302,8 @@ class FakeSalesOrderRepository @Inject constructor(
             status = SalesOrderStatus.REJECTED,
             requestedBy = "BR002",
             requestedAt = LocalDate.of(2026, 5, 19),
+            desiredDate = LocalDate.of(2026, 5, 26),
+            priority = SalesOrderPriority.URGENT,
             note = null,
             lines = listOf(
                 line(1, "ENG-OIL-5W30-1L", "엔진오일 5W-30 1L", "EA", 8500, 20),
@@ -296,6 +315,7 @@ class FakeSalesOrderRepository @Inject constructor(
             status = SalesOrderStatus.CANCELED,
             requestedBy = "BR002",
             requestedAt = LocalDate.of(2026, 5, 21),
+            desiredDate = LocalDate.of(2026, 5, 28),
             note = null,
             lines = listOf(
                 line(1, "WSH-FLU-2L", "워셔액 2L", "EA", 4500, 10),
@@ -309,16 +329,20 @@ class FakeSalesOrderRepository @Inject constructor(
         status: SalesOrderStatus,
         requestedBy: String,
         requestedAt: LocalDate,
+        desiredDate: LocalDate,
         note: String?,
         lines: List<SalesOrderLine>,
+        priority: SalesOrderPriority = SalesOrderPriority.NORMAL,
         approvedAt: LocalDate? = null,
         receivedAt: LocalDate? = null,
     ) = SalesOrder(
         soNumber = soNumber,
         status = status,
+        priority = priority,
         fromWarehouseCode = SUPPLY_WAREHOUSE_CODE,
         toWarehouseCode = BRANCH_WAREHOUSE_CODE,
         requestedAt = requestedAt,
+        desiredDate = desiredDate,
         approvedAt = approvedAt,
         receivedAt = receivedAt,
         requestedBy = requestedBy,
@@ -348,19 +372,24 @@ class FakeSalesOrderRepository @Inject constructor(
 
         /** 서버 발주 비고: 200자까지 */
         const val MAX_NOTE_LENGTH = 200
+
+        /** 서버 도착 희망일: 오늘부터 60일 뒤까지 */
+        const val MAX_DESIRED_DAYS = 60L
     }
 }
 
-/** 목록 한 줄로 줄인다. 서버 목록 응답과 같은 값이 되도록 상세에서 계산한다. */
-internal fun SalesOrder.toSummary() = SalesOrderSummary(
+/**
+ * 목록 한 줄로 줄인다. 서버 목록 응답과 같은 값이 되도록 상세에서 계산한다.
+ * 서버처럼 입고 대기인데 도착 희망일이 [today]보다 앞이면 지연이다.
+ */
+internal fun SalesOrder.toSummary(today: LocalDate) = SalesOrderSummary(
     soNumber = soNumber,
     status = status,
+    priority = priority,
     requestedAt = requestedAt,
-    approvedAt = approvedAt,
-    receivedAt = receivedAt,
+    desiredDate = desiredDate,
+    delayed = status == SalesOrderStatus.ARRIVAL_WAITING && desiredDate.isBefore(today),
     requestedBy = requestedBy,
-    totalAmount = totalAmount,
-    representativeItemName = lines.firstOrNull()?.name.orEmpty(),
     lineCount = lines.size,
     totalQuantity = lines.sumOf { it.quantity },
 )

@@ -45,7 +45,10 @@ class ScanInViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val clock: Clock,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(ScanInUiState())
+    /** 서버에 입고 확인 API가 없으면 false. 처음으로 돌아가도 그대로 둔다. */
+    private val canReceive = salesOrderRepository.supportsReceive
+
+    private val _uiState = MutableStateFlow(ScanInUiState(canReceive = canReceive))
     val uiState: StateFlow<ScanInUiState> = _uiState.asStateFlow()
 
     /** 자기 지점 수신 창고. 처음 발주를 열 때 한 번 불러와 둔다. */
@@ -310,7 +313,7 @@ class ScanInViewModel @Inject constructor(
 
     private fun handleSubmitError(e: ApiException) {
         when (e.code) {
-            ErrorCode.INVALID_STATE_TRANSITION -> reset(message = MESSAGE_ALREADY_PROCESSED)
+            ErrorCode.INVALID_STATUS_TRANSITION -> reset(message = MESSAGE_ALREADY_PROCESSED)
             ErrorCode.SALES_ORDER_NOT_FOUND -> reset(message = MESSAGE_ORDER_NOT_FOUND)
             ErrorCode.DISCREPANCY_REASON_REQUIRED -> _uiState.update {
                 it.copy(isSubmitting = false, reasonError = MESSAGE_REASON_REQUIRED)
@@ -336,7 +339,7 @@ class ScanInViewModel @Inject constructor(
         cancelLoad()
         scannedSku = null
         lastReceipt = null
-        _uiState.value = ScanInUiState(message = message)
+        _uiState.value = ScanInUiState(message = message, canReceive = canReceive)
     }
 
     private companion object {

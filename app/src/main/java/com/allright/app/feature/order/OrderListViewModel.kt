@@ -30,7 +30,10 @@ class OrderListViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        OrderListUiState(branchName = authRepository.currentUser.value?.tenancyName.orEmpty()),
+        OrderListUiState(
+            branchName = authRepository.currentUser.value?.tenancyName.orEmpty(),
+            canReceive = salesOrderRepository.supportsReceive,
+        ),
     )
     val uiState: StateFlow<OrderListUiState> = _uiState.asStateFlow()
 

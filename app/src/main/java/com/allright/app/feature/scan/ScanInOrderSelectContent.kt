@@ -27,6 +27,7 @@ import com.allright.app.core.designsystem.component.AllRightBackTopBar
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
 import java.time.LocalDate
@@ -120,8 +121,8 @@ private fun ScanInOrderSelectContentPreview() {
             uiState = ScanInUiState(
                 step = ScanInStep.SelectOrder,
                 orderOptions = listOf(
-                    previewSummary("SO-2026-0002", requestedAt.minusDays(7), "브레이크 패드 (후륜)", totalQuantity = 25),
-                    previewSummary("SO-2026-0003", requestedAt, "배터리 12V 60Ah", totalQuantity = 18),
+                    previewSummary("SO-2026-0002", requestedAt.minusDays(7), totalQuantity = 25),
+                    previewSummary("SO-2026-0003", requestedAt, totalQuantity = 18),
                 ),
             ),
             onBack = {},
@@ -130,16 +131,15 @@ private fun ScanInOrderSelectContentPreview() {
     }
 }
 
-private fun previewSummary(soNumber: String, requestedAt: LocalDate, itemName: String, totalQuantity: Int) =
+private fun previewSummary(soNumber: String, requestedAt: LocalDate, totalQuantity: Int) =
     SalesOrderSummary(
         soNumber = soNumber,
         status = SalesOrderStatus.APPROVED,
+        priority = SalesOrderPriority.NORMAL,
         requestedAt = requestedAt,
-        approvedAt = requestedAt.plusDays(1),
-        receivedAt = null,
+        desiredDate = requestedAt.plusDays(4),
+        delayed = false,
         requestedBy = "BR002",
-        totalAmount = 0,
-        representativeItemName = itemName,
         lineCount = 2,
         totalQuantity = totalQuantity,
     )

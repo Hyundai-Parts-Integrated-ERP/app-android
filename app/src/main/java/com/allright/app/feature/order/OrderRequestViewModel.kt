@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.allright.app.core.model.SalesOrderCreateLine
 import com.allright.app.core.model.SalesOrderCreateRequest
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
@@ -23,6 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 
@@ -44,6 +47,7 @@ class OrderRequestViewModel @Inject constructor(
     private val salesOrderRepository: SalesOrderRepository,
     private val inventoryRepository: InventoryRepository,
     private val itemRepository: ItemRepository,
+    clock: Clock,
 ) : ViewModel() {
 
     /** 내 지점 창고 코드. 지점 사용자의 소속 코드가 곧 지점 창고 코드다. */
@@ -54,6 +58,9 @@ class OrderRequestViewModel @Inject constructor(
             branchName = authRepository.currentUser.value
                 ?.let { "${it.tenancyName} ($branchCode)" }
                 .orEmpty(),
+            desiredDate = LocalDate.now(clock).plusDays(DEFAULT_DESIRED_DAYS),
+            minDesiredDate = LocalDate.now(clock),
+            maxDesiredDate = LocalDate.now(clock).plusDays(MAX_DESIRED_DAYS),
         ),
     )
     val uiState: StateFlow<OrderRequestUiState> = _uiState.asStateFlow()
@@ -135,6 +142,30 @@ class OrderRequestViewModel @Inject constructor(
         _uiState.update { it.copy(isConfirmDialogOpen = true) }
     }
 
+    /** "도착 희망일" 줄. 달력을 연다. 보내는 중에는 막는다. */
+    fun onDesiredDateClick() {
+        _uiState.update { if (it.isSubmitting) it else it.copy(isDateSheetOpen = true) }
+    }
+
+    /** 달력의 "선택". 고를 수 있는 범위 밖이면 무시한다(달력이 그런 날을 막지만 한 번 더 지킨다). */
+    fun onDesiredDateSelect(date: LocalDate) {
+        _uiState.update { state ->
+            val min = state.minDesiredDate ?: return@update state
+            val max = state.maxDesiredDate ?: return@update state
+            if (state.isSubmitting || date !in min..max) state
+            else state.copy(desiredDate = date, isDateSheetOpen = false)
+        }
+    }
+
+    fun onDateSheetDismiss() {
+        _uiState.update { it.copy(isDateSheetOpen = false) }
+    }
+
+    /** "긴급도"의 일반·긴급. 보내는 중에는 바꾸지 않는다. */
+    fun onPriorityChange(priority: SalesOrderPriority) {
+        _uiState.update { if (it.isSubmitting) it else it.copy(priority = priority) }
+    }
+
     fun onConfirmDismiss() {
         _uiState.update { it.copy(isConfirmDialogOpen = false) }
     }
@@ -154,6 +185,8 @@ class OrderRequestViewModel @Inject constructor(
 
         val request = SalesOrderCreateRequest(
             note = state.note.trim().ifEmpty { null },
+            desiredDate = state.desiredDate ?: return,
+            priority = state.priority,
             lines = state.lines.map { SalesOrderCreateLine(it.sku, it.quantity) },
         )
         val key = lastRequest?.takeIf { it.first == request }?.second ?: UUID.randomUUID().toString()
@@ -336,6 +369,12 @@ class OrderRequestViewModel @Inject constructor(
 
         /** 서버 발주 비고: 200자까지 */
         const val MAX_NOTE_LENGTH = 200
+
+        /** 도착 희망일 기본값: 오늘부터 7일 뒤 */
+        const val DEFAULT_DESIRED_DAYS = 7L
+
+        /** 서버 도착 희망일: 오늘부터 60일 뒤까지 */
+        const val MAX_DESIRED_DAYS = 60L
 
         const val MAX_OPEN_ORDERS = 3
         const val SEARCH_SIZE = 20

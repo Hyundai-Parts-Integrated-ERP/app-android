@@ -1,11 +1,13 @@
 package com.allright.app.feature.order
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.allright.app.core.model.ReceiveLine
 import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderCreateLine
 import com.allright.app.core.model.SalesOrderCreateRequest
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.UserRole
 import com.allright.app.core.model.Warehouse
@@ -16,10 +18,13 @@ import com.allright.app.data.salesorder.SalesOrderRepository
 import com.allright.app.data.user.AuthRepository
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
+import com.allright.app.testing.NotReadySalesOrders
 import com.allright.app.testing.StubAuthRepository
 import com.allright.app.testing.branchUser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,7 +63,12 @@ class OrderDetailViewModelTest {
 
     /** 정민수(BR002) 이름으로 승인 대기 발주를 하나 만든다. SO-2026-0009가 된다. */
     private suspend fun createOwnRequest(): String = fakes.salesOrders.createOrder(
-        SalesOrderCreateRequest(note = null, lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3))),
+        SalesOrderCreateRequest(
+            note = null,
+            desiredDate = LocalDate.now().plusDays(7),
+            priority = SalesOrderPriority.NORMAL,
+            lines = listOf(SalesOrderCreateLine("BAT-12V-60", 3)),
+        ),
         idempotencyKey = "create",
     ).soNumber
 
@@ -88,12 +98,12 @@ class OrderDetailViewModelTest {
     }
 
     @Test
-    fun `지점장은 다른 사람이 요청한 승인 대기 발주도 취소할 수 있다`() = runTest {
+    fun `지점장도 다른 사람이 요청한 발주는 취소할 수 없다`() = runTest {
         val manager = StubAuthRepository(branchUser("BR001", "이상철", UserRole.BRANCH_MANAGER))
         createViewModel("SO-2026-0004", authRepository = manager)
         advanceUntilIdle()
 
-        assertTrue(detail.canCancel)
+        assertFalse(detail.canCancel)
     }
 
     @Test
@@ -103,6 +113,19 @@ class OrderDetailViewModelTest {
 
         viewModel.onCancelClick()
 
+        assertFalse(state.isCancelDialogOpen)
+    }
+
+    @Test
+    fun `서버에 취소 API가 없으면 본인 요청이어도 확인 창을 열지 않는다`() = runTest {
+        val own = createOwnRequest()
+        createViewModel(own, salesOrders = NotReadySalesOrders(fakes.salesOrders))
+        advanceUntilIdle()
+
+        viewModel.onCancelClick()
+
+        assertTrue(detail.canCancel)
+        assertFalse(state.supportsCancel)
         assertFalse(state.isCancelDialogOpen)
     }
 
@@ -125,6 +148,22 @@ class OrderDetailViewModelTest {
         assertEquals("발주 요청을 취소했습니다", state.message)
         viewModel.onMessageShown()
         assertNull(state.message)
+    }
+
+    @Test
+    fun `취소를 확인한 뒤 바로 화면을 떠나도 취소는 끝까지 보낸다`() = runTest {
+        val own = createOwnRequest()
+        createViewModel(own)
+        advanceUntilIdle()
+        viewModel.onCancelClick()
+        viewModel.onCancelConfirm()
+        runCurrent()
+
+        // 뒤로 가기로 화면이 닫히면 ViewModel의 범위가 취소된다.
+        viewModel.viewModelScope.cancel()
+        advanceUntilIdle()
+
+        assertEquals(SalesOrderStatus.CANCELED, fakes.salesOrders.getOrder(own).status)
     }
 
     @Test
@@ -226,7 +265,7 @@ class OrderDetailViewModelTest {
         }
     }
 
-    /** 취소를 보내기 전에 본사가 승인한 상황. 취소는 상태 전이 오류, 다시 부르면 승인된 발주다. */
+    /** 취소를 보내기 전에 본사가 승인한 상황. 서버처럼 승인된 발주 취소는 403, 다시 부르면 승인된 발주다. */
     private class ApprovedMeanwhileRepository(
         private val fake: SalesOrderRepository,
     ) : SalesOrderRepository by fake {
@@ -239,7 +278,7 @@ class OrderDetailViewModelTest {
 
         override suspend fun cancelOrder(soNumber: String, idempotencyKey: String): SalesOrder {
             approved = true
-            throw ApiException(409, ErrorCode.INVALID_STATE_TRANSITION, "취소할 수 없는 상태입니다.")
+            throw ApiException(403, ErrorCode.FORBIDDEN, "권한이 없습니다.")
         }
     }
 

@@ -20,6 +20,7 @@ import com.allright.app.feature.scan.ScanInScreen
 import com.allright.app.feature.scan.ScanOutScreen
 import com.allright.app.feature.splash.SplashDestination
 import com.allright.app.feature.splash.SplashScreen
+import com.allright.app.feature.worklog.WorkLogScreen
 
 /**
  * 화면과 이동 경로.
@@ -138,13 +139,8 @@ fun AllRightNavHost(
                 onShowMessage = onShowMessage,
             )
         }
-        composable<WorkLogRoute> { entry ->
-            val route = entry.toRoute<WorkLogRoute>()
-            PlaceholderScreen(
-                screenId = listOfNotNull("M-WORKLOG", route.sku).joinToString(" · "),
-                title = "내 작업 이력",
-                onBackClick = { navController.popBackStack() },
-            )
+        composable<WorkLogRoute> {
+            WorkLogScreen(onBackClick = { navController.popBackStack() })
         }
         composable<MyRoute> {
             PlaceholderScreen(

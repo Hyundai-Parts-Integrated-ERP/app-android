@@ -1,0 +1,135 @@
+package com.allright.app.data.salesorder
+
+import com.allright.app.core.model.SalesOrder
+import com.allright.app.core.model.SalesOrderCreateRequest
+import com.allright.app.core.model.SalesOrderLine
+import com.allright.app.core.model.SalesOrderPriority
+import com.allright.app.core.model.SalesOrderStatus
+import com.allright.app.core.model.SalesOrderSummary
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
+
+// 서버 발주 API의 요청·응답 모양과, 앱 모델로 바꾸는 방법.
+// 서버 main에는 단위·도착 수량·입고일이 없어 빈 값으로 둔다. dev의 승인자·승인일은 오면 받는다.
+
+/** 목록 한 줄 */
+@Serializable
+data class SalesOrderSummaryResponse(
+    val soNumber: String,
+    val toWarehouseCode: String,
+    val requestedBy: String,
+    val status: SalesOrderStatus,
+    val priority: SalesOrderPriority,
+    val requestedAt: String,
+    val desiredDate: String,
+    val delayed: Boolean,
+    val lineCount: Int,
+    val totalQuantity: Long,
+)
+
+/** 발주 상세·요청 결과 */
+@Serializable
+data class SalesOrderResponse(
+    val soNumber: String,
+    val status: SalesOrderStatus,
+    val priority: SalesOrderPriority,
+    val requestedBy: String,
+    val desiredDate: String,
+    val fromWarehouseCode: String,
+    val toWarehouseCode: String,
+    val requestedAt: String,
+    val totalAmount: Long,
+    val note: String? = null,
+    val lines: List<SalesOrderLineResponse> = emptyList(),
+    val approvedBy: String? = null,
+    val approvedAt: String? = null,
+)
+
+@Serializable
+data class SalesOrderLineResponse(
+    val lineNo: Int,
+    val sku: String,
+    val name: String,
+    val unitPrice: Long,
+    val quantity: Int,
+)
+
+/** 발주 요청 본문. 비고가 없으면 본문에서 뺀다. 희망일은 "2026-12-20" 모양이다. */
+@Serializable
+data class SalesOrderCreateBody(
+    val note: String? = null,
+    val desiredDate: String,
+    val priority: SalesOrderPriority,
+    val lines: List<SalesOrderCreateLineBody>,
+)
+
+@Serializable
+data class SalesOrderCreateLineBody(
+    val sku: String,
+    val quantity: Int,
+)
+
+/** 발주 취소 본문. 지점은 사유를 빼도 되어 앱은 빈 본문(`{}`)을 보낸다. */
+@Serializable
+data class SalesOrderCancelBody(
+    val reason: String? = null,
+)
+
+fun SalesOrderSummaryResponse.toModel() = SalesOrderSummary(
+    soNumber = soNumber,
+    status = status,
+    priority = priority,
+    requestedAt = parseDate(requestedAt),
+    desiredDate = parseDate(desiredDate),
+    delayed = delayed,
+    requestedBy = requestedBy,
+    lineCount = lineCount,
+    totalQuantity = totalQuantity.toInt(),
+)
+
+fun SalesOrderResponse.toModel() = SalesOrder(
+    soNumber = soNumber,
+    status = status,
+    priority = priority,
+    fromWarehouseCode = fromWarehouseCode,
+    toWarehouseCode = toWarehouseCode,
+    requestedAt = parseDate(requestedAt),
+    desiredDate = parseDate(desiredDate),
+    approvedAt = approvedAt?.let(::parseDate),
+    receivedAt = null,
+    requestedBy = requestedBy,
+    approvedBy = approvedBy,
+    totalAmount = totalAmount,
+    note = note,
+    lines = lines.map { line ->
+        SalesOrderLine(
+            lineNo = line.lineNo,
+            sku = line.sku,
+            name = line.name,
+            unit = "",
+            unitPrice = line.unitPrice,
+            quantity = line.quantity,
+            receivedQuantity = null,
+        )
+    },
+)
+
+fun SalesOrderCreateRequest.toBody() = SalesOrderCreateBody(
+    note = note,
+    desiredDate = desiredDate.toString(),
+    priority = priority,
+    lines = lines.map { SalesOrderCreateLineBody(it.sku, it.quantity) },
+)
+
+/**
+ * 서버 날짜("2026-12-13")를 읽는다. 읽을 수 없으면 응답 모양이 틀린 것으로 보고
+ * [SerializationException]을 던져, `apiCall` 안에서 바꿀 때 다른 응답 오류처럼 처리되게 한다.
+ */
+private fun parseDate(value: String): LocalDate =
+    try {
+        LocalDate.parse(value)
+    } catch (e: DateTimeParseException) {
+        throw SerializationException("날짜를 읽을 수 없습니다: $value", e)
+    }

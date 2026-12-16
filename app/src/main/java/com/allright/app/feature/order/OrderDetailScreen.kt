@@ -33,6 +33,7 @@ import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderLine
+import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.feature.inventory.ListMessage
 import com.allright.app.feature.inventory.LoadingIndicator
@@ -124,6 +125,8 @@ internal fun OrderDetailContent(
                 if (hasFooter) {
                     FooterButton(
                         detail = state.detail,
+                        supportsCancel = uiState.supportsCancel,
+                        supportsReceive = uiState.supportsReceive,
                         isCanceling = uiState.isCanceling,
                         onCancelClick = onCancelClick,
                         onReceiveClick = onReceiveClick,
@@ -165,7 +168,7 @@ private fun StatusNotice(status: SalesOrderStatus) {
     }
 }
 
-/** 발주 번호·상태와 요청·승인·입고 정보. 이름은 서버에 없어 사번으로 보여 준다. */
+/** 발주 번호·상태와 요청·승인·도착 희망·입고 정보(피그마 08·09). 이름은 서버에 없어 사번으로 보여 준다. */
 @Composable
 private fun HeaderCard(detail: OrderDetail) {
     val order = detail.order
@@ -182,6 +185,8 @@ private fun HeaderCard(detail: OrderDetail) {
         Column {
             InfoRow(label = "요청", value = "${order.requestedBy} · ${order.requestedAt.toMonthDayText()}")
             approvalText(order)?.let { InfoRow(label = "승인", value = it) }
+            InfoRow(label = "도착 희망일", value = order.desiredDate.toDateText())
+            InfoRow(label = "긴급도", value = order.priority.label)
             order.receivedAt?.let { InfoRow(label = "입고", value = it.toMonthDayText()) }
             InfoRow(label = "출고 창고", value = detail.shippingWarehouseName)
             order.note?.takeIf { it.isNotBlank() }?.let { InfoRow(label = "비고", value = it) }
@@ -189,13 +194,16 @@ private fun HeaderCard(detail: OrderDetail) {
     }
 }
 
-/** 승인 줄. 승인 대기면 "본사 검토 전", 반려·취소면 줄을 두지 않는다. */
+/**
+ * 승인 줄. 승인 대기면 "본사 검토 전", 반려·취소면 줄을 두지 않는다.
+ * 승인자·승인일을 주지 않는 서버도 있어서, 둘 다 없으면 "승인 완료"로 쓴다.
+ */
 private fun approvalText(order: SalesOrder): String? = when (order.status) {
     SalesOrderStatus.REQUESTED -> "본사 검토 전"
     SalesOrderStatus.APPROVED, SalesOrderStatus.RECEIVED -> listOfNotNull(
         order.approvedBy,
         order.approvedAt?.toMonthDayText(),
-    ).joinToString(" · ")
+    ).joinToString(" · ").ifEmpty { "승인 완료" }
     SalesOrderStatus.REJECTED, SalesOrderStatus.CANCELED -> null
 }
 
@@ -233,10 +241,10 @@ private fun LineRow(line: SalesOrderLine, isReceived: Boolean) {
             Text(text = line.name, style = typography.bodyBold, color = colors.text1)
             Text(text = line.sku, style = typography.label, color = colors.text3)
             if (isReceived && quantity != line.quantity) {
-                Text(text = "요청 ${line.quantity} ${line.unit}", style = typography.label, color = colors.amber)
+                Text(text = "요청 ${quantityText(line.quantity, line.unit)}", style = typography.label, color = colors.amber)
             }
         }
-        Text(text = "$quantity ${line.unit}", style = typography.bodyBold, color = colors.text1)
+        Text(text = quantityText(quantity, line.unit), style = typography.bodyBold, color = colors.text1)
     }
 }
 
@@ -262,10 +270,15 @@ private val OrderDetail.hasFooter: Boolean
         SalesOrderStatus.RECEIVED -> false
     }
 
-/** 상태별 아래 버튼. 승인 대기는 "요청 취소", 입고 대기는 "입고 확인", 반려·취소는 "새로 요청"이다. */
+/**
+ * 상태별 아래 버튼. 승인 대기는 "요청 취소", 입고 대기는 "입고 확인", 반려·취소는 "새로 요청"이다.
+ * [supportsCancel]·[supportsReceive]가 false면 그 버튼을 막고 아래에 안내를 붙인다.
+ */
 @Composable
 private fun FooterButton(
     detail: OrderDetail,
+    supportsCancel: Boolean,
+    supportsReceive: Boolean,
     isCanceling: Boolean,
     onCancelClick: () -> Unit,
     onReceiveClick: () -> Unit,
@@ -276,14 +289,20 @@ private fun FooterButton(
         .navigationBarsPadding()
         .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 12.dp)
     when (detail.order.status) {
-        SalesOrderStatus.REQUESTED -> AllRightButton(
-            text = "요청 취소",
-            onClick = onCancelClick,
-            modifier = modifier,
-            style = AllRightButtonStyle.Danger,
-            isLoading = isCanceling,
-        )
-        SalesOrderStatus.APPROVED -> AllRightButton(text = "입고 확인", onClick = onReceiveClick, modifier = modifier)
+        SalesOrderStatus.REQUESTED -> Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AllRightButton(
+                text = "요청 취소",
+                onClick = onCancelClick,
+                style = AllRightButtonStyle.Danger,
+                enabled = supportsCancel,
+                isLoading = isCanceling,
+            )
+            if (!supportsCancel) NotReadyCaption(text = MESSAGE_CANCEL_NOT_READY)
+        }
+        SalesOrderStatus.APPROVED -> Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AllRightButton(text = "입고 확인", onClick = onReceiveClick, enabled = supportsReceive)
+            if (!supportsReceive) NotReadyCaption(text = MESSAGE_RECEIVE_NOT_READY)
+        }
         SalesOrderStatus.REJECTED, SalesOrderStatus.CANCELED ->
             AllRightButton(text = "새로 요청", onClick = onRequestAgainClick, modifier = modifier)
         SalesOrderStatus.RECEIVED -> Unit
@@ -293,9 +312,11 @@ private fun FooterButton(
 private val PreviewOrder = SalesOrder(
     soNumber = "SO-2026-0003",
     status = SalesOrderStatus.APPROVED,
+    priority = SalesOrderPriority.NORMAL,
     fromWarehouseCode = "WH-HQ-001",
     toWarehouseCode = "WH-BR-001",
     requestedAt = LocalDate.of(2026, 5, 22),
+    desiredDate = LocalDate.of(2026, 5, 26),
     approvedAt = LocalDate.of(2026, 5, 23),
     receivedAt = null,
     requestedBy = "BR002",

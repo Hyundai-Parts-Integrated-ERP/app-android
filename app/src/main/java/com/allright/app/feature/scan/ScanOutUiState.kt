@@ -48,11 +48,3 @@ data class ScanOutUiState(
 
     val canSubmit: Boolean get() = stock != null && !isOutOfStock && !isSubmitting
 }
-
-/** 사용 사유를 화면에 쓰는 글자로 바꾼다. */
-internal val UsageReason.label: String get() = when (this) {
-    UsageReason.REPAIR -> "수리"
-    UsageReason.REPLACEMENT -> "교환"
-    UsageReason.INSPECTION -> "검사"
-    UsageReason.OTHER -> "기타"
-}

@@ -15,6 +15,10 @@ data class OrderDetailUiState(
     val isCancelDialogOpen: Boolean = false,
     val isCanceling: Boolean = false,
     val message: String? = null,
+    /** false면 저장소가 취소를 할 수 없어 "요청 취소"를 막고 안내를 붙인다. */
+    val supportsCancel: Boolean = true,
+    /** false면 서버에 입고 확인 API가 없어 "입고 확인"을 막고 안내를 붙인다. */
+    val supportsReceive: Boolean = true,
 )
 
 /** 발주 상세. 다시 불러오는 동안에는 이전 값을 그대로 둔다. */
