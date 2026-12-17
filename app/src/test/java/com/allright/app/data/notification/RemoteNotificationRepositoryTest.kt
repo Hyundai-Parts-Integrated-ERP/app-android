@@ -4,6 +4,9 @@ import com.allright.app.core.model.NotificationSource
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.core.network.NetworkModule
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -111,6 +114,30 @@ class RemoteNotificationRepositoryTest {
         }
 
         assertEquals(ErrorCode.NOTIFICATION_NOT_FOUND, e.code)
+    }
+
+    @Test
+    fun `읽음 처리에 성공하면 readChanges로 알리고 실패하면 알리지 않는다`() = runTest {
+        val changes = mutableListOf<Unit>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repository.readChanges.toList(changes) }
+        server.enqueue(MockResponse.Builder().body("""{"id":3301,"read":true}""").build())
+        server.enqueue(MockResponse.Builder().body("""{"updatedCount":3}""").build())
+        server.enqueue(
+            MockResponse.Builder()
+                .code(404)
+                .body("""{"status":404,"code":"NOTIFICATION_NOT_FOUND","message":"알림을 찾을 수 없습니다.","errors":[]}""")
+                .build(),
+        )
+
+        repository.markAsRead(3301)
+        repository.markAllAsRead()
+        try {
+            repository.markAsRead(1)
+        } catch (e: ApiException) {
+            // 실패는 알리지 않는다.
+        }
+
+        assertEquals(2, changes.size)
     }
 
     @Test

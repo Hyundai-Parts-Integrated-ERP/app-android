@@ -25,6 +25,7 @@ import javax.inject.Inject
  * M-HOME. 화면에 처음 들어올 때 요약과 알림 수를 한 번씩 불러온다.
  * ViewModel이 탭 이동·화면 회전에도 남아 있어서 요약은 다시 부르지 않는다. 재고가 바뀌었을 때만 다시 부른다.
  * 알림 수는 홈이 다시 보일 때마다 다시 받는다(알림 화면에서 읽고 돌아오거나 그사이 새 알림이 왔을 수 있다).
+ * 이 앱에서 알림을 읽음으로 바꾸면 그 요청이 끝났을 때도 다시 받는다(홈의 조회가 읽음 요청보다 먼저 끝날 수 있다).
  * 날짜가 바뀌면 API를 다시 부르지 않고 최근 활동의 "오늘·어제" 글자만 다시 만든다.
  */
 @HiltViewModel
@@ -55,6 +56,9 @@ class HomeViewModel @Inject constructor(
         // 출고 등으로 재고가 바뀌면 요약(도착 대기·최근 활동)을 다시 불러온다.
         viewModelScope.launch {
             inventoryRepository.stockChanges.collect { loadSummary() }
+        }
+        viewModelScope.launch {
+            notificationRepository.readChanges.collect { loadUnreadNotificationCount() }
         }
     }
 

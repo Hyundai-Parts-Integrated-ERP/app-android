@@ -6,6 +6,9 @@ import com.allright.app.core.model.Page
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Clock
@@ -24,6 +27,8 @@ class FakeNotificationRepository @Inject constructor(
 ) : NotificationRepository {
 
     private val mutex = Mutex()
+    private val _readChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val readChanges: Flow<Unit> = _readChanges.asSharedFlow()
     private val notifications = seed(OffsetDateTime.now(clock)).toMutableList()
 
     override suspend fun getUnreadCount(): Int {
@@ -52,11 +57,13 @@ class FakeNotificationRepository @Inject constructor(
             if (index < 0) throw ApiException(404, ErrorCode.NOTIFICATION_NOT_FOUND, "알림을 찾을 수 없습니다.")
             notifications[index] = notifications[index].copy(isRead = true)
         }
+        _readChanges.tryEmit(Unit)
     }
 
     override suspend fun markAllAsRead() {
         delay(FAKE_DELAY_MILLIS)
         mutex.withLock { notifications.replaceAll { it.copy(isRead = true) } }
+        _readChanges.tryEmit(Unit)
     }
 
     private companion object {

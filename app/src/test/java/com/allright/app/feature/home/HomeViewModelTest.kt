@@ -110,6 +110,18 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `알림을 읽음으로 바꾸면 홈에 돌아오지 않아도 배지를 다시 받는다`() = runTest {
+        val viewModel = createViewModel()
+
+        // "모두 읽음"을 누르고 바로 홈으로 돌아와, 홈의 조회가 읽음 요청보다 먼저 끝난 뒤 읽음이 반영됨
+        notificationRepository.result = { 0 }
+        notificationRepository.readChanges.tryEmit(Unit)
+
+        assertEquals(2, notificationRepository.callCount)
+        assertEquals(0, viewModel.uiState.value.unreadNotificationCount)
+    }
+
+    @Test
     fun `홈이 다시 보이면 알림 수를 다시 받는다`() = runTest {
         val viewModel = createViewModel()
 
@@ -228,6 +240,7 @@ class HomeViewModelTest {
     }
 
     private class StubNotificationRepository : NotificationRepository {
+        override val readChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         var callCount = 0
         var result: () -> Int = { 3 }
 

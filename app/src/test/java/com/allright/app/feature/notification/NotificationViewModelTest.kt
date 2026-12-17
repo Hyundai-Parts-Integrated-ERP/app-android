@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -287,6 +288,7 @@ class NotificationViewModelTest {
 
     /** 부를 때마다 [pages]에서 하나씩 꺼낸다. null이면 서버 오류, 비어 있으면 빈 페이지다. */
     private class ScriptedNotificationRepository : NotificationRepository {
+        override val readChanges = MutableSharedFlow<Unit>()
         val calls = mutableListOf<Int>()
         val pages = ArrayDeque<Page<Notification>?>()
         val readIds = mutableListOf<Long>()
