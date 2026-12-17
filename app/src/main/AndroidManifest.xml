@@ -3,6 +3,11 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 입고·출고 스캔에서 부품 바코드를 읽는다. 카메라가 없는 기기도 수동 입력으로 쓸 수 있어 필수 기능은 아니다. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
 
     <application
         android:name=".AllRightApplication"
@@ -15,6 +20,10 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.AllRight">
+        <!-- 바코드 인식 모델을 설치할 때 Play 서비스에서 미리 받게 한다. 모델은 앱에 넣지 않아 앱 크기가 늘지 않는다. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

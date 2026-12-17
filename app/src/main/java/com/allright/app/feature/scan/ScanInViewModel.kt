@@ -90,6 +90,17 @@ class ScanInViewModel @Inject constructor(
     }
 
     /**
+     * 카메라가 바코드를 읽으면 입력한 코드처럼 찾는다. 찾는 중이거나 입력 창이 열려 있으면 넘긴다.
+     * 오류는 같은 [ScanInUiState.codeError]에 담기고, 입력 창이 닫혀 있으므로 화면은 카메라 아래에 보여 준다.
+     */
+    fun onBarcodeScanned(code: String) {
+        val state = _uiState.value
+        if (state.step != ScanInStep.Scan || state.isCodeInputOpen || state.isLookingUp) return
+        _uiState.update { it.copy(code = code.take(MAX_CODE_LENGTH), codeError = null) }
+        onCodeSubmit()
+    }
+
+    /**
      * 입력한 코드로 부품을 찾는다.
      * 발주를 열기 전이면 그 부품이 든 입고 대기 발주를 찾고, 연 뒤면 그 발주의 줄에 확인 표시를 한다.
      */

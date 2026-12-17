@@ -70,6 +70,36 @@ class ScanInViewModelTest {
     }
 
     @Test
+    fun `카메라로 바코드를 읽으면 입력한 코드처럼 입고 대기 발주를 찾는다`() = runTest {
+        viewModel.onBarcodeScanned("BRK-PAD-FR-001")
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Confirm, state.step)
+        assertEquals("SO-2026-0003", state.order?.soNumber)
+    }
+
+    @Test
+    fun `카메라로 읽은 부품이 발주에 없으면 입력 창을 열지 않고 안내를 남긴다`() = runTest {
+        viewModel.onBarcodeScanned("ENG-OIL-5W30-1L")
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Scan, state.step)
+        assertFalse(state.isCodeInputOpen)
+        assertEquals("입고 대기 중인 발주에 없는 부품입니다", state.codeError)
+    }
+
+    @Test
+    fun `찾는 중에 카메라가 다른 바코드를 읽어도 넘긴다`() = runTest {
+        viewModel.onBarcodeScanned("BRK-PAD-FR-001")
+        // 조회가 끝나기 전(advanceUntilIdle 전)에 다른 바코드가 들어온다.
+        viewModel.onBarcodeScanned("ENG-OIL-5W30-1L")
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Confirm, state.step)
+        assertEquals("SO-2026-0003", state.order?.soNumber)
+    }
+
+    @Test
     fun `코드를 비운 채 찾으면 입력 안내를 보여 준다`() = runTest {
         scan("  ")
 

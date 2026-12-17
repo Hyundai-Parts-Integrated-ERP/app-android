@@ -45,6 +45,7 @@ fun ScanInScreen(
             uiState = uiState,
             onClose = onClose,
             onBackToConfirm = viewModel::onBackToConfirm,
+            onBarcodeScanned = viewModel::onBarcodeScanned,
             onCodeInputClick = viewModel::onCodeInputClick,
             onCodeChange = viewModel::onCodeChange,
             onCodeSubmit = viewModel::onCodeSubmit,
