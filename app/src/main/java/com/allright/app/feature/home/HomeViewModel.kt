@@ -11,6 +11,7 @@ import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.notification.NotificationRepository
 import com.allright.app.data.user.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +23,9 @@ import javax.inject.Inject
 
 /**
  * M-HOME. 화면에 처음 들어올 때 요약과 알림 수를 한 번씩 불러온다.
- * ViewModel이 탭 이동·화면 회전에도 남아 있어서 다시 부르지 않는다. 재고가 바뀌었을 때만 다시 부른다.
+ * ViewModel이 탭 이동·화면 회전에도 남아 있어서 요약은 다시 부르지 않는다. 재고가 바뀌었을 때만 다시 부른다.
+ * 알림 수는 홈이 다시 보일 때마다 다시 받는다(알림 화면에서 읽고 돌아오거나 그사이 새 알림이 왔을 수 있다).
+ * 이 앱에서 알림을 읽음으로 바꾸면 그 요청이 끝났을 때도 다시 받는다(홈의 조회가 읽음 요청보다 먼저 끝날 수 있다).
  * 날짜가 바뀌면 API를 다시 부르지 않고 최근 활동의 "오늘·어제" 글자만 다시 만든다.
  */
 @HiltViewModel
@@ -42,6 +45,11 @@ class HomeViewModel @Inject constructor(
     /** 최근 활동 글자를 만든 날짜. */
     private var formattedDate: LocalDate? = null
 
+    /** 처음 화면이 보일 때는 init에서 알림 수를 이미 불렀으니 다시 부르지 않는다. */
+    private var hasResumed = false
+
+    private var unreadCountJob: Job? = null
+
     init {
         loadSummary()
         loadUnreadNotificationCount()
@@ -49,11 +57,24 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             inventoryRepository.stockChanges.collect { loadSummary() }
         }
+        viewModelScope.launch {
+            notificationRepository.readChanges.collect { loadUnreadNotificationCount() }
+        }
     }
 
     /** 요약을 다시 불러온다. 불러오지 못했을 때 "다시 시도"에서 쓴다. */
     fun retrySummary() {
         loadSummary()
+    }
+
+    /** 홈이 보일 때마다(알림 화면에서 돌아옴, 앱으로 돌아옴, 홈 탭) 부른다. 처음 한 번은 알림 수를 넘긴다. */
+    fun onResume() {
+        refreshRelativeDates()
+        if (!hasResumed) {
+            hasResumed = true
+            return
+        }
+        loadUnreadNotificationCount()
     }
 
     /** 화면에 돌아올 때 부른다. 날짜가 바뀌었을 때만 "오늘·어제" 글자를 다시 만든다. */
@@ -87,14 +108,18 @@ class HomeViewModel @Inject constructor(
         return recentMovements.map { it.toRecentActivity(today, clock.zone) }
     }
 
-    /** 알림 수는 못 불러와도 홈을 막지 않는다. 배지만 숨긴 채로 둔다. */
+    /**
+     * 알림 수는 못 불러와도 홈을 막지 않는다. 배지는 마지막으로 받은 수 그대로 두고(처음이면 숨김),
+     * 다음에 홈이 보일 때 다시 받는다. 새로 부르면 이전 조회는 취소해 늦게 온 수가 덮지 않게 한다.
+     */
     private fun loadUnreadNotificationCount() {
-        viewModelScope.launch {
+        unreadCountJob?.cancel()
+        unreadCountJob = viewModelScope.launch {
             try {
                 val count = notificationRepository.getUnreadCount()
                 _uiState.update { it.copy(unreadNotificationCount = count) }
             } catch (e: ApiException) {
-                _uiState.update { it.copy(unreadNotificationCount = 0) }
+                // 배지는 그대로 둔다.
             }
         }
     }

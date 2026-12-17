@@ -39,6 +39,7 @@ class NavControllerExtTest {
                 composable<InventoryRoute> {}
                 composable<MyRoute> {}
                 composable<WorkLogRoute> {}
+                composable<NotificationRoute> {}
             }
         }
     }
@@ -87,6 +88,33 @@ class NavControllerExtTest {
 
         assertTrue(navController.currentDestination!!.hasRoute(HomeRoute::class))
         assertEquals(1, navController.currentBackStack.value.count { it.destination !is NavGraph })
+    }
+
+    @Test
+    fun tabFromNonTabScreenDoesNotSaveThatScreen() {
+        navigate { navigateClearingBackStack(HomeRoute) }
+        navigate { navigate(NotificationRoute) }
+
+        navigate { navigateToTabClosingCurrent(InventoryRoute) }
+        assertTrue(navController.currentDestination!!.hasRoute(InventoryRoute::class))
+
+        // 홈 탭을 눌러도 알림 화면이 홈 위에 되살아나지 않는다.
+        navigate { navigateToTab(HomeRoute) }
+        assertTrue(navController.currentDestination!!.hasRoute(HomeRoute::class))
+        assertEquals(1, navController.currentBackStack.value.count { it.destination !is NavGraph })
+    }
+
+    @Test
+    fun tabFromNonTabScreenRestoresThatTabState() {
+        navigate { navigateClearingBackStack(HomeRoute) }
+        navigate { navigateToTab(InventoryRoute) }
+        val inventoryEntryId = currentEntryId()
+        navigate { navigateToTab(HomeRoute) }
+        navigate { navigate(NotificationRoute) }
+
+        navigate { navigateToTabClosingCurrent(InventoryRoute) }
+
+        assertEquals(inventoryEntryId, currentEntryId())
     }
 
     private fun navigate(block: NavHostController.() -> Unit) {
