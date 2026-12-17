@@ -9,6 +9,7 @@ import androidx.camera.core.SurfaceRequest
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.mlkit.vision.MlKitAnalyzer
+import androidx.camera.viewfinder.core.ImplementationMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -108,6 +109,9 @@ internal fun BarcodeCamera(
         CameraXViewfinder(
             surfaceRequest = request,
             modifier = modifier,
+            // 카메라 화면을 다른 화면처럼 그린다.
+            // 기본(EXTERNAL, SurfaceView)은 화면을 나갈 때 함께 흐려지지 않고 끝까지 남아 있다가 한 번에 사라진다.
+            implementationMode = ImplementationMode.EMBEDDED,
             contentScale = ContentScale.Crop,
         )
     }
