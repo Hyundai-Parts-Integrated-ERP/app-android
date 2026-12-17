@@ -44,7 +44,7 @@ class ScanOutViewModelTest {
 
     @Test
     fun `카메라로 바코드를 읽으면 입력한 코드처럼 찾아 출고 확인으로 넘어간다`() = runTest {
-        viewModel.onBarcodeScanned("8801234500011")
+        viewModel.onBarcodeScanned("2000000000022")
         advanceUntilIdle()
 
         assertEquals(ScanOutStep.Confirm, state.step)
@@ -66,7 +66,7 @@ class ScanOutViewModelTest {
         viewModel.onCodeInputClick()
         viewModel.onCodeChange("BRK")
 
-        viewModel.onBarcodeScanned("8801234500011")
+        viewModel.onBarcodeScanned("2000000000022")
         advanceUntilIdle()
 
         assertEquals(ScanOutStep.Scan, state.step)
@@ -99,7 +99,7 @@ class ScanOutViewModelTest {
 
     @Test
     fun `부품을 찾으면 지점 창고 현재고와 함께 출고 확인으로 넘어간다`() = runTest {
-        findItem("8801234500011")
+        findItem("2000000000022")
 
         assertEquals(ScanOutStep.Confirm, state.step)
         assertEquals("BRK-PAD-RR-001", state.item?.sku)

@@ -12,12 +12,13 @@ import javax.inject.Singleton
  * 서버 없이 화면을 만들기 위한 목업 저장소. 부품 12개를 둔다.
  * 지점 재고가 있는 시드 부품 9종과 팀 API 예시 부품(HMC-EN-10042), 사용 중지 부품(OIL-FLT-OLD-01),
  * 지점 재고가 없는 시드 부품(BRK-DSC-FR-001)이다.
+ * 바코드는 server-item의 시연용 바코드(Flyway V2)와 같게 두어, 같은 바코드 그림으로 목업과 서버를 모두 확인할 수 있다.
  *
  * | 부품 코드 | 바코드 | 내 지점 재고 | 비고 |
  * |---|---|---|---|
- * | BRK-PAD-RR-001 | 8801234500011 | 12 SET | 일반 |
+ * | BRK-PAD-RR-001 | 2000000000022 | 12 SET | 일반 |
  * | HMC-EN-10042 | 8801234500028 | 8 EA | 일반 |
- * | ENG-OIL-5W30-1L | 8801234567890 | 0 EA | 재고 없음 |
+ * | ENG-OIL-5W30-1L | 2000000000015 | 0 EA | 재고 없음 |
  * | OIL-FLT-OLD-01 | 없음 | 2 EA | 사용 중지 |
  * | BRK-PAD-FR-001 | 없음 | 8 SET | SO-2026-0003 |
  * | BRK-FLU-DOT4-1L | 없음 | 22 EA | SO-2026-0002 |
@@ -34,9 +35,9 @@ import javax.inject.Singleton
 class FakeItemRepository @Inject constructor() : ItemRepository {
 
     private val items = listOf(
-        Item("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "제동", "SET", 35000, 10, "8801234500011", active = true),
+        Item("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "제동", "SET", 35000, 10, "2000000000022", active = true),
         Item("HMC-EN-10042", "엔진오일 필터", "엔진", "EA", 12000, 5, "8801234500028", active = true),
-        Item("ENG-OIL-5W30-1L", "엔진오일 5W-30 1L", "엔진/오일", "EA", 8500, 50, "8801234567890", active = true),
+        Item("ENG-OIL-5W30-1L", "엔진오일 5W-30 1L", "엔진/오일", "EA", 8500, 50, "2000000000015", active = true),
         Item("OIL-FLT-OLD-01", "구형 오일 필터", "엔진", "EA", 2800, 0, null, active = false),
         Item("BRK-PAD-FR-001", "브레이크 패드 (전륜)", "제동", "SET", 38500, 25, null, active = true),
         Item("BRK-FLU-DOT4-1L", "브레이크 액 DOT4 1L", "제동", "EA", 6500, 35, null, active = true),

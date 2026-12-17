@@ -16,7 +16,7 @@ class FakeItemRepositoryTest {
     @Test
     fun `부품 코드나 바코드로 같은 부품을 찾는다`() = runTest {
         assertEquals("BRK-PAD-RR-001", repository.lookup("BRK-PAD-RR-001").sku)
-        assertEquals("BRK-PAD-RR-001", repository.lookup(" 8801234500011 ").sku)
+        assertEquals("BRK-PAD-RR-001", repository.lookup(" 2000000000022 ").sku)
     }
 
     @Test
