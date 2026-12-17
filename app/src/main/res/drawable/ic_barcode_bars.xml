@@ -1,0 +1,40 @@
+<!-- 스캔 화면의 바코드 그림(피그마 "18 출고 스캔"의 Barcode, 56×48). 색은 쓰는 곳에서 tint로 준다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="56dp"
+    android:height="48dp"
+    android:viewportWidth="56"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M0,0H3V48H0Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M6,0H7V48H6Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M10,0H14V48H10Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M17,0H19V48H17Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M22,0H23V48H22Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M26,0H29V48H26Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M32,0H34V48H32Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M37,0H41V48H37Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M44,0H45V48H44Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M48,0H50V48H48Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M53,0H56V48H53Z" />
+</vector>

@@ -43,6 +43,37 @@ class ScanOutViewModelTest {
     }
 
     @Test
+    fun `카메라로 바코드를 읽으면 입력한 코드처럼 찾아 출고 확인으로 넘어간다`() = runTest {
+        viewModel.onBarcodeScanned("8801234500011")
+        advanceUntilIdle()
+
+        assertEquals(ScanOutStep.Confirm, state.step)
+        assertEquals("BRK-PAD-RR-001", state.item?.sku)
+    }
+
+    @Test
+    fun `카메라로 읽은 부품이 없으면 입력 창을 열지 않고 안내를 남긴다`() = runTest {
+        viewModel.onBarcodeScanned("2000000009999")
+        advanceUntilIdle()
+
+        assertEquals(ScanOutStep.Scan, state.step)
+        assertFalse(state.isCodeInputOpen)
+        assertEquals("등록되지 않은 부품입니다. 코드를 다시 확인해 주세요", state.codeError)
+    }
+
+    @Test
+    fun `입력 창이 열려 있으면 카메라로 읽은 바코드는 넘긴다`() = runTest {
+        viewModel.onCodeInputClick()
+        viewModel.onCodeChange("BRK")
+
+        viewModel.onBarcodeScanned("8801234500011")
+        advanceUntilIdle()
+
+        assertEquals(ScanOutStep.Scan, state.step)
+        assertEquals("BRK", state.code)
+    }
+
+    @Test
     fun `코드를 비운 채 찾으면 입력 안내를 보여 준다`() = runTest {
         findItem("  ")
 

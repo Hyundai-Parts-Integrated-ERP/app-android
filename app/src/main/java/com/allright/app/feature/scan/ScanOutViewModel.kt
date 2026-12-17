@@ -23,7 +23,7 @@ import javax.inject.Inject
 
 /**
  * M-SCAN-OUT. 부품 찾기 -> 출고 확인 -> 등록 완료를 한 ViewModel에서 이어 간다.
- * 지금은 부품 코드를 직접 입력한다. 카메라 인식은 같은 [onCodeSubmit]으로 이어 붙인다.
+ * 부품은 카메라로 읽은 바코드([onBarcodeScanned])나 직접 입력한 코드([onCodeSubmit])로 찾고, 둘은 같은 조회를 쓴다.
  */
 @HiltViewModel
 class ScanOutViewModel @Inject constructor(
@@ -65,6 +65,17 @@ class ScanOutViewModel @Inject constructor(
         _uiState.update {
             it.copy(code = value.take(MAX_CODE_LENGTH), codeError = null)
         }
+    }
+
+    /**
+     * 카메라가 바코드를 읽으면 입력한 코드처럼 찾는다. 찾는 중이거나 입력 창이 열려 있으면 넘긴다.
+     * 오류는 같은 [ScanOutUiState.codeError]에 담기고, 입력 창이 닫혀 있으므로 화면은 카메라 아래에 보여 준다.
+     */
+    fun onBarcodeScanned(code: String) {
+        val state = _uiState.value
+        if (state.step != ScanOutStep.Scan || state.isCodeInputOpen || state.isLookingUp) return
+        _uiState.update { it.copy(code = code.take(MAX_CODE_LENGTH), codeError = null) }
+        onCodeSubmit()
     }
 
     /** 입력한 코드로 부품을 찾고, 찾으면 출고 창고의 현재고까지 불러와 출고 확인으로 넘어간다. */

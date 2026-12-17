@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +48,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -331,39 +336,65 @@ internal fun LightStatusBarIcons() {
     }
 }
 
-/** 카메라 화면 자리의 네모 칸과 네 모서리 표시. */
+/**
+ * 카메라 화면이 들어가는 네모 칸(피그마 "18 출고 스캔"의 바코드 인식 칸, 264×230).
+ * 네 모서리는 둥글게 꺾인 흰 선(굵기 4, 둥근 끝, 모서리 반지름 12, 한쪽 길이 38)이고,
+ * 안쪽 248×210 칸(반지름 6)을 [content]가 채운다(카메라, 카메라를 쓸 수 없다는 안내).
+ */
 @Composable
-internal fun ScanFrame(modifier: Modifier = Modifier) {
+internal fun ScanFrame(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit = {}) {
     val cornerColor = AllRightTheme.colors.surface
     Box(
         modifier = modifier
             .size(width = 264.dp, height = 230.dp)
             .drawBehind {
-                val length = 28.dp.toPx()
-                val stroke = 3.dp.toPx()
-                val w = size.width
-                val h = size.height
-                // 왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래 순서
-                listOf(
-                    Offset(0f, 0f) to Pair(1f, 1f),
-                    Offset(w, 0f) to Pair(-1f, 1f),
-                    Offset(0f, h) to Pair(1f, -1f),
-                    Offset(w, h) to Pair(-1f, -1f),
-                ).forEach { (corner, direction) ->
-                    drawLine(cornerColor, corner, corner + Offset(length * direction.first, 0f), stroke)
-                    drawLine(cornerColor, corner, corner + Offset(0f, length * direction.second), stroke)
+                // 선 굵기의 절반만큼 안쪽으로 들여 그려야 칸 밖으로 넘치지 않는다.
+                val inset = 2.dp.toPx()
+                val arm = 38.dp.toPx()
+                val radius = 12.dp.toPx()
+                val left = inset
+                val top = inset
+                val right = size.width - inset
+                val bottom = size.height - inset
+                val path = Path().apply {
+                    // 왼쪽 위
+                    moveTo(left, top + arm)
+                    lineTo(left, top + radius)
+                    quadraticTo(left, top, left + radius, top)
+                    lineTo(left + arm, top)
+                    // 오른쪽 위
+                    moveTo(right - arm, top)
+                    lineTo(right - radius, top)
+                    quadraticTo(right, top, right, top + radius)
+                    lineTo(right, top + arm)
+                    // 오른쪽 아래
+                    moveTo(right, bottom - arm)
+                    lineTo(right, bottom - radius)
+                    quadraticTo(right, bottom, right - radius, bottom)
+                    lineTo(right - arm, bottom)
+                    // 왼쪽 아래
+                    moveTo(left + arm, bottom)
+                    lineTo(left + radius, bottom)
+                    quadraticTo(left, bottom, left, bottom - radius)
+                    lineTo(left, bottom - arm)
                 }
-            }
-            .padding(8.dp),
+                drawPath(path, cornerColor, style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
+            },
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(214.dp)
-                .background(AllRightTheme.colors.textDisabled.copy(alpha = 0.35f), AllRightShapes.small),
+                .size(width = 248.dp, height = 210.dp)
+                .clip(ScanBoxShape)
+                .background(AllRightTheme.colors.textDisabled),
+            contentAlignment = Alignment.Center,
+            content = content,
         )
     }
 }
+
+/** 네모 칸 안쪽 칸의 모서리(피그마 반지름 6). */
+private val ScanBoxShape = RoundedCornerShape(6.dp)
 
 /**
  * 어두운 스캔 단계의 틀. 위에는 닫기와 제목, 아래에는 [content]를 가운데에 세로로 놓는다.
@@ -373,6 +404,7 @@ internal fun ScanFrame(modifier: Modifier = Modifier) {
 internal fun ScanLayout(
     title: String,
     onClose: () -> Unit,
+    actions: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     LightStatusBarIcons()
@@ -383,7 +415,7 @@ internal fun ScanLayout(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        ScanTopBar(title = title, onClose = onClose)
+        ScanTopBar(title = title, onClose = onClose, actions = actions)
         // 높이가 넉넉하면 최소 높이를 화면만큼 잡아 가운데에 두고, 낮으면 스크롤한다.
         BoxWithConstraints(
             modifier = Modifier
@@ -404,9 +436,9 @@ internal fun ScanLayout(
     }
 }
 
-/** 스캔 단계 맨 위. 왼쪽 닫기, 가운데 제목. */
+/** 스캔 단계 맨 위. 왼쪽 닫기, 가운데 제목, 오른쪽 [actions](플래시). */
 @Composable
-private fun ScanTopBar(title: String, onClose: () -> Unit) {
+private fun ScanTopBar(title: String, onClose: () -> Unit, actions: @Composable () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -426,44 +458,8 @@ private fun ScanTopBar(title: String, onClose: () -> Unit) {
             style = AllRightTheme.typography.section,
             color = AllRightTheme.colors.surface,
         )
+        Box(modifier = Modifier.align(Alignment.CenterEnd)) { actions() }
     }
-}
-
-/** 바코드 그림과 안내 문구. */
-@Composable
-internal fun ScanGuide(message: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_barcode),
-            contentDescription = null,
-            modifier = Modifier.size(48.dp),
-            tint = AllRightTheme.colors.surface,
-        )
-        Text(
-            text = message,
-            style = AllRightTheme.typography.section,
-            color = AllRightTheme.colors.surface,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-/** 부품 코드 입력 창을 여는 "수동 입력" 글자 버튼. */
-@Composable
-internal fun CodeInputButton(onClick: () -> Unit) {
-    Text(
-        text = "수동 입력",
-        modifier = Modifier
-            .clip(AllRightShapes.small)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        style = AllRightTheme.typography.bodyBold,
-        color = AllRightTheme.colors.surface,
-    )
 }
 
 /** 부품 코드나 바코드 숫자를 직접 넣는 창. 열리면 바로 입력할 수 있게 포커스를 준다. */
