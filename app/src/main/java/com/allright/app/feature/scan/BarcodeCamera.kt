@@ -81,16 +81,14 @@ internal fun BarcodeCamera(
                 )
             }
         try {
-            val bound = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-            camera = bound
-            currentOnTorchAvailable(bound.cameraInfo.hasFlashUnit())
-            awaitCancellation()
-        } catch (e: IllegalArgumentException) {
-            // 뒤쪽 카메라가 없는 기기
-            currentOnUnavailable()
-        } catch (e: IllegalStateException) {
-            // 카메라를 열 수 없는 상태(다른 앱이 쓰는 중 등)
-            currentOnUnavailable()
+            holdCamera(
+                open = { provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis) },
+                onOpened = { bound ->
+                    camera = bound
+                    currentOnTorchAvailable(bound.cameraInfo.hasFlashUnit())
+                },
+                onUnavailable = { currentOnUnavailable() },
+            )
         } finally {
             provider.unbind(preview, analysis)
             scanner.close()
@@ -115,4 +113,24 @@ internal fun BarcodeCamera(
             contentScale = ContentScale.Crop,
         )
     }
+}
+
+/**
+ * [open]으로 카메라를 열고, 이 코루틴이 취소될 때(화면을 떠나거나 스캔 단계가 끝날 때)까지 붙잡아 둔다.
+ * 뒤쪽 카메라가 없거나(IllegalArgumentException) 열 수 없으면(IllegalStateException) [onUnavailable]을 부른다.
+ * 취소는 카메라 오류가 아니다. 취소 예외(CancellationException)도 IllegalStateException이라,
+ * 붙잡아 두는 부분을 오류 처리 밖에 두어야 화면을 떠날 때 수동 입력 창을 열지 않는다.
+ */
+internal suspend fun <T> holdCamera(open: () -> T, onOpened: (T) -> Unit, onUnavailable: () -> Unit) {
+    val opened = try {
+        open()
+    } catch (e: IllegalArgumentException) {
+        onUnavailable()
+        return
+    } catch (e: IllegalStateException) {
+        onUnavailable()
+        return
+    }
+    onOpened(opened)
+    awaitCancellation()
 }
