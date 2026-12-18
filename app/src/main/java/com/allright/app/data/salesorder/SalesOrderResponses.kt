@@ -1,5 +1,7 @@
 package com.allright.app.data.salesorder
 
+import com.allright.app.core.model.DiscrepancyReason
+import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderCreateRequest
 import com.allright.app.core.model.SalesOrderLine
@@ -12,7 +14,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
 // 서버 발주 API의 요청·응답 모양과, 앱 모델로 바꾸는 방법.
-// 서버 main에는 단위·도착 수량·입고일이 없어 빈 값으로 둔다. dev의 승인자·승인일은 오면 받는다.
+// 단위·도착 수량·입고 정보는 서버가 주면 받고, 없으면 빈 값으로 둔다.
 
 /** 목록 한 줄 */
 @Serializable
@@ -45,6 +47,10 @@ data class SalesOrderResponse(
     val lines: List<SalesOrderLineResponse> = emptyList(),
     val approvedBy: String? = null,
     val approvedAt: String? = null,
+    val receivedAt: String? = null,
+    /** MISSING·DAMAGED·OTHER. 모르는 값이면 사유 없이 보여 준다. */
+    val discrepancyReasonCode: String? = null,
+    val receiveMemo: String? = null,
 )
 
 @Serializable
@@ -54,6 +60,9 @@ data class SalesOrderLineResponse(
     val name: String,
     val unitPrice: Long,
     val quantity: Int,
+    val unit: String? = null,
+    /** 도착 확인 전이면 null */
+    val receivedQuantity: Int? = null,
 )
 
 /** 발주 요청 본문. 비고가 없으면 본문에서 뺀다. 희망일은 "2026-12-20" 모양이다. */
@@ -69,6 +78,24 @@ data class SalesOrderCreateBody(
 data class SalesOrderCreateLineBody(
     val sku: String,
     val quantity: Int,
+)
+
+/**
+ * 도착 입고 확인 본문. 승인된 모든 줄을 보낸다.
+ * 수신 창고는 빼서 발주의 도착 창고(내 지점)로 받는다. 사유·메모는 없으면 빠진다.
+ */
+@Serializable
+data class SalesOrderReceiveBody(
+    val receivedDate: String,
+    val discrepancyReasonCode: String? = null,
+    val memo: String? = null,
+    val lines: List<SalesOrderReceiveLineBody>,
+)
+
+@Serializable
+data class SalesOrderReceiveLineBody(
+    val lineNo: Int,
+    val receivedQuantity: Int,
 )
 
 /** 발주 취소 본문. 지점은 사유를 빼도 되어 앱은 빈 본문(`{}`)을 보낸다. */
@@ -98,7 +125,7 @@ fun SalesOrderResponse.toModel() = SalesOrder(
     requestedAt = parseDate(requestedAt),
     desiredDate = parseDate(desiredDate),
     approvedAt = approvedAt?.let(::parseDate),
-    receivedAt = null,
+    receivedAt = receivedAt?.let(::parseDate),
     requestedBy = requestedBy,
     approvedBy = approvedBy,
     totalAmount = totalAmount,
@@ -108,12 +135,21 @@ fun SalesOrderResponse.toModel() = SalesOrder(
             lineNo = line.lineNo,
             sku = line.sku,
             name = line.name,
-            unit = "",
+            unit = line.unit.orEmpty(),
             unitPrice = line.unitPrice,
             quantity = line.quantity,
-            receivedQuantity = null,
+            receivedQuantity = line.receivedQuantity,
         )
     },
+    discrepancyReason = DiscrepancyReason.entries.firstOrNull { it.name == discrepancyReasonCode },
+    receiveMemo = receiveMemo?.takeIf { it.isNotBlank() },
+)
+
+fun ReceiveRequest.toBody() = SalesOrderReceiveBody(
+    receivedDate = receivedDate.toString(),
+    discrepancyReasonCode = discrepancyReason?.name,
+    memo = memo,
+    lines = lines.map { SalesOrderReceiveLineBody(it.lineNo, it.receivedQuantity) },
 )
 
 fun SalesOrderCreateRequest.toBody() = SalesOrderCreateBody(

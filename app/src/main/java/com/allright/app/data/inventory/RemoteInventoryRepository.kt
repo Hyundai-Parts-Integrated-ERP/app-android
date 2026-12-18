@@ -30,6 +30,10 @@ class RemoteInventoryRepository @Inject constructor(
     private val _stockChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val stockChanges: Flow<Unit> = _stockChanges.asSharedFlow()
 
+    override fun notifyStockChanged() {
+        _stockChanges.tryEmit(Unit)
+    }
+
     override suspend fun getMobileSummary(): MobileSummary =
         apiCall { api.getMobileSummary().toModel() }
 

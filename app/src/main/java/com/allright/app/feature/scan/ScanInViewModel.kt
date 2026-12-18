@@ -211,6 +211,8 @@ class ScanInViewModel @Inject constructor(
             try {
                 val result = salesOrderRepository.receive(order.soNumber, request, key)
                 lastReceipt = null
+                // 지점 재고는 Sales가 Inventory를 불러 바꿔서, 재고를 보여 주는 화면(홈·마이)에 직접 알린다.
+                inventoryRepository.notifyStockChanged()
                 _uiState.update { it.copy(isSubmitting = false, step = ScanInStep.Done, result = result) }
             } catch (e: ApiException) {
                 handleSubmitError(e)
@@ -324,13 +326,15 @@ class ScanInViewModel @Inject constructor(
 
     private fun handleSubmitError(e: ApiException) {
         when (e.code) {
-            ErrorCode.INVALID_STATUS_TRANSITION -> reset(message = MESSAGE_ALREADY_PROCESSED)
+            ErrorCode.INVALID_STATUS_TRANSITION, ErrorCode.ALREADY_RECEIVED -> reset(message = MESSAGE_ALREADY_PROCESSED)
             ErrorCode.SALES_ORDER_NOT_FOUND -> reset(message = MESSAGE_ORDER_NOT_FOUND)
             ErrorCode.DISCREPANCY_REASON_REQUIRED -> _uiState.update {
                 it.copy(isSubmitting = false, reasonError = MESSAGE_REASON_REQUIRED)
             }
             ErrorCode.QUANTITY_EXCEEDS_APPROVED -> showSubmitMessage(MESSAGE_QUANTITY_EXCEEDED)
             ErrorCode.STOCK_COMMAND_BUSY, ErrorCode.STOCK_RESULT_PENDING -> showSubmitMessage(MESSAGE_PENDING)
+            // 입력은 그대로 두고 다시 확정하게 한다. 서버가 같은 발주의 재고를 한 번만 반영한다.
+            ErrorCode.UPSTREAM_UNAVAILABLE, ErrorCode.CONCURRENT_MODIFICATION -> showSubmitMessage(MESSAGE_RETRY)
             ErrorCode.FORBIDDEN -> showSubmitMessage(MESSAGE_FORBIDDEN)
             else -> showSubmitMessage(MESSAGE_UNKNOWN)
         }
@@ -372,6 +376,7 @@ class ScanInViewModel @Inject constructor(
         const val MESSAGE_ALREADY_PROCESSED = "이미 입고됐거나 취소된 발주입니다"
         const val MESSAGE_QUANTITY_EXCEEDED = "도착 수량이 승인 수량보다 많습니다. 다시 확인해 주세요"
         const val MESSAGE_PENDING = "재고를 반영하는 중입니다. 잠시 뒤 다시 확정해 주세요"
+        const val MESSAGE_RETRY = "잠시 처리하지 못했습니다. 잠시 뒤 다시 확정해 주세요"
         const val MESSAGE_FORBIDDEN = "입고 권한이 없습니다"
 
         // 팀 공통 에러 정책의 문구

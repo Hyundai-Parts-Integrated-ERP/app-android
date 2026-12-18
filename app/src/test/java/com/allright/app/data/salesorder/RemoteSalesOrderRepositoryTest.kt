@@ -1,5 +1,7 @@
 package com.allright.app.data.salesorder
 
+import com.allright.app.core.model.DiscrepancyReason
+import com.allright.app.core.model.ReceiveLine
 import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrderCreateLine
 import com.allright.app.core.model.SalesOrderCreateRequest
@@ -124,7 +126,7 @@ class RemoteSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `발주 상세는 서버에 없는 단위와 도착 수량을 비우고 승인 정보는 오면 받는다`() = runTest {
+    fun `발주 상세는 단위와 도착 수량이 없으면 비우고 승인 정보는 오면 받는다`() = runTest {
         answer = { ok(ORDER_BODY) }
 
         val order = repository.getOrder("SO-2026-0012")
@@ -216,19 +218,78 @@ class RemoteSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `입고 확인은 서버 main에 API가 없어 묻지 않고 막는다`() = runTest {
-        assertTrue(repository.supportsCancel)
-        assertFalse(repository.supportsReceive)
+    fun `도착 확인은 줄별 수량과 사유를 보내고 입고 결과를 읽어 발주가 바뀌었다고 알린다`() = runTest {
+        answer = { ok(RECEIVED_BODY) }
+        val changes = mutableListOf<Unit>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repository.orderChanges.collect { changes += it } }
 
-        failure {
+        val received = repository.receive(
+            "SO-2026-0012",
+            ReceiveRequest(
+                receivedDate = LocalDate.of(2026, 12, 15),
+                discrepancyReason = DiscrepancyReason.DAMAGED,
+                memo = "박스 1개 파손",
+                lines = listOf(ReceiveLine(1, 10), ReceiveLine(2, 6)),
+            ),
+            idempotencyKey = KEY,
+        )
+        runCurrent()
+
+        val request = requests.single()
+        assertTrue(repository.supportsReceive)
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/sales/sales-orders/SO-2026-0012/receive", request.url.encodedPath)
+        // 서버는 작업 키를 받지 않는다.
+        assertNull(request.headers["Idempotency-Key"])
+        assertEquals(
+            """{"receivedDate":"2026-12-15","discrepancyReasonCode":"DAMAGED","memo":"박스 1개 파손",""" +
+                """"lines":[{"lineNo":1,"receivedQuantity":10},{"lineNo":2,"receivedQuantity":6}]}""",
+            request.body?.utf8(),
+        )
+        assertEquals(SalesOrderStatus.RECEIVED, received.status)
+        assertEquals(LocalDate.of(2026, 12, 15), received.receivedAt)
+        assertEquals(DiscrepancyReason.DAMAGED to "박스 1개 파손", received.discrepancyReason to received.receiveMemo)
+        assertEquals(listOf("EA" to 10, "SET" to 6), received.lines.map { it.unit to it.receivedQuantity })
+        assertEquals(1, changes.size)
+    }
+
+    @Test
+    fun `차이가 없으면 사유와 메모를 보내지 않는다`() = runTest {
+        answer = { ok(RECEIVED_BODY) }
+
+        repository.receive(
+            "SO-2026-0012",
+            ReceiveRequest(LocalDate.of(2026, 12, 15), discrepancyReason = null, memo = null, lines = listOf(ReceiveLine(1, 10))),
+            idempotencyKey = KEY,
+        )
+
+        assertEquals(
+            """{"receivedDate":"2026-12-15","lines":[{"lineNo":1,"receivedQuantity":10}]}""",
+            requests.single().body?.utf8(),
+        )
+    }
+
+    @Test
+    fun `이미 입고된 발주면 ALREADY_RECEIVED를 던지고 발주가 바뀌었다고 알린다`() = runTest {
+        answer = {
+            MockResponse.Builder().code(409)
+                .body("""{"code":"ALREADY_RECEIVED","message":"이미 입고된 발주입니다.","traceId":"t-1"}""").build()
+        }
+        val changes = mutableListOf<Unit>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repository.orderChanges.collect { changes += it } }
+
+        val e = failure {
             repository.receive(
                 "SO-2026-0012",
-                ReceiveRequest(LocalDate.of(2026, 12, 15), discrepancyReason = null, memo = null, lines = emptyList()),
+                ReceiveRequest(LocalDate.of(2026, 12, 15), discrepancyReason = null, memo = null, lines = listOf(ReceiveLine(1, 10))),
                 idempotencyKey = KEY,
             )
         }
+        runCurrent()
 
-        assertTrue(requests.isEmpty())
+        assertEquals(ErrorCode.ALREADY_RECEIVED, e.code)
+        // 상세·목록이 입고 완료로 다시 불러오게 한다.
+        assertEquals(1, changes.size)
     }
 
     private suspend fun failure(block: suspend () -> Unit): ApiException =
@@ -256,6 +317,18 @@ class RemoteSalesOrderRepositoryTest {
                 """"lines":[{"lineNo":1,"sku":"BAT-12V-60","name":"배터리 12V 60Ah","unitPrice":95000,"quantity":10},""" +
                 """{"lineNo":2,"sku":"BRK-PAD-FR-001","name":"브레이크 패드 (전륜)","unitPrice":38500,"quantity":8}],""" +
                 """"approvedBy":"HQ002","approvedAt":"2026-12-14"}"""
+
+        /** 도착 확인 뒤 상세. 2번 줄은 8개 중 6개만 받았다. */
+        val RECEIVED_BODY =
+            ORDER_BODY.replace("\"status\":\"APPROVED\"", "\"status\":\"RECEIVED\"")
+                .replace("\"quantity\":10}", "\"quantity\":10,\"unit\":\"EA\",\"receivedQuantity\":10}")
+                .replace("\"quantity\":8}", "\"quantity\":8,\"unit\":\"SET\",\"receivedQuantity\":6}")
+                .replace(
+                    "\"approvedAt\":\"2026-12-14\"}",
+                    "\"approvedAt\":\"2026-12-14\",\"receivedBy\":\"BR002\",\"receivedAt\":\"2026-12-15\"," +
+                        "\"receivingWarehouseCode\":\"WH-BR-001\",\"discrepancyReasonCode\":\"DAMAGED\"," +
+                        "\"receiveMemo\":\"박스 1개 파손\"}",
+                )
 
         fun ok(body: String) = MockResponse.Builder().body(body).build()
 

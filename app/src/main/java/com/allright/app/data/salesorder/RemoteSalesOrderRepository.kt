@@ -22,7 +22,6 @@ import javax.inject.Singleton
 /**
  * 서버의 발주를 읽고 발주를 요청하는 [SalesOrderRepository].
  * 지점 발주로 거르는 일은 서버가 로그인한 사람의 소속으로 한다. 서버는 최근 90일 발주만 준다.
- * 도착 입고 확인 API는 서버 main에 아직 없어 [supportsReceive]가 false다.
  */
 @Singleton
 class RemoteSalesOrderRepository @Inject constructor(
@@ -33,7 +32,7 @@ class RemoteSalesOrderRepository @Inject constructor(
     override val orderChanges: Flow<Unit> = _orderChanges.asSharedFlow()
 
     override val supportsCancel: Boolean = true
-    override val supportsReceive: Boolean = false
+    override val supportsReceive: Boolean = true
 
     /** 한 부품이 든 입고 대기 발주. 지점에 그런 발주가 한 페이지(최대 100건)를 넘을 일은 없다고 본다. */
     override suspend fun getArrivalWaitingOrders(sku: String): List<SalesOrderSummary> =
@@ -102,9 +101,21 @@ class RemoteSalesOrderRepository @Inject constructor(
         return order
     }
 
-    /** 서버 main에 API가 없다. 화면이 [supportsReceive]로 막지만, 불리면 서버에 묻지 않고 실패한다. */
-    override suspend fun receive(soNumber: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder =
-        throw notSupported()
+    /**
+     * 서버 입고 API는 작업 키를 받지 않아 [idempotencyKey]는 쓰지 않는다. 같은 본문으로 다시 보내도 재고는 한 번만 반영된다.
+     * 입고가 끝나거나 이미 입고된 발주면(다른 직원이 먼저 확인, 응답을 못 받은 내 요청) [orderChanges]로 알린다.
+     */
+    override suspend fun receive(soNumber: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder {
+        val order = try {
+            apiCall { api.receive(soNumber, request.toBody()).toModel() }
+        } catch (e: ApiException) {
+            // 열려 있는 상세·목록이 입고 완료로 다시 불러오게 한다.
+            if (e.code == ErrorCode.ALREADY_RECEIVED) _orderChanges.tryEmit(Unit)
+            throw e
+        }
+        _orderChanges.tryEmit(Unit)
+        return order
+    }
 
     private suspend fun countOf(statuses: Set<SalesOrderStatus>): Int =
         apiCall {
@@ -112,9 +123,6 @@ class RemoteSalesOrderRepository @Inject constructor(
                 .totalElements
                 .toInt()
         }
-
-    private fun notSupported() =
-        ApiException(0, ErrorCode.SERVICE_UNAVAILABLE, "서버 준비 후 사용할 수 있습니다.")
 
     private companion object {
         /** 서버 페이지 크기 최대값 */
