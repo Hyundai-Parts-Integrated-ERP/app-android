@@ -7,6 +7,8 @@ import com.allright.app.core.model.SalesOrderCounts
 import com.allright.app.core.model.SalesOrderCreateRequest
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
+import com.allright.app.core.network.ApiException
+import com.allright.app.core.network.ErrorCode
 import com.allright.app.core.network.apiCall
 import com.allright.app.core.network.toPage
 import kotlinx.coroutines.async
@@ -101,10 +103,16 @@ class RemoteSalesOrderRepository @Inject constructor(
 
     /**
      * 서버 입고 API는 작업 키를 받지 않아 [idempotencyKey]는 쓰지 않는다. 같은 본문으로 다시 보내도 재고는 한 번만 반영된다.
-     * 입고가 끝나면 [orderChanges]로 알린다.
+     * 입고가 끝나거나 이미 입고된 발주면(다른 직원이 먼저 확인, 응답을 못 받은 내 요청) [orderChanges]로 알린다.
      */
     override suspend fun receive(soNumber: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder {
-        val order = apiCall { api.receive(soNumber, request.toBody()).toModel() }
+        val order = try {
+            apiCall { api.receive(soNumber, request.toBody()).toModel() }
+        } catch (e: ApiException) {
+            // 열려 있는 상세·목록이 입고 완료로 다시 불러오게 한다.
+            if (e.code == ErrorCode.ALREADY_RECEIVED) _orderChanges.tryEmit(Unit)
+            throw e
+        }
         _orderChanges.tryEmit(Unit)
         return order
     }

@@ -270,7 +270,7 @@ class RemoteSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `다른 사람이 먼저 도착을 확인했으면 ALREADY_RECEIVED를 던지고 알리지 않는다`() = runTest {
+    fun `이미 입고된 발주면 ALREADY_RECEIVED를 던지고 발주가 바뀌었다고 알린다`() = runTest {
         answer = {
             MockResponse.Builder().code(409)
                 .body("""{"code":"ALREADY_RECEIVED","message":"이미 입고된 발주입니다.","traceId":"t-1"}""").build()
@@ -288,7 +288,8 @@ class RemoteSalesOrderRepositoryTest {
         runCurrent()
 
         assertEquals(ErrorCode.ALREADY_RECEIVED, e.code)
-        assertTrue(changes.isEmpty())
+        // 상세·목록이 입고 완료로 다시 불러오게 한다.
+        assertEquals(1, changes.size)
     }
 
     private suspend fun failure(block: suspend () -> Unit): ApiException =
