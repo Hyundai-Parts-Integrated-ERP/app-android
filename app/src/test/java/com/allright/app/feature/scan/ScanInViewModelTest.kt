@@ -5,6 +5,7 @@ import com.allright.app.core.model.DiscrepancyReason
 import com.allright.app.core.model.ReceiveLine
 import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrder
+import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
@@ -18,7 +19,9 @@ import com.allright.app.testing.NotReadySalesOrders
 import com.allright.app.testing.OtherBranchFirstInventory
 import com.allright.app.testing.StubAuthRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -357,6 +360,53 @@ class ScanInViewModelTest {
     }
 
     @Test
+    fun `다른 사람이 먼저 도착을 확인했으면 처음으로 돌아가 안내한다`() = runTest {
+        viewModel = createViewModel(FailingReceiveRepository(fakes.salesOrders, ErrorCode.ALREADY_RECEIVED, status = 409))
+        scan("BRK-PAD-FR-001")
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Scan, state.step)
+        assertNull(state.order)
+        assertEquals("이미 입고됐거나 취소된 발주입니다", state.message)
+    }
+
+    @Test
+    fun `연동 서버에 잠시 닿지 못하면 입력을 그대로 두고 다시 확정하게 한다`() = runTest {
+        viewModel = createViewModel(FailingReceiveRepository(fakes.salesOrders, ErrorCode.UPSTREAM_UNAVAILABLE, status = 503))
+        scan("BRK-PAD-FR-001")
+        viewModel.onDecrease(2)
+        viewModel.onReasonSelect(DiscrepancyReason.DAMAGED)
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Confirm, state.step)
+        assertEquals(DiscrepancyReason.DAMAGED, state.discrepancyReason)
+        assertFalse(state.isSubmitting)
+        assertEquals("잠시 처리하지 못했습니다. 잠시 뒤 다시 확정해 주세요", state.message)
+    }
+
+    @Test
+    fun `도착을 확정하면 재고가 바뀌었다고 알린다`() = runTest {
+        // 서버 입고처럼 재고 저장소를 직접 바꾸지 않는 발주 저장소
+        viewModel = createViewModel(ServerLikeReceiveRepository(fakes.salesOrders))
+        val changes = mutableListOf<Unit>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { fakes.inventory.stockChanges.collect { changes += it } }
+        scan("BRK-PAD-FR-001")
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertEquals(ScanInStep.Done, state.step)
+        assertEquals(1, changes.size)
+    }
+
+    @Test
     fun `부품을 찾는 중에 처음으로 돌아가면 그 조회 결과를 반영하지 않는다`() = runTest {
         scan("BRK-PAD-FR-001")
         viewModel.onScanMoreClick()
@@ -477,5 +527,23 @@ class ScanInViewModelTest {
             }
             return fake.receive(soNumber, request, idempotencyKey)
         }
+    }
+
+    /** 도착 확정에 [code] 오류로 답한다. 나머지는 목업 그대로다. */
+    private class FailingReceiveRepository(
+        private val fake: SalesOrderRepository,
+        private val code: String,
+        private val status: Int,
+    ) : SalesOrderRepository by fake {
+        override suspend fun receive(soNumber: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder =
+            throw ApiException(status, code, "실패")
+    }
+
+    /** 서버처럼 발주만 입고 완료로 돌려주고 목업 재고는 건드리지 않는다. */
+    private class ServerLikeReceiveRepository(
+        private val fake: SalesOrderRepository,
+    ) : SalesOrderRepository by fake {
+        override suspend fun receive(soNumber: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder =
+            fake.getOrder(soNumber).copy(status = SalesOrderStatus.RECEIVED)
     }
 }

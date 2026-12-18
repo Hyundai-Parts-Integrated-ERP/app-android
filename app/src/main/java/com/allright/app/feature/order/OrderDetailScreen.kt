@@ -38,6 +38,7 @@ import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.feature.inventory.ListMessage
 import com.allright.app.feature.inventory.LoadingIndicator
 import com.allright.app.feature.scan.InfoRow
+import com.allright.app.feature.scan.label
 import java.time.LocalDate
 
 /**
@@ -188,6 +189,8 @@ private fun HeaderCard(detail: OrderDetail) {
             InfoRow(label = "도착 희망일", value = order.desiredDate.toDateText())
             InfoRow(label = "긴급도", value = order.priority.label)
             order.receivedAt?.let { InfoRow(label = "입고", value = it.toMonthDayText()) }
+            order.discrepancyReason?.let { InfoRow(label = "차이 사유", value = it.label) }
+            order.receiveMemo?.let { InfoRow(label = "입고 메모", value = it) }
             InfoRow(label = "출고 창고", value = detail.shippingWarehouseName)
             order.note?.takeIf { it.isNotBlank() }?.let { InfoRow(label = "비고", value = it) }
         }
@@ -229,7 +232,8 @@ private fun LinesCard(order: SalesOrder) {
 private fun LineRow(line: SalesOrderLine, isReceived: Boolean) {
     val colors = AllRightTheme.colors
     val typography = AllRightTheme.typography
-    val quantity = if (isReceived) line.receivedQuantity ?: 0 else line.quantity
+    // 도착 수량을 모르면(서버가 주지 않음) 차이가 있다고 보이지 않게 승인 수량을 쓴다.
+    val quantity = if (isReceived) line.receivedQuantity ?: line.quantity else line.quantity
     Row(
         modifier = Modifier
             .fillMaxWidth()
