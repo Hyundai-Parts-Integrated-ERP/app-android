@@ -217,6 +217,10 @@ class HomeViewModelTest {
 
         override val stockChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+        override fun notifyStockChanged() {
+            stockChanges.tryEmit(Unit)
+        }
+
         override suspend fun getMobileSummary(): MobileSummary {
             callCount++
             return result()

@@ -56,4 +56,14 @@ interface SalesOrderApi {
         @Path("soNumber") soNumber: String,
         @Body body: SalesOrderCancelBody,
     ): SalesOrderResponse
+
+    /**
+     * 도착 입고 확인 (Sales 트래커 #12). 승인된 발주만 되고, 다른 사람이 먼저 확인했으면 409 `ALREADY_RECEIVED`.
+     * 작업 키는 받지 않는다. 서버가 발주 번호로 재고를 한 번만 반영해서, 결과를 모르면 같은 본문으로 다시 보낸다.
+     */
+    @POST("api/v1/sales/sales-orders/{soNumber}/receive")
+    suspend fun receive(
+        @Path("soNumber") soNumber: String,
+        @Body body: SalesOrderReceiveBody,
+    ): SalesOrderResponse
 }
