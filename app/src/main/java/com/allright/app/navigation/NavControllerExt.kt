@@ -15,11 +15,36 @@ fun NavController.navigateToTab(route: Any) {
     }
 }
 
-/** 지금까지의 화면을 모두 지우고 이동한다. 로그인·로그아웃처럼 뒤로 돌아가면 안 될 때 쓴다. */
+/**
+ * 탭이 아닌 화면(알림 등)에서 하단 탭으로 갈 때. 홈 위의 화면을 저장하지 않고 닫은 뒤, 홈에서 탭을 누른 것처럼 간다.
+ * [navigateToTab]만 쓰면 지금 화면이 홈 아래에 저장돼, 나중에 홈 탭을 눌렀을 때 홈 위에 되살아난다.
+ * 홈에서 탭을 누른 것과 같은 순서로 가야, 나중에 홈 탭을 눌렀을 때 홈이 그대로 열린다. 가는 탭의 저장 상태는 되살린다.
+ */
+fun NavController.navigateToTabClosingCurrent(route: Any) {
+    popBackStack<HomeRoute>(inclusive = false)
+    navigateToTab(route)
+}
+
+/**
+ * 지금까지의 화면을 모두 지우고 이동한다. 로그인·로그아웃처럼 뒤로 돌아가면 안 될 때 쓴다.
+ * 탭을 옮길 때 저장해 둔 화면 상태도 함께 지운다. 남겨 두면 세션이 끝난 뒤 다른 사람이 로그인해 탭을 눌렀을 때 이전 사용자의 화면(ViewModel)이 되살아난다.
+ */
 fun NavController.navigateClearingBackStack(route: Any) {
     navigate(route) {
         popUpTo(graph.id) { inclusive = true }
     }
+    clearSavedStates()
+}
+
+/**
+ * [navigateToTab]이 저장해 둔 화면 상태를 모두 지운다. 화면 기록을 지우는 것(`popUpTo`)만으로는 저장 상태가 남는다.
+ * 저장 상태는 그 맨 아래 화면의 경로로 찾아 되살린 뒤 저장하지 않고 닫아야 지워진다(`clearBackStack`).
+ * 홈 경로로만 묶인 상태는 되살린 화면이 그대로 남으므로 마지막에 지금 화면 위를 모두 닫는다.
+ */
+private fun NavController.clearSavedStates() {
+    val current = currentDestination ?: return
+    graph.filter { it.id != current.id }.forEach { clearBackStack(it.id) }
+    popBackStack(current.id, inclusive = false)
 }
 
 /**

@@ -33,9 +33,9 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    // 앱이나 홈 탭으로 돌아올 때마다 확인한다. API는 부르지 않는다.
+    // 앱이나 홈 탭, 알림 화면에서 돌아올 때마다 날짜 글자를 확인하고 알림 수를 다시 받는다.
     LifecycleResumeEffect(viewModel) {
-        viewModel.refreshRelativeDates()
+        viewModel.onResume()
         onPauseOrDispose {}
     }
 

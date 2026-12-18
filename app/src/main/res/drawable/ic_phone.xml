@@ -1,0 +1,19 @@
+<!-- 앱 정보 그림(피그마 Emoji/phone 자리): 화면이 켜진 휴대폰. 색을 그대로 쓰므로 tint를 주지 않는다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 몸체 -->
+    <path
+        android:fillColor="#4E5968"
+        android:pathData="M8.8,1.8H15.2A2.6,2.6 0 0,1 17.8,4.4V19.6A2.6,2.6 0 0,1 15.2,22.2H8.8A2.6,2.6 0 0,1 6.2,19.6V4.4A2.6,2.6 0 0,1 8.8,1.8Z" />
+    <!-- 화면 -->
+    <path
+        android:fillColor="#75B8FF"
+        android:pathData="M8.8,4H15.2A1,1 0 0,1 16.2,5V16.8A1,1 0 0,1 15.2,17.8H8.8A1,1 0 0,1 7.8,16.8V5A1,1 0 0,1 8.8,4Z" />
+    <!-- 홈 버튼 -->
+    <path
+        android:fillColor="#DFE3E5"
+        android:pathData="M11.05,19.9A0.95,0.95 0 1,0 12.95,19.9A0.95,0.95 0 1,0 11.05,19.9Z" />
+</vector>

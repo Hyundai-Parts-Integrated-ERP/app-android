@@ -1,0 +1,10 @@
+<!-- 플래시 켜짐(번개) 아이콘. 피그마 Icon/flash-off에서 빗금만 뺀 같은 모양이다. 색은 쓰는 곳에서 tint로 준다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M7,3V12C7,12.55 7.45,13 8,13H10V20.15C10,20.66 10.67,20.84 10.93,20.4L16.12,11.5C16.51,10.83 16.03,10 15.26,10H13L15.49,3.35C15.74,2.7 15.26,2 14.56,2H8C7.45,2 7,2.45 7,3Z" />
+</vector>

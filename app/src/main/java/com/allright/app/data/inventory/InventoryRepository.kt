@@ -18,6 +18,9 @@ interface InventoryRepository {
     /** 이 앱에서 재고를 바꾸면(출고 등) 한 번씩 알린다. 홈처럼 재고를 보여 주는 화면이 다시 불러올 때 쓴다. */
     val stockChanges: Flow<Unit>
 
+    /** 다른 서버를 거쳐 재고가 바뀌었을 때(Sales 도착 입고) 부른다. [stockChanges]로 한 번 알린다. */
+    fun notifyStockChanged()
+
     /** `GET /api/v1/inventory/mobile/summary` (Inventory 트래커 #23). 자기 지점 기준이다. */
     suspend fun getMobileSummary(): MobileSummary
 

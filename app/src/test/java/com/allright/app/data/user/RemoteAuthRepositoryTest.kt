@@ -13,6 +13,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import mockwebserver3.Dispatcher
@@ -339,6 +341,121 @@ class RemoteAuthRepositoryTest {
         assertEquals(UserStatus.PENDING, repository.currentUser.value?.status)
     }
 
+    @Test
+    fun `임시 비밀번호 계정은 토큰 없이 로그인하고 비밀번호 변경이 필요하다`() = runTest {
+        responses[LOGIN] = { ok(PENDING_LOGIN_BODY) }
+
+        val result = repository.login("BR004", "temporary-1")
+
+        assertTrue(result.passwordChangeRequired)
+        assertEquals("BR004", repository.currentUser.value?.employeeNumber)
+        assertEquals(UserStatus.PENDING, repository.currentUser.value?.status)
+        assertNull(tokenStore.tokens.value)
+        // 토큰이 없어 내 정보는 부르지 않는다.
+        assertEquals(listOf("""POST /$LOGIN {"employeeNumber":"BR004","password":"temporary-1"}"""), requests)
+    }
+
+    @Test
+    fun `토큰 없이 로그인한 계정은 초기 비밀번호 API로 바꾸고 새 비밀번호로 다시 로그인한다`() = runTest {
+        responses[LOGIN] = { ok(PENDING_LOGIN_BODY) }
+        repository.login("BR004", "temporary-1", keepLoggedIn = true)
+        var authorization: String? = "not checked"
+        responses[INITIAL_PASSWORD] = {
+            authorization = it.headers["Authorization"]
+            MockResponse.Builder().code(204).build()
+        }
+        responses[LOGIN] = { ok(loginBody("access-2", "refresh-2", passwordChangeRequired = false)) }
+
+        repository.changePassword("temporary-1", "password-2")
+
+        assertNull(authorization)
+        assertEquals(AuthTokens("access-2", "refresh-2"), tokenStore.tokens.value)
+        assertTrue(tokenStore.keepLoggedIn)
+        assertEquals(UserStatus.ACTIVE, repository.currentUser.value?.status)
+        assertEquals(
+            listOf(
+                """POST /$INITIAL_PASSWORD {"employeeNumber":"BR004","currentPassword":"temporary-1","newPassword":"password-2"}""",
+                """POST /$LOGIN {"employeeNumber":"BR004","password":"password-2"}""",
+                "GET /$ME",
+            ),
+            requests.drop(1),
+        )
+    }
+
+    @Test
+    fun `이전 세션의 토큰이 남아 있어도 초기 비밀번호 변경에는 토큰을 붙이지 않는다`() = runTest {
+        tokenStore.save(OTHER_TOKENS, keepLoggedIn = false)
+        responses[LOGIN] = { ok(PENDING_LOGIN_BODY) }
+        repository.login("BR004", "temporary-1")
+        var authorization: String? = "not checked"
+        responses[INITIAL_PASSWORD] = {
+            authorization = it.headers["Authorization"]
+            MockResponse.Builder().code(204).build()
+        }
+        responses[LOGIN] = { ok(loginBody("access-2", "refresh-2", passwordChangeRequired = false)) }
+
+        repository.changePassword("temporary-1", "password-2")
+
+        assertNull(authorization)
+        assertEquals(AuthTokens("access-2", "refresh-2"), tokenStore.tokens.value)
+    }
+
+    @Test
+    fun `토큰 없이 로그인하면 남아 있던 이전 세션을 지워 다음 실행에 그 계정으로 들어가지 않는다`() = runTest {
+        // 앱을 켤 때 서버에 닿지 못해 이전 사용자의 저장된 토큰이 남은 상태
+        tokenStore.save(OTHER_TOKENS, keepLoggedIn = true)
+        responses[LOGIN] = { ok(PENDING_LOGIN_BODY) }
+
+        repository.login("BR004", "temporary-1", keepLoggedIn = false)
+
+        assertNull(tokenStore.tokens.value)
+        assertNull(tokenStore.restore())
+        assertEquals("BR004", repository.currentUser.value?.employeeNumber)
+    }
+
+    @Test
+    fun `이전 세션을 지운 알림이 늦게 와도 토큰 없이 로그인한 사용자는 남는다`() = runTest {
+        tokenStore.save(OTHER_TOKENS, keepLoggedIn = true)
+        val json = NetworkModule.provideJson()
+        val baseUrl = server.url("/").toString()
+        val client = NetworkModule.createAuthenticatedClient(baseUrl, tokenStore, json)
+        // 토큰 알림을 받는 쪽이 로그인이 끝난 뒤에야 돈다.
+        val lateRepository = RemoteAuthRepository(
+            NetworkModule.createRetrofit(baseUrl, client, json).create(AuthApi::class.java),
+            tokenStore,
+            CoroutineScope(StandardTestDispatcher(testScheduler)),
+        )
+        responses[LOGIN] = { ok(PENDING_LOGIN_BODY) }
+
+        lateRepository.login("BR004", "temporary-1")
+        advanceUntilIdle()
+
+        assertEquals("BR004", lateRepository.currentUser.value?.employeeNumber)
+    }
+
+    @Test
+    fun `임시 비밀번호가 틀리면 서버 코드를 그대로 던지고 변경 화면에 머문다`() = runTest {
+        responses[LOGIN] = { ok(PENDING_LOGIN_BODY) }
+        repository.login("BR004", "temporary-1")
+        responses[INITIAL_PASSWORD] = { error(401, "INVALID_CREDENTIALS") }
+
+        val e = failure { repository.changePassword("wrong", "password-2") }
+
+        assertEquals(ErrorCode.INVALID_CREDENTIALS, e.code)
+        assertEquals(UserStatus.PENDING, repository.currentUser.value?.status)
+    }
+
+    @Test
+    fun `토큰 없이 로그인한 계정의 로그아웃은 서버를 부르지 않는다`() = runTest {
+        responses[LOGIN] = { ok(PENDING_LOGIN_BODY) }
+        repository.login("BR004", "temporary-1")
+
+        repository.logout()
+
+        assertNull(repository.currentUser.value)
+        assertEquals(1, requests.size)
+    }
+
     private suspend fun failure(block: suspend () -> Unit): ApiException =
         try {
             block()
@@ -352,6 +469,13 @@ class RemoteAuthRepositoryTest {
         const val ME = "api/v1/user/users/me"
         const val PASSWORD = "api/v1/user/users/me/password"
         const val LOGOUT = "api/v1/user/auth/app/logout"
+        const val INITIAL_PASSWORD = "api/v1/user/auth/initial-password"
+
+        /** server-user dev(12/16) 문서의 PENDING 예시. 토큰 없이 200으로 온다. */
+        const val PENDING_LOGIN_BODY =
+            """{"accessToken":null,"refreshToken":null,"tokenType":null,"expiresIn":0,"refreshExpiresIn":0,""" +
+            """"passwordChangeRequired":true,"user":{"employeeNumber":"BR004","name":"최수연","role":"BRANCH_STAFF",""" +
+            """"tenancyType":"BRANCH","tenancyCode":"WH-BR-001","tenancyName":"서울 강남지점","status":"PENDING"}}"""
 
         val OTHER_TOKENS = AuthTokens("other-access", "other-refresh")
 
@@ -363,9 +487,9 @@ class RemoteAuthRepositoryTest {
 
         fun loginBody(accessToken: String, refreshToken: String, passwordChangeRequired: Boolean) =
             """{"accessToken":"$accessToken","refreshToken":"$refreshToken","tokenType":"Bearer",""" +
-                """"expiresIn":1800,"refreshExpiresIn":604800,"passwordChangeRequired":$passwordChangeRequired,""" +
-                """"user":{"employeeNumber":"BR002","name":"정민수","role":"BRANCH_STAFF","tenancyType":"BRANCH",""" +
-                """"tenancyCode":"WH-BR-001","tenancyName":"서울 강남지점","status":"ACTIVE"}}"""
+            """"expiresIn":1800,"refreshExpiresIn":604800,"passwordChangeRequired":$passwordChangeRequired,""" +
+            """"user":{"employeeNumber":"BR002","name":"정민수","role":"BRANCH_STAFF","tenancyType":"BRANCH",""" +
+            """"tenancyCode":"WH-BR-001","tenancyName":"서울 강남지점","status":"ACTIVE"}}"""
 
         fun ok(body: String) = MockResponse.Builder().body(body).build()
 

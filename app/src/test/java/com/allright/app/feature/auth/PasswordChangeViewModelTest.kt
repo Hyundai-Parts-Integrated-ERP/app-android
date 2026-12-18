@@ -135,6 +135,33 @@ class PasswordChangeViewModelTest {
         assertNull(viewModel.uiState.value.destination)
     }
 
+    @Test
+    fun `임시 비밀번호가 틀렸다고 하면 현재 비밀번호 칸에 오류 문구를 보여 준다`() = runTest {
+        val viewModel = changeWithServerError(ErrorCode.INVALID_CREDENTIALS)
+
+        assertEquals("현재 비밀번호가 일치하지 않습니다.", viewModel.uiState.value.currentPasswordError)
+        assertNull(viewModel.uiState.value.destination)
+    }
+
+    @Test
+    fun `이미 비밀번호를 바꾼 계정이면 새 비밀번호로 다시 로그인하라고 안내한다`() = runTest {
+        val viewModel = changeWithServerError(ErrorCode.PASSWORD_CHANGE_NOT_REQUIRED)
+
+        assertEquals(
+            "이미 비밀번호를 바꾼 계정입니다. 로그아웃한 뒤 새 비밀번호로 로그인해 주세요.",
+            viewModel.uiState.value.snackbarMessage,
+        )
+        assertFalse(viewModel.uiState.value.isSubmitting)
+    }
+
+    @Test
+    fun `정지된 계정이면 관리자에게 문의하라고 안내한다`() = runTest {
+        val viewModel = changeWithServerError(ErrorCode.ACCOUNT_SUSPENDED)
+
+        assertEquals("정지된 계정입니다. 관리자에게 문의해 주세요.", viewModel.uiState.value.snackbarMessage)
+        assertFalse(viewModel.uiState.value.isSubmitting)
+    }
+
     /** 규칙을 지킨 비밀번호로 변경을 누르고, 서버가 [code] 에러로 답한 뒤의 ViewModel */
     private fun TestScope.changeWithServerError(code: String): PasswordChangeViewModel {
         val scripted = ScriptedAuthRepository().apply { error = ApiException(400, code, "오류") }

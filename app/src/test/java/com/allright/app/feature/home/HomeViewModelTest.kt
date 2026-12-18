@@ -3,6 +3,7 @@ package com.allright.app.feature.home
 import com.allright.app.core.model.FieldOutboundRequest
 import com.allright.app.core.model.FieldOutboundResult
 import com.allright.app.core.model.MobileSummary
+import com.allright.app.core.model.Notification
 import com.allright.app.core.model.Page
 import com.allright.app.core.model.Stock
 import com.allright.app.core.model.StockItemDetail
@@ -109,6 +110,47 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `알림을 읽음으로 바꾸면 홈에 돌아오지 않아도 배지를 다시 받는다`() = runTest {
+        val viewModel = createViewModel()
+
+        // "모두 읽음"을 누르고 바로 홈으로 돌아와, 홈의 조회가 읽음 요청보다 먼저 끝난 뒤 읽음이 반영됨
+        notificationRepository.result = { 0 }
+        notificationRepository.readChanges.tryEmit(Unit)
+
+        assertEquals(2, notificationRepository.callCount)
+        assertEquals(0, viewModel.uiState.value.unreadNotificationCount)
+    }
+
+    @Test
+    fun `홈이 다시 보이면 알림 수를 다시 받는다`() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.onResume() // 처음 보일 때는 init에서 이미 불렀다.
+        assertEquals(1, notificationRepository.callCount)
+
+        notificationRepository.result = { 1 } // 알림 화면에서 두 건을 읽고 돌아옴
+        viewModel.onResume()
+
+        assertEquals(2, notificationRepository.callCount)
+        assertEquals(1, viewModel.uiState.value.unreadNotificationCount)
+        assertEquals("요약은 다시 부르지 않는다", 1, inventoryRepository.callCount)
+    }
+
+    @Test
+    fun `알림 수를 다시 받다 실패하면 배지를 그대로 두고 다음에 다시 받는다`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onResume()
+
+        notificationRepository.result = { throw ApiException(503, "SERVICE_UNAVAILABLE", "일시적인 오류") }
+        viewModel.onResume()
+        assertEquals(3, viewModel.uiState.value.unreadNotificationCount)
+
+        notificationRepository.result = { 0 }
+        viewModel.onResume()
+        assertEquals(0, viewModel.uiState.value.unreadNotificationCount)
+    }
+
+    @Test
     fun `날짜가 바뀐 뒤 돌아오면 다시 조회하지 않고 오늘을 어제로 바꾼다`() = runTest {
         inventoryRepository.result = { summary(awaitingReceiptCount = 1, movementCount = 1) }
         val viewModel = createViewModel()
@@ -175,6 +217,10 @@ class HomeViewModelTest {
 
         override val stockChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+        override fun notifyStockChanged() {
+            stockChanges.tryEmit(Unit)
+        }
+
         override suspend fun getMobileSummary(): MobileSummary {
             callCount++
             return result()
@@ -198,6 +244,7 @@ class HomeViewModelTest {
     }
 
     private class StubNotificationRepository : NotificationRepository {
+        override val readChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         var callCount = 0
         var result: () -> Int = { 3 }
 
@@ -205,5 +252,9 @@ class HomeViewModelTest {
             callCount++
             return result()
         }
+
+        override suspend fun getNotifications(page: Int, size: Int): Page<Notification> = error("사용하지 않음")
+        override suspend fun markAsRead(id: Long) = error("사용하지 않음")
+        override suspend fun markAllAsRead() = error("사용하지 않음")
     }
 }

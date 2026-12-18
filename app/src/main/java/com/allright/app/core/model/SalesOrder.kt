@@ -68,6 +68,8 @@ data class SalesOrderCounts(
  * @property desiredDate 도착 희망일
  * @property totalAmount 줄마다 단가 × 수량을 더한 값(원)
  * @property note 지점이 본사에 남긴 비고
+ * @property discrepancyReason 도착 수량이 승인 수량과 달랐을 때의 사유. 차이가 없거나 입고 전이면 null
+ * @property receiveMemo 도착 확인 때 남긴 메모
  */
 data class SalesOrder(
     val soNumber: String,
@@ -84,6 +86,8 @@ data class SalesOrder(
     val totalAmount: Long,
     val note: String?,
     val lines: List<SalesOrderLine>,
+    val discrepancyReason: DiscrepancyReason? = null,
+    val receiveMemo: String? = null,
 )
 
 /**
@@ -91,7 +95,7 @@ data class SalesOrder(
  * 본사는 수량을 고치지 않고 승인해서 [quantity]가 곧 승인 수량이다.
  *
  * @property name 요청할 때의 부품 이름
- * @property unit 수량 단위. 서버 응답에는 아직 없어 서버에 추가를 요청한다.
+ * @property unit 수량 단위. 서버가 주지 않으면 빈 값
  * @property unitPrice 요청할 때의 단가(원)
  * @property receivedQuantity 도착 확인한 수량(시드 `fulfilled_quantity`). 도착 확인 전이면 null
  */
@@ -130,7 +134,7 @@ enum class DiscrepancyReason {
 
 /**
  * 도착 입고 확인 요청. 발주의 모든 줄을 한 번에 보낸다.
- * 서버 API가 아직 없어 화면 정의서 SO-06 항목(도착 일자, 차이 사유, 메모)으로 만들었다.
+ * 화면 정의서 SO-06 항목(도착 일자, 차이 사유, 메모)이고, 서버 입고 API 본문과 같다.
  */
 data class ReceiveRequest(
     val receivedDate: LocalDate,

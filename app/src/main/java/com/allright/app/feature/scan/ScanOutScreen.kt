@@ -38,6 +38,7 @@ fun ScanOutScreen(
         ScanOutStep.Scan -> ScanOutCaptureContent(
             uiState = uiState,
             onClose = onClose,
+            onBarcodeScanned = viewModel::onBarcodeScanned,
             onCodeInputClick = viewModel::onCodeInputClick,
             onCodeChange = viewModel::onCodeChange,
             onCodeSubmit = viewModel::onCodeSubmit,
