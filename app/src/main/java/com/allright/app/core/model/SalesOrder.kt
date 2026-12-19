@@ -26,23 +26,31 @@ enum class SalesOrderPriority {
 }
 
 /**
- * 발주 목록 한 줄. 서버 목록 응답과 같은 항목이다. 부품 이름·총액·승인일은 목록에 없어 상세에서 본다.
+ * 발주 목록 한 줄. 서버 목록 응답과 같은 항목이다.
  *
+ * @property name 첫 줄 부품 이름. 카드 제목에 쓴다.
  * @property requestedBy 요청자 사번
  * @property desiredDate 도착 희망일
+ * @property approvedAt 승인일. 승인 전이면 null
+ * @property receivedAt 입고일. 도착 확인 전이면 null
  * @property delayed 입고 대기인데 도착 희망일이 지났으면 true
  * @property lineCount 부품 줄 수(종류 수)
+ * @property totalAmount 줄마다 단가 × 수량을 더한 값(원)
  */
 data class SalesOrderSummary(
     val soNumber: String,
+    val name: String,
     val status: SalesOrderStatus,
     val priority: SalesOrderPriority,
     val requestedAt: LocalDate,
     val desiredDate: LocalDate,
+    val approvedAt: LocalDate?,
+    val receivedAt: LocalDate?,
     val delayed: Boolean,
     val requestedBy: String,
     val lineCount: Int,
     val totalQuantity: Int,
+    val totalAmount: Long,
 )
 
 /**

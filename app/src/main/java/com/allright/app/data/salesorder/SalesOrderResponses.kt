@@ -16,10 +16,11 @@ import java.time.format.DateTimeParseException
 // 서버 발주 API의 요청·응답 모양과, 앱 모델로 바꾸는 방법.
 // 단위·도착 수량·입고 정보는 서버가 주면 받고, 없으면 빈 값으로 둔다.
 
-/** 목록 한 줄 */
+/** 목록 한 줄. [name]은 첫 줄 부품 이름이다. */
 @Serializable
 data class SalesOrderSummaryResponse(
     val soNumber: String,
+    val name: String,
     val toWarehouseCode: String,
     val requestedBy: String,
     val status: SalesOrderStatus,
@@ -29,6 +30,11 @@ data class SalesOrderSummaryResponse(
     val delayed: Boolean,
     val lineCount: Int,
     val totalQuantity: Long,
+    val totalAmount: Long,
+    /** 승인 전이면 null */
+    val approvedAt: String? = null,
+    /** 도착 확인 전이면 null */
+    val receivedAt: String? = null,
 )
 
 /** 발주 상세·요청 결과 */
@@ -106,14 +112,18 @@ data class SalesOrderCancelBody(
 
 fun SalesOrderSummaryResponse.toModel() = SalesOrderSummary(
     soNumber = soNumber,
+    name = name,
     status = status,
     priority = priority,
     requestedAt = parseDate(requestedAt),
     desiredDate = parseDate(desiredDate),
+    approvedAt = approvedAt?.let(::parseDate),
+    receivedAt = receivedAt?.let(::parseDate),
     delayed = delayed,
     requestedBy = requestedBy,
     lineCount = lineCount,
     totalQuantity = totalQuantity.toInt(),
+    totalAmount = totalAmount,
 )
 
 fun SalesOrderResponse.toModel() = SalesOrder(

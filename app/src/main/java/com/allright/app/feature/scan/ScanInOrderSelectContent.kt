@@ -134,12 +134,16 @@ private fun ScanInOrderSelectContentPreview() {
 private fun previewSummary(soNumber: String, requestedAt: LocalDate, totalQuantity: Int) =
     SalesOrderSummary(
         soNumber = soNumber,
+        name = "배터리 12V 60Ah",
         status = SalesOrderStatus.APPROVED,
         priority = SalesOrderPriority.NORMAL,
         requestedAt = requestedAt,
         desiredDate = requestedAt.plusDays(4),
+        approvedAt = requestedAt.plusDays(1),
+        receivedAt = null,
         delayed = false,
         requestedBy = "BR002",
         lineCount = 2,
         totalQuantity = totalQuantity,
+        totalAmount = 1_258_000,
     )

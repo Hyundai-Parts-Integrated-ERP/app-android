@@ -80,10 +80,13 @@ class RemoteSalesOrderRepositoryTest {
         assertEquals("1" to "20", url.queryParameter("page") to url.queryParameter("size"))
         assertNull(url.queryParameter("sort"))
         val summary = page.content.single()
+        assertEquals("배터리 12V 60Ah", summary.name)
         assertEquals(SalesOrderPriority.URGENT, summary.priority)
         assertEquals(LocalDate.of(2026, 12, 13) to LocalDate.of(2026, 12, 20), summary.requestedAt to summary.desiredDate)
+        assertEquals(LocalDate.of(2026, 12, 14) to null, summary.approvedAt to summary.receivedAt)
         assertTrue(summary.delayed)
         assertEquals(2 to 15, summary.lineCount to summary.totalQuantity)
+        assertEquals(1_258_000L, summary.totalAmount)
     }
 
     @Test
@@ -305,9 +308,10 @@ class RemoteSalesOrderRepositoryTest {
 
         /** 서버 목록 항목 모양 */
         const val SUMMARY_BODY =
-            """{"soNumber":"SO-2026-0012","toWarehouseCode":"WH-BR-001","requestedBy":"BR002","status":"APPROVED",""" +
-                """"priority":"URGENT","requestedAt":"2026-12-13","desiredDate":"2026-12-20","delayed":true,""" +
-                """"lineCount":2,"totalQuantity":15}"""
+            """{"soNumber":"SO-2026-0012","name":"배터리 12V 60Ah","toWarehouseCode":"WH-BR-001",""" +
+                """"requestedBy":"BR002","status":"APPROVED","priority":"URGENT","requestedAt":"2026-12-13",""" +
+                """"desiredDate":"2026-12-20","delayed":true,"lineCount":2,"totalQuantity":15,""" +
+                """"totalAmount":1258000,"approvedAt":"2026-12-14","receivedAt":null}"""
 
         /** 서버 상세 모양(dev의 승인자·승인일 포함) */
         const val ORDER_BODY =
