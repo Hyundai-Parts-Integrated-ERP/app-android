@@ -110,15 +110,16 @@ class FakeInventoryRepositoryTest {
     @Test
     fun `상태를 여러 개 고르면 그중 하나인 재고를 준다`() = runTest {
         val low = repository.getStocks(keyword = "", statuses = setOf(StockStatus.LOW), page = 0, size = 20)
-        val normal = repository.getStocks(
+        val out = repository.getStocks(keyword = "", statuses = setOf(StockStatus.OUT), page = 0, size = 20)
+        val lowOrOut = repository.getStocks(
             keyword = "",
-            statuses = setOf(StockStatus.NORMAL, StockStatus.EXCESS),
+            statuses = setOf(StockStatus.LOW, StockStatus.OUT),
             page = 0,
             size = 20,
         )
 
         assertEquals(listOf("BAT-12V-60", "BRK-PAD-FR-001"), low.content.map { it.sku })
-        assertEquals(8, normal.content.size)
+        assertEquals((low.content + out.content).map { it.sku }.toSet(), lowOrOut.content.map { it.sku }.toSet())
     }
 
     @Test

@@ -93,7 +93,7 @@ fun AllRightNavHost(
             NotificationScreen(
                 onBackClick = { navController.popBackStack() },
                 onOrderClick = { soNumber -> navController.navigate(OrderDetailRoute(soNumber)) },
-                onStockClick = { navController.navigateToTabClosingCurrent(InventoryRoute) },
+                onStockClick = { sku -> navController.navigateToInventory(sku) },
                 onShowMessage = onShowMessage,
             )
         }
@@ -112,8 +112,16 @@ fun AllRightNavHost(
                 onShowMessage = onShowMessage,
             )
         }
-        composable<InventoryRoute> {
-            InventoryScreen(onWorkLogClick = { sku -> navController.navigate(WorkLogRoute(sku)) })
+        composable<InventoryRoute> { entry ->
+            // 화면 기록의 savedStateHandle은 ViewModel이 받는 것과 달라서, 여기서 꺼내 화면에 넘긴다.
+            val requestedSku by entry.savedStateHandle
+                .getStateFlow<String?>(INVENTORY_DETAIL_SKU_KEY, null)
+                .collectAsStateWithLifecycle()
+            InventoryScreen(
+                onWorkLogClick = { sku -> navController.navigate(WorkLogRoute(sku)) },
+                requestedSku = requestedSku,
+                onRequestedSkuHandled = { entry.savedStateHandle[INVENTORY_DETAIL_SKU_KEY] = null },
+            )
         }
         composable<OrderListRoute> { entry ->
             // 화면 기록의 savedStateHandle은 ViewModel이 받는 것과 달라서, 여기서 꺼내 화면에 넘긴다.

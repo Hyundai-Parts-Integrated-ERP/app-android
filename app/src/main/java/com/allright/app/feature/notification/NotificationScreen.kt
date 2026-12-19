@@ -56,17 +56,17 @@ import com.allright.app.feature.inventory.LoadingIndicator
 /**
  * M-NOTI 알림. 내 알림을 오늘·어제·이전으로 묶어 카드로 보여 준다(피그마 "MOBILE · M-NOTI 알림"을 내 작업 이력과 같은 카드 모양으로).
  * 종류 탭은 서버에 종류 조건이 없어 두지 않고, 카드의 그림과 "발주 · 16:40" 같은 글자로 종류를 알린다.
- * 카드를 누르면 읽음으로 바꾸고, 발주 알림은 발주 상세로, 재고 알림은 재고 탭으로 간다.
+ * 카드를 누르면 읽음으로 바꾸고, 발주 알림은 발주 상세로, 재고 알림은 재고 탭의 그 부품 상세로 간다.
  *
  * @param onOrderClick 발주 상세로 간다. 발주 번호를 받는다.
- * @param onStockClick 재고 탭으로 간다.
+ * @param onStockClick 재고 탭으로 간다. 부품 코드가 있으면 받아서 그 부품 상세를 연다.
  * @param onShowMessage 화면 아래 안내(토스트)를 띄운다.
  */
 @Composable
 fun NotificationScreen(
     onBackClick: () -> Unit,
     onOrderClick: (soNumber: String) -> Unit,
-    onStockClick: () -> Unit,
+    onStockClick: (sku: String?) -> Unit,
     onShowMessage: (String) -> Unit,
     viewModel: NotificationViewModel = hiltViewModel(),
 ) {
@@ -87,7 +87,7 @@ fun NotificationScreen(
             viewModel.onItemClick(item.id)
             when (val destination = item.destination) {
                 is NotificationDestination.Order -> onOrderClick(destination.soNumber)
-                NotificationDestination.Stock -> onStockClick()
+                is NotificationDestination.Stock -> onStockClick(destination.sku)
                 null -> Unit
             }
         },
@@ -342,7 +342,7 @@ private val PreviewGroups = listOf(
     NotificationGroup(
         title = "오늘",
         items = listOf(
-            NotificationItem(6, NotificationSource.STOCK, "재고 부족", "배터리 12V 60Ah\n현재 5 EA · 안전재고 8 EA", "재고 · 09:20", false, NotificationDestination.Stock),
+            NotificationItem(6, NotificationSource.STOCK, "재고 부족", "배터리 12V 60Ah\n현재 5 EA · 안전재고 8 EA", "재고 · 09:20", false, NotificationDestination.Stock("BAT-12V-60")),
         ),
     ),
     NotificationGroup(

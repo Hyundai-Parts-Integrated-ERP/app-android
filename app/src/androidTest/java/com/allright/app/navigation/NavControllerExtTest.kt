@@ -136,6 +136,24 @@ class NavControllerExtTest {
         assertEquals(1, navController.currentBackStack.value.count { it.destination !is NavGraph })
     }
 
+    @Test
+    fun inventoryFromNotificationPassesDetailSku() {
+        navigate { navigateClearingBackStack(HomeRoute) }
+        navigate { navigate(NotificationRoute) }
+
+        // 재고 부족 알림을 누르면 재고 탭으로 가고, 열어 줄 부품 코드를 재고 화면 기록에 남긴다.
+        navigate { navigateToInventory("BAT-12V-60") }
+        assertTrue(navController.currentDestination!!.hasRoute(InventoryRoute::class))
+        val sku = composeRule.runOnIdle {
+            navController.currentBackStackEntry!!.savedStateHandle.get<String>(INVENTORY_DETAIL_SKU_KEY)
+        }
+        assertEquals("BAT-12V-60", sku)
+
+        // 알림 화면은 저장되지 않아 홈 탭을 눌러도 홈만 남는다.
+        navigate { navigateToTab(HomeRoute) }
+        assertEquals(1, navController.currentBackStack.value.count { it.destination !is NavGraph })
+    }
+
     private fun navigate(block: NavHostController.() -> Unit) {
         composeRule.runOnIdle { navController.block() }
         composeRule.waitForIdle()
