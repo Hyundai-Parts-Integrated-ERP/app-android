@@ -107,6 +107,13 @@ internal fun ScanInConfirmContent(
                     color = AllRightTheme.colors.text3,
                 )
             }
+            if (uiState.isInputLocked) {
+                Text(
+                    text = "처음 확정한 내용으로 다시 확정합니다",
+                    style = AllRightTheme.typography.label,
+                    color = AllRightTheme.colors.text3,
+                )
+            }
             Text(
                 text = "다음 부품 스캔",
                 modifier = Modifier
@@ -186,7 +193,7 @@ private fun LinesCard(
                 line = line,
                 receivedQuantity = uiState.receivedQuantityOf(line),
                 isChecked = line.lineNo in uiState.checkedLineNos,
-                enabled = !uiState.isSubmitting,
+                enabled = uiState.canEdit,
                 onDecrease = { onDecrease(line.lineNo) },
                 onIncrease = { onIncrease(line.lineNo) },
             )
@@ -272,7 +279,7 @@ private fun ArrivalInfoCard(
                 onSelect = onReasonSelect,
                 clickLabel = "차이 사유 고르기",
                 error = uiState.reasonError,
-                enabled = uiState.hasDiscrepancy && !uiState.isSubmitting,
+                enabled = uiState.hasDiscrepancy && uiState.canEdit,
             )
         }
         HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
