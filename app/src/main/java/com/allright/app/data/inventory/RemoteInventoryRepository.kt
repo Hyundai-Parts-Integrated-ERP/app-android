@@ -45,7 +45,7 @@ class RemoteInventoryRepository @Inject constructor(
 
     /**
      * 서버는 상태를 하나만 거를 수 있어서 [statuses]는 비어 있거나 하나여야 한다.
-     * [keyword]는 서버가 부품 코드로만 찾는다.
+     * [keyword]는 서버가 부품명과 부품 코드로 찾는다.
      */
     override suspend fun getStocks(keyword: String, statuses: Set<StockStatus>, page: Int, size: Int): Page<Stock> {
         require(statuses.size <= 1) { "서버는 재고 상태를 하나만 거를 수 있습니다: $statuses" }

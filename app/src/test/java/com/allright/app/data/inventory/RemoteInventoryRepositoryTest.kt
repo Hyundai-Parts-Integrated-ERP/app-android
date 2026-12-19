@@ -57,7 +57,7 @@ class RemoteInventoryRepositoryTest {
     }
 
     @Test
-    fun `재고 목록은 부품 코드와 상태 하나로 거르고 현재고가 적은 순으로 받는다`() = runTest {
+    fun `재고 목록은 검색어와 상태 하나로 거르고 현재고가 적은 순으로 받는다`() = runTest {
         responses[STOCKS] = ok("""{"content":[$STOCK_BODY],"page":1,"size":20,"totalElements":21,"totalPages":2}""")
 
         val page = repository.getStocks(keyword = " BAT ", statuses = setOf(StockStatus.OUT), page = 1, size = 20)
@@ -70,6 +70,15 @@ class RemoteInventoryRepositoryTest {
         assertEquals("currentQuantity,asc", url.queryParameter("sort"))
         assertEquals("BAT-12V-60", page.content.single().sku)
         assertFalse(page.hasNext)
+    }
+
+    @Test
+    fun `부품명 검색어도 그대로 보낸다`() = runTest {
+        responses[STOCKS] = ok("""{"content":[],"page":0,"size":20,"totalElements":0,"totalPages":0}""")
+
+        repository.getStocks(keyword = "브레이크 패드", statuses = emptySet(), page = 0, size = 20)
+
+        assertEquals("브레이크 패드", requests.single().url.queryParameter("keyword"))
     }
 
     @Test
