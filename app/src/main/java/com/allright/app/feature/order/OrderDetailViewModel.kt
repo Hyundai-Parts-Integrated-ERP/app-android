@@ -152,7 +152,7 @@ class OrderDetailViewModel @Inject constructor(
 
     /**
      * 승인 전이고 본인이 요청한 발주면 취소할 수 있다.
-     * 서버는 지점장도 본인 요청만 취소하게 해서 앱도 서버에 맞춘다.
+     * 앱은 현장 정비사가 쓰고, 정비사는 서버에서도 본인 요청만 취소할 수 있다.
      */
     private fun canCancel(order: SalesOrder): Boolean {
         if (order.status != SalesOrderStatus.REQUESTED) return false
@@ -172,6 +172,11 @@ class OrderDetailViewModel @Inject constructor(
                 _uiState.update { it.copy(isCanceling = false, message = MESSAGE_ALREADY_PROCESSED) }
                 load(showLoading = false)
             }
+            // 본사가 승인(재고 예약)을 처리하는 중이다. 곧 상태가 바뀔 수 있어 안내하고 다시 불러온다.
+            ErrorCode.STOCK_COMMAND_BUSY -> {
+                _uiState.update { it.copy(isCanceling = false, message = MESSAGE_HQ_PROCESSING) }
+                load(showLoading = false)
+            }
             else -> _uiState.update { it.copy(isCanceling = false, message = MESSAGE_CANCEL_FAILED) }
         }
     }
@@ -182,5 +187,6 @@ class OrderDetailViewModel @Inject constructor(
         const val MESSAGE_CANCELED = "발주 요청을 취소했습니다"
         const val MESSAGE_ALREADY_PROCESSED = "이미 처리된 발주라 취소할 수 없습니다"
         const val MESSAGE_CANCEL_FAILED = "요청을 취소하지 못했습니다. 다시 시도해 주세요"
+        const val MESSAGE_HQ_PROCESSING = "본사에서 처리 중인 발주입니다. 잠시 뒤 다시 확인해 주세요"
     }
 }

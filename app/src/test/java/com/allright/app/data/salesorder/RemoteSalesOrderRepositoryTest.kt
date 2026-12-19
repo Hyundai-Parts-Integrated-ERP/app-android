@@ -217,7 +217,7 @@ class RemoteSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `도착 확인은 줄별 수량과 사유를 보내고 입고 결과를 읽어 발주가 바뀌었다고 알린다`() = runTest {
+    fun `도착 확인은 도착일 없이 줄별 수량과 사유를 보내고 입고 결과를 읽어 발주가 바뀌었다고 알린다`() = runTest {
         answer = { ok(RECEIVED_BODY) }
         val changes = mutableListOf<Unit>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repository.orderChanges.collect { changes += it } }
@@ -241,7 +241,7 @@ class RemoteSalesOrderRepositoryTest {
         // 서버는 작업 키를 받지 않는다.
         assertNull(request.headers["Idempotency-Key"])
         assertEquals(
-            """{"receivedDate":"2026-12-15","discrepancyReasonCode":"DAMAGED","memo":"박스 1개 파손",""" +
+            """{"discrepancyReasonCode":"DAMAGED","memo":"박스 1개 파손",""" +
                 """"lines":[{"lineNo":1,"receivedQuantity":10},{"lineNo":2,"receivedQuantity":6}]}""",
             request.body?.utf8(),
         )
@@ -263,7 +263,7 @@ class RemoteSalesOrderRepositoryTest {
         )
 
         assertEquals(
-            """{"receivedDate":"2026-12-15","lines":[{"lineNo":1,"receivedQuantity":10}]}""",
+            """{"lines":[{"lineNo":1,"receivedQuantity":10}]}""",
             requests.single().body?.utf8(),
         )
     }

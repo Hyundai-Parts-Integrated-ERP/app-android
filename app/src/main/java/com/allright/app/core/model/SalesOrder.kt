@@ -142,7 +142,7 @@ enum class DiscrepancyReason {
 
 /**
  * 도착 입고 확인 요청. 발주의 모든 줄을 한 번에 보낸다.
- * 화면 정의서 SO-06 항목(도착 일자, 차이 사유, 메모)이고, 서버 입고 API 본문과 같다.
+ * 화면 정의서 SO-06 항목(도착 일자, 차이 사유, 메모)이다. 도착 일자는 항상 오늘이라 서버 본문에는 넣지 않는다.
  */
 data class ReceiveRequest(
     val receivedDate: LocalDate,

@@ -21,6 +21,8 @@ enum class ScanInStep { Scan, SelectOrder, Confirm, Done }
  * @property checkedLineNos 스캔으로 확인한 줄
  * @property message 한 번 보여 주고 지우는 안내(토스트)
  * @property isOpenedFromOrder 발주 화면에서 발주 번호로 열었으면 true. 도착 확인에서 뒤로 가면 스캔 대신 화면을 닫는다.
+ * @property isInputLocked 결과를 모르는 실패 뒤 true. 서버가 첫 확정 내용을 저장했을 수 있어, 같은 내용으로만 다시 확정하도록
+ * 도착 수량·차이 사유·메모를 바꾸지 못하게 한다.
  */
 @Immutable
 data class ScanInUiState(
@@ -41,6 +43,7 @@ data class ScanInUiState(
     val memoError: String? = null,
     val isConfirmDialogOpen: Boolean = false,
     val isSubmitting: Boolean = false,
+    val isInputLocked: Boolean = false,
     val result: SalesOrder? = null,
     val message: String? = null,
     val isOpenedFromOrder: Boolean = false,
@@ -63,6 +66,9 @@ data class ScanInUiState(
     val totalReceived: Int get() = lines.sumOf { receivedQuantityOf(it) }
 
     val canSubmit: Boolean get() = order != null && warehouse != null && canReceive && !isSubmitting
+
+    /** 도착 수량·차이 사유·메모를 바꿀 수 있으면 true. 확정 중이거나 첫 확정 내용으로만 다시 확정해야 하면 막는다. */
+    val canEdit: Boolean get() = !isSubmitting && !isInputLocked
 
     fun receivedQuantityOf(line: SalesOrderLine): Int = receivedQuantities[line.lineNo] ?: line.quantity
 }
