@@ -21,18 +21,13 @@ data class Stock(
         get() = StockStatus.of(currentQuantity, safetyStock)
 }
 
-/**
- * 재고 상태. 현재고로 판단한다(가용 재고 아님).
- * 서버에는 과잉(EXCESS)도 있지만 앱은 과잉을 따로 보여 주지 않고 정상으로 묶는다.
- */
+/** 재고 상태. 서버와 같이 현재고로 판단한다(가용 재고 아님). */
 enum class StockStatus {
     NORMAL,
     /** 0 < 현재고 < 안전재고 */
     LOW,
     /** 현재고 0 */
-    OUT,
-    /** 현재고 > 창고별 과잉 기준. 서버만 판단한다. */
-    EXCESS;
+    OUT;
 
     companion object {
         fun of(currentQuantity: Int, safetyStock: Int): StockStatus = when {

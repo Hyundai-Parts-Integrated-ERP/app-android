@@ -94,7 +94,7 @@ class RemoteInventoryRepositoryTest {
     @Test(expected = IllegalArgumentException::class)
     fun `상태를 둘 이상 거르려 하면 서버에 묻지 않고 막는다`() = runTest {
         try {
-            repository.getStocks(keyword = "", statuses = setOf(StockStatus.NORMAL, StockStatus.EXCESS), page = 0, size = 20)
+            repository.getStocks(keyword = "", statuses = setOf(StockStatus.LOW, StockStatus.OUT), page = 0, size = 20)
         } finally {
             assertTrue(requests.isEmpty())
         }

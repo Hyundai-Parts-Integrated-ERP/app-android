@@ -41,8 +41,7 @@ internal fun StockStatusBadge(status: StockStatus, itemActive: Boolean, modifier
     when (status) {
         StockStatus.LOW -> AllRightBadge(text = "부족", modifier = modifier, style = AllRightBadgeStyle.Accent)
         StockStatus.OUT -> AllRightBadge(text = "없음", modifier = modifier, style = AllRightBadgeStyle.Danger)
-        StockStatus.NORMAL, StockStatus.EXCESS ->
-            AllRightBadge(text = "정상", modifier = modifier, style = AllRightBadgeStyle.Neutral)
+        StockStatus.NORMAL -> AllRightBadge(text = "정상", modifier = modifier, style = AllRightBadgeStyle.Neutral)
     }
 }
 
