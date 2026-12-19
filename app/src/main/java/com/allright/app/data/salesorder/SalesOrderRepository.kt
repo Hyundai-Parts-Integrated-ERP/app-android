@@ -47,7 +47,7 @@ interface SalesOrderRepository {
 
     /**
      * `GET /api/v1/sales/sales-orders/summary` (Sales 트래커 #6). 자기 지점 상태별 발주 수.
-     * 팀 명세에는 진행 중·승인 대기·입고 대기·지연 건수만 있어 전체·완료·취소·반려 건수는 서버에 요청한다.
+     * 기간 제한 없이 모든 발주를 센다.
      */
     suspend fun getOrderCounts(): SalesOrderCounts
 

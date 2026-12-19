@@ -3,6 +3,7 @@ package com.allright.app.data.salesorder
 import com.allright.app.core.model.DiscrepancyReason
 import com.allright.app.core.model.ReceiveRequest
 import com.allright.app.core.model.SalesOrder
+import com.allright.app.core.model.SalesOrderCounts
 import com.allright.app.core.model.SalesOrderCreateRequest
 import com.allright.app.core.model.SalesOrderLine
 import com.allright.app.core.model.SalesOrderPriority
@@ -35,6 +36,18 @@ data class SalesOrderSummaryResponse(
     val approvedAt: String? = null,
     /** 도착 확인 전이면 null */
     val receivedAt: String? = null,
+)
+
+/**
+ * 상태별 발주 수. 진행 중([activeCount])은 승인 대기 + 입고 대기다.
+ * 서버가 함께 주는 승인 대기·입고 대기·지연 건수는 탭에 쓰지 않아 받지 않는다.
+ */
+@Serializable
+data class SalesOrderKpiResponse(
+    val activeCount: Long,
+    val receivedCount: Long,
+    val canceledCount: Long,
+    val rejectedCount: Long,
 )
 
 /** 발주 상세·요청 결과 */
@@ -124,6 +137,14 @@ fun SalesOrderSummaryResponse.toModel() = SalesOrderSummary(
     lineCount = lineCount,
     totalQuantity = totalQuantity.toInt(),
     totalAmount = totalAmount,
+)
+
+/** 전체는 네 건수를 더한 값이고, 취소·반려 탭은 두 건수를 더한다. */
+fun SalesOrderKpiResponse.toModel() = SalesOrderCounts(
+    totalCount = (activeCount + receivedCount + canceledCount + rejectedCount).toInt(),
+    activeCount = activeCount.toInt(),
+    receivedCount = receivedCount.toInt(),
+    closedCount = (canceledCount + rejectedCount).toInt(),
 )
 
 fun SalesOrderResponse.toModel() = SalesOrder(

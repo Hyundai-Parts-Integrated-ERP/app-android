@@ -32,6 +32,10 @@ interface SalesOrderApi {
         @Query("sort") sort: String?,
     ): PageResponse<SalesOrderSummaryResponse>
 
+    /** 트래커 #6. 자기 지점 상태별 발주 수. 목록과 달리 기간 제한 없이 모든 발주를 센다. */
+    @GET("api/v1/sales/sales-orders/summary")
+    suspend fun getKpi(): SalesOrderKpiResponse
+
     /** 트래커 #2. 다른 지점 발주면 404 SALES_ORDER_NOT_FOUND. */
     @GET("api/v1/sales/sales-orders/{soNumber}")
     suspend fun getOrder(@Path("soNumber") soNumber: String): SalesOrderResponse

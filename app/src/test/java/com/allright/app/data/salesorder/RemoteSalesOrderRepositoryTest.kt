@@ -110,22 +110,13 @@ class RemoteSalesOrderRepositoryTest {
     }
 
     @Test
-    fun `탭 건수는 상태별 목록을 한 건씩 불러 전체 건수로 채운다`() = runTest {
-        answer = { request ->
-            val total = when (request.url.queryParameterValues("statuses")) {
-                listOf("REQUESTED", "APPROVED") -> 3L
-                listOf("RECEIVED") -> 1L
-                listOf("CANCELED", "REJECTED") -> 2L
-                else -> 6L
-            }
-            ok(page(totalElements = total))
-        }
+    fun `탭 건수는 KPI를 한 번 불러 채우고 전체는 네 건수를 더한다`() = runTest {
+        answer = { ok(KPI_BODY) }
 
         val counts = repository.getOrderCounts()
 
-        assertEquals(listOf(6, 3, 1, 2), listOf(counts.totalCount, counts.activeCount, counts.receivedCount, counts.closedCount))
-        assertEquals(4, requests.size)
-        assertTrue(requests.all { it.url.queryParameter("size") == "1" })
+        assertEquals("/api/v1/sales/sales-orders/summary", requests.single().url.encodedPath)
+        assertEquals(listOf(18, 3, 12, 3), listOf(counts.totalCount, counts.activeCount, counts.receivedCount, counts.closedCount))
     }
 
     @Test
@@ -312,6 +303,11 @@ class RemoteSalesOrderRepositoryTest {
                 """"requestedBy":"BR002","status":"APPROVED","priority":"URGENT","requestedAt":"2026-12-13",""" +
                 """"desiredDate":"2026-12-20","delayed":true,"lineCount":2,"totalQuantity":15,""" +
                 """"totalAmount":1258000,"approvedAt":"2026-12-14","receivedAt":null}"""
+
+        /** 서버 KPI 모양. 진행 중 3 = 승인 대기 1 + 입고 대기 2 */
+        const val KPI_BODY =
+            """{"activeCount":3,"requestedCount":1,"approvedCount":2,"delayedCount":0,""" +
+                """"receivedCount":12,"canceledCount":1,"rejectedCount":2}"""
 
         /** 서버 상세 모양(dev의 승인자·승인일 포함) */
         const val ORDER_BODY =

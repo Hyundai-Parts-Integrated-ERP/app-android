@@ -11,8 +11,6 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.core.network.apiCall
 import com.allright.app.core.network.toPage
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -65,22 +63,9 @@ class RemoteSalesOrderRepository @Inject constructor(
             ).toPage { it.toModel() }
         }
 
-    /**
-     * 서버 main에는 상태별 건수 API가 없어, 탭마다 목록을 한 건씩만 불러 전체 건수를 쓴다(4번 동시에 부른다).
-     * 목록과 같이 최근 90일 기준이다.
-     */
-    override suspend fun getOrderCounts(): SalesOrderCounts = coroutineScope {
-        val total = async { countOf(SalesOrderStatus.entries.toSet()) }
-        val active = async { countOf(setOf(SalesOrderStatus.REQUESTED, SalesOrderStatus.APPROVED)) }
-        val received = async { countOf(setOf(SalesOrderStatus.RECEIVED)) }
-        val closed = async { countOf(setOf(SalesOrderStatus.CANCELED, SalesOrderStatus.REJECTED)) }
-        SalesOrderCounts(
-            totalCount = total.await(),
-            activeCount = active.await(),
-            receivedCount = received.await(),
-            closedCount = closed.await(),
-        )
-    }
+    /** 서버 KPI 한 번으로 네 탭의 건수를 모두 받는다. */
+    override suspend fun getOrderCounts(): SalesOrderCounts =
+        apiCall { api.getKpi().toModel() }
 
     override suspend fun getOrder(soNumber: String): SalesOrder =
         apiCall { api.getOrder(soNumber).toModel() }
@@ -116,13 +101,6 @@ class RemoteSalesOrderRepository @Inject constructor(
         _orderChanges.tryEmit(Unit)
         return order
     }
-
-    private suspend fun countOf(statuses: Set<SalesOrderStatus>): Int =
-        apiCall {
-            api.getOrders(keyword = null, statuses = statuses.toList(), sku = null, page = 0, size = 1, sort = null)
-                .totalElements
-                .toInt()
-        }
 
     private companion object {
         /** 서버 페이지 크기 최대값 */
