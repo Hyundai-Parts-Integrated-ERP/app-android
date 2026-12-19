@@ -102,10 +102,11 @@ data class SalesOrderCreateLineBody(
 /**
  * 도착 입고 확인 본문. 승인된 모든 줄을 보낸다.
  * 수신 창고는 빼서 발주의 도착 창고(내 지점)로 받는다. 사유·메모는 없으면 빠진다.
+ * 도착일도 뺀다. 서버는 첫 확정이면 오늘, 다시 확정이면 첫 확정 날짜로 받고, 다시 확정할 때 본문이 처음과 같은지 비교한다.
+ * 날짜를 보내면 다음 날 다시 확정할 때 처음과 달라져 받지 않는다.
  */
 @Serializable
 data class SalesOrderReceiveBody(
-    val receivedDate: String,
     val discrepancyReasonCode: String? = null,
     val memo: String? = null,
     val lines: List<SalesOrderReceiveLineBody>,
@@ -176,8 +177,8 @@ fun SalesOrderResponse.toModel() = SalesOrder(
     receiveMemo = receiveMemo?.takeIf { it.isNotBlank() },
 )
 
+/** 앱의 도착 일자는 항상 오늘이라 본문에는 넣지 않는다([SalesOrderReceiveBody]). */
 fun ReceiveRequest.toBody() = SalesOrderReceiveBody(
-    receivedDate = receivedDate.toString(),
     discrepancyReasonCode = discrepancyReason?.name,
     memo = memo,
     lines = lines.map { SalesOrderReceiveLineBody(it.lineNo, it.receivedQuantity) },
