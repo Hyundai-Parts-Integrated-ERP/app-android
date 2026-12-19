@@ -201,6 +201,8 @@ class OrderRequestViewModel @Inject constructor(
                     ErrorCode.ITEM_NOT_FOUND -> MESSAGE_ITEM_NOT_FOUND
                     ErrorCode.VALIDATION_ERROR -> MESSAGE_INVALID
                     ErrorCode.FORBIDDEN -> MESSAGE_FORBIDDEN
+                    // 서버가 부품·재고 서버에 닿지 못해 발주를 만들지 않았다. 입력은 그대로 두고 같은 키로 다시 보낼 수 있다.
+                    ErrorCode.UPSTREAM_UNAVAILABLE -> MESSAGE_RETRY_LATER
                     else -> MESSAGE_SUBMIT_FAILED
                 }
                 _uiState.update { it.copy(isSubmitting = false, message = message) }
@@ -387,6 +389,7 @@ class OrderRequestViewModel @Inject constructor(
         const val MESSAGE_ITEM_NOT_FOUND = "등록되지 않은 부품이 있습니다. 부품을 다시 확인해 주세요"
         const val MESSAGE_INVALID = "입력 내용을 다시 확인해 주세요"
         const val MESSAGE_FORBIDDEN = "발주를 요청할 권한이 없습니다"
+        const val MESSAGE_RETRY_LATER = "요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요"
         const val MESSAGE_SUBMIT_FAILED = "발주를 요청하지 못했습니다. 다시 시도해 주세요"
     }
 }
