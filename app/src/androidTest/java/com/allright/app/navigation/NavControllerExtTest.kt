@@ -19,7 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 탭 상태 저장·복원과 세션이 바뀔 때 저장 상태 정리. 실제 화면 대신 빈 화면에 같은 경로를 쓴다. */
+/** 탭 상태 저장·복원, 세션이 바뀔 때 저장 상태 정리, 발주 요청 뒤 발주 현황 이동. 실제 화면 대신 빈 화면에 같은 경로를 쓴다. */
 @RunWith(AndroidJUnit4::class)
 class NavControllerExtTest {
 
@@ -40,6 +40,9 @@ class NavControllerExtTest {
                 composable<MyRoute> {}
                 composable<WorkLogRoute> {}
                 composable<NotificationRoute> {}
+                composable<ScanOutRoute> {}
+                composable<OrderRequestRoute> {}
+                composable<OrderListRoute> {}
             }
         }
     }
@@ -115,6 +118,22 @@ class NavControllerExtTest {
         navigate { navigateToTabClosingCurrent(InventoryRoute) }
 
         assertEquals(inventoryEntryId, currentEntryId())
+    }
+
+    @Test
+    fun orderListAfterRequestDoesNotSaveRequestScreen() {
+        navigate { navigateClearingBackStack(HomeRoute) }
+        navigate { navigate(ScanOutRoute) }
+        navigate { navigate(OrderRequestRoute(sku = "BAT-12V-60")) }
+
+        // 발주 요청을 마치면 발주 현황으로 간다.
+        navigate { navigateToOrderList() }
+        assertTrue(navController.currentDestination!!.hasRoute(OrderListRoute::class))
+
+        // 홈 탭을 눌러도 끝난 발주 요청 화면이 홈 위에 되살아나지 않는다.
+        navigate { navigateToTab(HomeRoute) }
+        assertTrue(navController.currentDestination!!.hasRoute(HomeRoute::class))
+        assertEquals(1, navController.currentBackStack.value.count { it.destination !is NavGraph })
     }
 
     private fun navigate(block: NavHostController.() -> Unit) {
