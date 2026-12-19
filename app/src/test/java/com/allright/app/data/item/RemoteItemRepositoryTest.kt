@@ -11,6 +11,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -23,7 +24,7 @@ class RemoteItemRepositoryTest {
     fun setUp() {
         server.start()
         val retrofit = NetworkModule.createRetrofit(server.url("/").toString(), OkHttpClient(), NetworkModule.provideJson())
-        repository = RemoteItemRepository(retrofit.create(ItemApi::class.java), FakeItemRepository())
+        repository = RemoteItemRepository(retrofit.create(ItemApi::class.java))
     }
 
     @After
@@ -74,15 +75,38 @@ class RemoteItemRepositoryTest {
     }
 
     @Test
-    fun `부품 검색은 서버에 묻지 않고 목업 부품에서 찾는다`() = runTest {
-        val page = repository.searchItems(keyword = "브레이크", page = 0, size = 20)
+    fun `부품 검색은 검색어로 서버 부품 목록에서 사용 중인 부품만 찾는다`() = runTest {
+        server.enqueue(ok(page(totalElements = 21, itemBody(sku = "BAT-12V-60", active = true))))
 
-        assertEquals(0, server.requestCount)
-        assertEquals(4, page.content.size)
+        val page = repository.searchItems(keyword = " 배터리 ", page = 1, size = 20)
+
+        val url = server.takeRequest().url
+        assertEquals("/api/v1/item/items", url.encodedPath)
+        assertEquals("배터리", url.queryParameter("keyword"))
+        assertEquals("true", url.queryParameter("active"))
+        assertEquals("1" to "20", url.queryParameter("page") to url.queryParameter("size"))
+        assertEquals("BAT-12V-60", page.content.single().sku)
+        assertTrue(page.hasNext)
+    }
+
+    @Test
+    fun `검색어가 비어 있으면 빼고 50자가 넘으면 앞 50자로 찾는다`() = runTest {
+        server.enqueue(ok(page(totalElements = 0)))
+        server.enqueue(ok(page(totalElements = 0)))
+
+        repository.searchItems(keyword = "  ", page = 0, size = 20)
+        repository.searchItems(keyword = "가".repeat(60), page = 0, size = 20)
+
+        assertFalse("keyword" in server.takeRequest().url.queryParameterNames)
+        assertEquals("가".repeat(50), server.takeRequest().url.queryParameter("keyword"))
     }
 
     private companion object {
         fun ok(body: String) = MockResponse.Builder().body(body).build()
+
+        fun page(totalElements: Long, vararg items: String) =
+            """{"content":[${items.joinToString(",")}],"page":0,"size":20,"totalElements":$totalElements,""" +
+                """"totalPages":${(totalElements + 19) / 20}}"""
 
         /** 로컬 서버가 준 응답 모양. 앱이 쓰지 않는 설명·시각·버전도 들어 있다. */
         fun itemBody(sku: String, active: Boolean) =

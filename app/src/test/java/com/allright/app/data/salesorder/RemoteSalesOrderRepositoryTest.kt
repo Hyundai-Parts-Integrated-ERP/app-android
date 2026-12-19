@@ -27,7 +27,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Clock
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -52,7 +54,7 @@ class RemoteSalesOrderRepositoryTest {
         }
         server.start()
         val retrofit = NetworkModule.createRetrofit(server.url("/").toString(), OkHttpClient(), NetworkModule.provideJson())
-        repository = RemoteSalesOrderRepository(retrofit.create(SalesOrderApi::class.java))
+        repository = RemoteSalesOrderRepository(retrofit.create(SalesOrderApi::class.java), CLOCK)
     }
 
     @After
@@ -79,11 +81,16 @@ class RemoteSalesOrderRepositoryTest {
         assertEquals("BAT-12V-60", url.queryParameter("sku"))
         assertEquals("1" to "20", url.queryParameter("page") to url.queryParameter("size"))
         assertNull(url.queryParameter("sort"))
+        // 오늘(12/19)부터 363일 전: 서버 기준 오늘까지 364일
+        assertEquals("2025-12-21", url.queryParameter("from"))
         val summary = page.content.single()
+        assertEquals("배터리 12V 60Ah", summary.name)
         assertEquals(SalesOrderPriority.URGENT, summary.priority)
         assertEquals(LocalDate.of(2026, 12, 13) to LocalDate.of(2026, 12, 20), summary.requestedAt to summary.desiredDate)
+        assertEquals(LocalDate.of(2026, 12, 14) to null, summary.approvedAt to summary.receivedAt)
         assertTrue(summary.delayed)
         assertEquals(2 to 15, summary.lineCount to summary.totalQuantity)
+        assertEquals(1_258_000L, summary.totalAmount)
     }
 
     @Test
@@ -103,26 +110,18 @@ class RemoteSalesOrderRepositoryTest {
         assertEquals(listOf("APPROVED"), url.queryParameterValues("statuses"))
         assertEquals("BAT-12V-60", url.queryParameter("sku"))
         assertEquals("requestedAt,asc", url.queryParameter("sort"))
+        assertEquals("2025-12-21", url.queryParameter("from"))
         assertEquals("SO-2026-0012", orders.single().soNumber)
     }
 
     @Test
-    fun `탭 건수는 상태별 목록을 한 건씩 불러 전체 건수로 채운다`() = runTest {
-        answer = { request ->
-            val total = when (request.url.queryParameterValues("statuses")) {
-                listOf("REQUESTED", "APPROVED") -> 3L
-                listOf("RECEIVED") -> 1L
-                listOf("CANCELED", "REJECTED") -> 2L
-                else -> 6L
-            }
-            ok(page(totalElements = total))
-        }
+    fun `탭 건수는 KPI를 한 번 불러 채우고 전체는 네 건수를 더한다`() = runTest {
+        answer = { ok(KPI_BODY) }
 
         val counts = repository.getOrderCounts()
 
-        assertEquals(listOf(6, 3, 1, 2), listOf(counts.totalCount, counts.activeCount, counts.receivedCount, counts.closedCount))
-        assertEquals(4, requests.size)
-        assertTrue(requests.all { it.url.queryParameter("size") == "1" })
+        assertEquals("/api/v1/sales/sales-orders/summary", requests.single().url.encodedPath)
+        assertEquals(listOf(18, 3, 12, 3), listOf(counts.totalCount, counts.activeCount, counts.receivedCount, counts.closedCount))
     }
 
     @Test
@@ -305,9 +304,21 @@ class RemoteSalesOrderRepositoryTest {
 
         /** 서버 목록 항목 모양 */
         const val SUMMARY_BODY =
-            """{"soNumber":"SO-2026-0012","toWarehouseCode":"WH-BR-001","requestedBy":"BR002","status":"APPROVED",""" +
-                """"priority":"URGENT","requestedAt":"2026-12-13","desiredDate":"2026-12-20","delayed":true,""" +
-                """"lineCount":2,"totalQuantity":15}"""
+            """{"soNumber":"SO-2026-0012","name":"배터리 12V 60Ah","toWarehouseCode":"WH-BR-001",""" +
+                """"requestedBy":"BR002","status":"APPROVED","priority":"URGENT","requestedAt":"2026-12-13",""" +
+                """"desiredDate":"2026-12-20","delayed":true,"lineCount":2,"totalQuantity":15,""" +
+                """"totalAmount":1258000,"approvedAt":"2026-12-14","receivedAt":null}"""
+
+        /** 오늘: 2026-12-19 10:00 (서울) */
+        val CLOCK: Clock = Clock.fixed(
+            LocalDate.of(2026, 12, 19).atTime(10, 0).atZone(ZoneId.of("Asia/Seoul")).toInstant(),
+            ZoneId.of("Asia/Seoul"),
+        )
+
+        /** 서버 KPI 모양. 진행 중 3 = 승인 대기 1 + 입고 대기 2 */
+        const val KPI_BODY =
+            """{"activeCount":3,"requestedCount":1,"approvedCount":2,"delayedCount":0,""" +
+                """"receivedCount":12,"canceledCount":1,"rejectedCount":2}"""
 
         /** 서버 상세 모양(dev의 승인자·승인일 포함) */
         const val ORDER_BODY =

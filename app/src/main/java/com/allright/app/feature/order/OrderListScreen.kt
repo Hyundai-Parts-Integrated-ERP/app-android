@@ -264,19 +264,35 @@ private const val LOAD_MORE_THRESHOLD = 3
 private val PreviewRequestedAt: LocalDate = LocalDate.of(2026, 5, 25)
 
 private val PreviewOrders = listOf(
-    SalesOrderSummary(
-        "SO-2026-0004", SalesOrderStatus.REQUESTED, SalesOrderPriority.URGENT, PreviewRequestedAt,
-        PreviewRequestedAt.plusDays(7), delayed = false, "BR003", 1, 30,
-    ),
-    SalesOrderSummary(
-        "SO-2026-0003", SalesOrderStatus.APPROVED, SalesOrderPriority.NORMAL, PreviewRequestedAt.minusDays(3),
-        PreviewRequestedAt.plusDays(1), delayed = false, "BR002", 2, 18,
-    ),
-    SalesOrderSummary(
-        "SO-2026-0007", SalesOrderStatus.REJECTED, SalesOrderPriority.NORMAL, PreviewRequestedAt.minusDays(6),
-        PreviewRequestedAt.plusDays(1), delayed = false, "BR002", 2, 30,
-    ),
+    previewOrder("SO-2026-0004", "엔진오일 5W-30 1L", SalesOrderStatus.REQUESTED, daysAgo = 0, lineCount = 1),
+    previewOrder("SO-2026-0003", "배터리 12V 60Ah", SalesOrderStatus.APPROVED, daysAgo = 3, lineCount = 2),
+    previewOrder("SO-2026-0001", "브레이크 패드 (전륜)", SalesOrderStatus.RECEIVED, daysAgo = 9, lineCount = 3),
 )
+
+private fun previewOrder(
+    soNumber: String,
+    name: String,
+    status: SalesOrderStatus,
+    daysAgo: Long,
+    lineCount: Int,
+): SalesOrderSummary {
+    val requestedAt = PreviewRequestedAt.minusDays(daysAgo)
+    return SalesOrderSummary(
+        soNumber = soNumber,
+        name = name,
+        status = status,
+        priority = if (daysAgo == 0L) SalesOrderPriority.URGENT else SalesOrderPriority.NORMAL,
+        requestedAt = requestedAt,
+        desiredDate = requestedAt.plusDays(7),
+        approvedAt = if (status == SalesOrderStatus.REQUESTED) null else requestedAt.plusDays(1),
+        receivedAt = if (status == SalesOrderStatus.RECEIVED) requestedAt.plusDays(5) else null,
+        delayed = false,
+        requestedBy = "BR002",
+        lineCount = lineCount,
+        totalQuantity = lineCount * 10,
+        totalAmount = lineCount * 95_000L,
+    )
+}
 
 @Preview(showBackground = true, backgroundColor = 0xFFF7F8FD, heightDp = 800)
 @Composable

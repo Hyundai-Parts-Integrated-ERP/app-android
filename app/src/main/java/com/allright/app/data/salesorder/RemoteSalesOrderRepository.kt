@@ -11,21 +11,23 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.core.network.apiCall
 import com.allright.app.core.network.toPage
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import java.time.Clock
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * 서버의 발주를 읽고 발주를 요청하는 [SalesOrderRepository].
- * 지점 발주로 거르는 일은 서버가 로그인한 사람의 소속으로 한다. 서버는 최근 90일 발주만 준다.
+ * 지점 발주로 거르는 일은 서버가 로그인한 사람의 소속으로 한다.
+ * 목록은 최근 1년을 부른다. 서버 기본값(90일)으로 두면 기간 없이 세는 탭 건수보다 목록이 적게 나온다.
  */
 @Singleton
 class RemoteSalesOrderRepository @Inject constructor(
     private val api: SalesOrderApi,
+    private val clock: Clock,
 ) : SalesOrderRepository {
 
     private val _orderChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -41,6 +43,7 @@ class RemoteSalesOrderRepository @Inject constructor(
                 keyword = null,
                 statuses = listOf(SalesOrderStatus.ARRIVAL_WAITING),
                 sku = sku,
+                from = listFrom(),
                 page = 0,
                 size = MAX_PAGE_SIZE,
                 sort = SORT_OLDEST_FIRST,
@@ -59,28 +62,16 @@ class RemoteSalesOrderRepository @Inject constructor(
                 keyword = keyword.trim().ifEmpty { null },
                 statuses = statuses.toList().ifEmpty { null },
                 sku = sku,
+                from = listFrom(),
                 page = page,
                 size = size,
                 sort = null,
             ).toPage { it.toModel() }
         }
 
-    /**
-     * 서버 main에는 상태별 건수 API가 없어, 탭마다 목록을 한 건씩만 불러 전체 건수를 쓴다(4번 동시에 부른다).
-     * 목록과 같이 최근 90일 기준이다.
-     */
-    override suspend fun getOrderCounts(): SalesOrderCounts = coroutineScope {
-        val total = async { countOf(SalesOrderStatus.entries.toSet()) }
-        val active = async { countOf(setOf(SalesOrderStatus.REQUESTED, SalesOrderStatus.APPROVED)) }
-        val received = async { countOf(setOf(SalesOrderStatus.RECEIVED)) }
-        val closed = async { countOf(setOf(SalesOrderStatus.CANCELED, SalesOrderStatus.REJECTED)) }
-        SalesOrderCounts(
-            totalCount = total.await(),
-            activeCount = active.await(),
-            receivedCount = received.await(),
-            closedCount = closed.await(),
-        )
-    }
+    /** 서버 KPI 한 번으로 네 탭의 건수를 모두 받는다. */
+    override suspend fun getOrderCounts(): SalesOrderCounts =
+        apiCall { api.getKpi().toModel() }
 
     override suspend fun getOrder(soNumber: String): SalesOrder =
         apiCall { api.getOrder(soNumber).toModel() }
@@ -117,14 +108,16 @@ class RemoteSalesOrderRepository @Inject constructor(
         return order
     }
 
-    private suspend fun countOf(statuses: Set<SalesOrderStatus>): Int =
-        apiCall {
-            api.getOrders(keyword = null, statuses = statuses.toList(), sku = null, page = 0, size = 1, sort = null)
-                .totalElements
-                .toInt()
-        }
+    /** 목록 시작일. 요청일이 이날부터 오늘까지인 발주를 받는다. */
+    private fun listFrom(): LocalDate = LocalDate.now(clock).minusDays(LIST_FROM_DAYS_AGO)
 
     private companion object {
+        /**
+         * 목록 시작일: 오늘부터 363일 전. 서버는 서버의 오늘까지 양 끝을 넣어 365일까지 받는다.
+         * 꽉 채우면 기기 날짜가 서버보다 하루 늦을 때 366일이 되어 거절되므로 하루를 남긴다.
+         */
+        const val LIST_FROM_DAYS_AGO = 363L
+
         /** 서버 페이지 크기 최대값 */
         const val MAX_PAGE_SIZE = 100
 
