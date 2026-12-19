@@ -27,7 +27,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Clock
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -52,7 +54,7 @@ class RemoteSalesOrderRepositoryTest {
         }
         server.start()
         val retrofit = NetworkModule.createRetrofit(server.url("/").toString(), OkHttpClient(), NetworkModule.provideJson())
-        repository = RemoteSalesOrderRepository(retrofit.create(SalesOrderApi::class.java))
+        repository = RemoteSalesOrderRepository(retrofit.create(SalesOrderApi::class.java), CLOCK)
     }
 
     @After
@@ -79,6 +81,8 @@ class RemoteSalesOrderRepositoryTest {
         assertEquals("BAT-12V-60", url.queryParameter("sku"))
         assertEquals("1" to "20", url.queryParameter("page") to url.queryParameter("size"))
         assertNull(url.queryParameter("sort"))
+        // 오늘(12/19)부터 363일 전: 서버 기준 오늘까지 364일
+        assertEquals("2025-12-21", url.queryParameter("from"))
         val summary = page.content.single()
         assertEquals("배터리 12V 60Ah", summary.name)
         assertEquals(SalesOrderPriority.URGENT, summary.priority)
@@ -106,6 +110,7 @@ class RemoteSalesOrderRepositoryTest {
         assertEquals(listOf("APPROVED"), url.queryParameterValues("statuses"))
         assertEquals("BAT-12V-60", url.queryParameter("sku"))
         assertEquals("requestedAt,asc", url.queryParameter("sort"))
+        assertEquals("2025-12-21", url.queryParameter("from"))
         assertEquals("SO-2026-0012", orders.single().soNumber)
     }
 
@@ -303,6 +308,12 @@ class RemoteSalesOrderRepositoryTest {
                 """"requestedBy":"BR002","status":"APPROVED","priority":"URGENT","requestedAt":"2026-12-13",""" +
                 """"desiredDate":"2026-12-20","delayed":true,"lineCount":2,"totalQuantity":15,""" +
                 """"totalAmount":1258000,"approvedAt":"2026-12-14","receivedAt":null}"""
+
+        /** 오늘: 2026-12-19 10:00 (서울) */
+        val CLOCK: Clock = Clock.fixed(
+            LocalDate.of(2026, 12, 19).atTime(10, 0).atZone(ZoneId.of("Asia/Seoul")).toInstant(),
+            ZoneId.of("Asia/Seoul"),
+        )
 
         /** 서버 KPI 모양. 진행 중 3 = 승인 대기 1 + 입고 대기 2 */
         const val KPI_BODY =
