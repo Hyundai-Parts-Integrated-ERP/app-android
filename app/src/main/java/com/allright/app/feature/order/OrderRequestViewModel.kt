@@ -70,9 +70,6 @@ class OrderRequestViewModel @Inject constructor(
 
     private var searchJob: Job? = null
 
-    /** 내 지점 재고(부품 코드 -> 현재고). 시트를 처음 열 때 한 번 불러와 둔다. */
-    private var branchStocks: Map<String, Int>? = null
-
     /** 마지막으로 보낸 요청과 그 키. 실패 뒤 같은 내용으로 다시 보내면 같은 키를 써서 두 번 요청되지 않게 한다. */
     private var lastRequest: Pair<SalesOrderCreateRequest, String>? = null
 
@@ -316,7 +313,10 @@ class OrderRequestViewModel @Inject constructor(
     private fun recommendedQuantity(info: LineInfo.Loaded): Int =
         (info.safetyStock - info.currentQuantity).coerceIn(1, MAX_QUANTITY)
 
-    /** 검색어로 사용 중인 부품을 찾는다. 이미 담은 부품은 빼고, 내 지점 현재고를 붙인다. */
+    /**
+     * 검색어로 사용 중인 부품을 찾는다. 이미 담은 부품은 빼고, 내 지점 현재고를 붙인다.
+     * 현재고는 같은 검색어로 재고 목록을 함께 불러 붙인다. 지점 재고 전체의 앞쪽 일부만 받으면 그 밖의 부품이 0으로 보인다.
+     */
     private fun searchParts(debounce: Boolean) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
@@ -324,9 +324,13 @@ class OrderRequestViewModel @Inject constructor(
             updateSheet { it.copy(results = null, isError = false) }
             try {
                 val keyword = _uiState.value.partSheet?.keyword.orEmpty().trim()
-                val stocks = branchStocks ?: loadBranchStocks()
+                val (items, stocks) = coroutineScope {
+                    val items = async { itemRepository.searchItems(keyword, page = 0, size = SEARCH_SIZE).content }
+                    val stocks = async { loadBranchStocks(keyword) }
+                    items.await() to stocks.await()
+                }
                 val added = _uiState.value.lines.map { it.sku }.toSet()
-                val options = itemRepository.searchItems(keyword, page = 0, size = SEARCH_SIZE).content
+                val options = items
                     .filterNot { it.sku in added }
                     .map { item -> PartOption(item.sku, item.name, item.unit, stocks?.let { it[item.sku] ?: 0 }) }
                 updateSheet { it.copy(results = options) }
@@ -336,12 +340,14 @@ class OrderRequestViewModel @Inject constructor(
         }
     }
 
-    /** 내 지점 재고 목록. 못 받으면 null을 두고 시트에는 현재고를 비워 둔다. 재고 행이 없는 부품은 0이다. */
-    private suspend fun loadBranchStocks(): Map<String, Int>? = try {
-        inventoryRepository.getStocks(keyword = "", statuses = emptySet(), page = 0, size = BRANCH_STOCK_SIZE)
+    /**
+     * [keyword]와 맞는 내 지점 재고(부품 코드 -> 현재고). 부품 검색과 같은 부품명·부품 코드 검색이라 검색 결과 부품의 재고가 모두 들어온다.
+     * 못 받으면 null을 두고 시트에는 현재고를 비워 둔다. 재고 행이 없는 부품은 0이다.
+     */
+    private suspend fun loadBranchStocks(keyword: String): Map<String, Int>? = try {
+        inventoryRepository.getStocks(keyword = keyword, statuses = emptySet(), page = 0, size = BRANCH_STOCK_SIZE)
             .content
             .associate { it.sku to it.currentQuantity }
-            .also { branchStocks = it }
     } catch (e: ApiException) {
         null
     }
@@ -380,7 +386,10 @@ class OrderRequestViewModel @Inject constructor(
 
         const val MAX_OPEN_ORDERS = 3
         const val SEARCH_SIZE = 20
+
+        /** 재고 목록 한 번에 받는 최대 수(서버 최대값) */
         const val BRANCH_STOCK_SIZE = 100
+
         const val SEARCH_DEBOUNCE_MILLIS = 300L
         val OPEN_STATUSES = setOf(SalesOrderStatus.REQUESTED, SalesOrderStatus.APPROVED)
 

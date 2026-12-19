@@ -1,11 +1,13 @@
 package com.allright.app.feature.order
 
 import androidx.lifecycle.SavedStateHandle
+import com.allright.app.core.model.Page
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderCreateRequest
 import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.Stock
+import com.allright.app.core.model.StockStatus
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.InventoryRepository
@@ -128,6 +130,22 @@ class OrderRequestViewModelTest {
         advanceUntilIdle()
 
         assertTrue(state.partSheet!!.results!!.none { it.sku == "BAT-12V-60" })
+    }
+
+    @Test
+    fun `시트 현재고는 같은 검색어로 지점 재고를 불러 붙인다`() = runTest {
+        // 검색어 없이 부르면 첫 페이지에 이 부품들이 없는 큰 지점처럼 빈 목록을 준다.
+        val inventory = KeywordOnlyStockRepository(fakes.inventory)
+        createViewModel(inventory = inventory)
+        advanceUntilIdle()
+        viewModel.onAddPartClick()
+        advanceUntilIdle()
+
+        viewModel.onPartKeywordChange("후륜")
+        advanceUntilIdle()
+
+        assertEquals("후륜", inventory.keywords.last())
+        assertEquals(12, state.partSheet!!.results!!.single { it.sku == "BRK-PAD-RR-001" }.currentQuantity)
     }
 
     @Test
@@ -350,6 +368,19 @@ class OrderRequestViewModelTest {
         override suspend fun createOrder(request: SalesOrderCreateRequest, idempotencyKey: String): SalesOrder {
             keys += idempotencyKey
             throw ApiException(503, code, "일시적인 오류")
+        }
+    }
+
+    /** 재고 목록 검색어를 기록하고, 검색어가 없으면 빈 목록을 준다. */
+    private class KeywordOnlyStockRepository(
+        private val fake: InventoryRepository,
+    ) : InventoryRepository by fake {
+        val keywords = mutableListOf<String>()
+
+        override suspend fun getStocks(keyword: String, statuses: Set<StockStatus>, page: Int, size: Int): Page<Stock> {
+            keywords += keyword
+            val result = fake.getStocks(keyword, statuses, page, size)
+            return if (keyword.isBlank()) result.copy(content = emptyList()) else result
         }
     }
 
