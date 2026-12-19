@@ -149,6 +149,34 @@ class OrderRequestViewModelTest {
     }
 
     @Test
+    fun `재고 목록에 다음 페이지가 있으면 빠진 부품의 현재고는 0이 아니라 비워 둔다`() = runTest {
+        // 재고가 100건을 넘는 지점처럼, 첫 페이지에 BRK-PAD-RR-001이 없고 다음 페이지가 남은 응답을 준다.
+        createViewModel(inventory = PartialStockRepository(fakes.inventory, missingSku = "BRK-PAD-RR-001"))
+        advanceUntilIdle()
+
+        viewModel.onAddPartClick()
+        advanceUntilIdle()
+
+        val options = state.partSheet!!.results!!
+        assertNull(options.single { it.sku == "BRK-PAD-RR-001" }.currentQuantity)
+        assertEquals(8, options.single { it.sku == "BRK-PAD-FR-001" }.currentQuantity)
+    }
+
+    @Test
+    fun `시트 현재고는 부품 검색과 같은 앞 50자로 재고를 찾는다`() = runTest {
+        val inventory = KeywordOnlyStockRepository(fakes.inventory)
+        createViewModel(inventory = inventory)
+        advanceUntilIdle()
+        viewModel.onAddPartClick()
+        advanceUntilIdle()
+
+        viewModel.onPartKeywordChange("가".repeat(60))
+        advanceUntilIdle()
+
+        assertEquals("가".repeat(50), inventory.keywords.last())
+    }
+
+    @Test
     fun `시트 검색어는 입력을 멈추고 300ms 뒤에 찾는다`() = runTest {
         createViewModel()
         viewModel.onAddPartClick()
@@ -381,6 +409,17 @@ class OrderRequestViewModelTest {
             keywords += keyword
             val result = fake.getStocks(keyword, statuses, page, size)
             return if (keyword.isBlank()) result.copy(content = emptyList()) else result
+        }
+    }
+
+    /** 재고 목록 첫 페이지에서 [missingSku]를 빼고, 다음 페이지가 남은 것처럼 답한다. */
+    private class PartialStockRepository(
+        private val fake: InventoryRepository,
+        private val missingSku: String,
+    ) : InventoryRepository by fake {
+        override suspend fun getStocks(keyword: String, statuses: Set<StockStatus>, page: Int, size: Int): Page<Stock> {
+            val result = fake.getStocks(keyword, statuses, page, size)
+            return result.copy(content = result.content.filterNot { it.sku == missingSku }, totalPages = page + 2)
         }
     }
 

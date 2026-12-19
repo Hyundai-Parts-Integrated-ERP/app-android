@@ -316,6 +316,7 @@ class OrderRequestViewModel @Inject constructor(
     /**
      * 검색어로 사용 중인 부품을 찾는다. 이미 담은 부품은 빼고, 내 지점 현재고를 붙인다.
      * 현재고는 같은 검색어로 재고 목록을 함께 불러 붙인다. 지점 재고 전체의 앞쪽 일부만 받으면 그 밖의 부품이 0으로 보인다.
+     * 검색어는 부품 검색처럼 앞 [MAX_KEYWORD_LENGTH]자만 써서 두 검색의 기준을 맞춘다.
      */
     private fun searchParts(debounce: Boolean) {
         searchJob?.cancel()
@@ -323,7 +324,7 @@ class OrderRequestViewModel @Inject constructor(
             if (debounce) delay(SEARCH_DEBOUNCE_MILLIS)
             updateSheet { it.copy(results = null, isError = false) }
             try {
-                val keyword = _uiState.value.partSheet?.keyword.orEmpty().trim()
+                val keyword = _uiState.value.partSheet?.keyword.orEmpty().trim().take(MAX_KEYWORD_LENGTH)
                 val (items, stocks) = coroutineScope {
                     val items = async { itemRepository.searchItems(keyword, page = 0, size = SEARCH_SIZE).content }
                     val stocks = async { loadBranchStocks(keyword) }
@@ -332,7 +333,7 @@ class OrderRequestViewModel @Inject constructor(
                 val added = _uiState.value.lines.map { it.sku }.toSet()
                 val options = items
                     .filterNot { it.sku in added }
-                    .map { item -> PartOption(item.sku, item.name, item.unit, stocks?.let { it[item.sku] ?: 0 }) }
+                    .map { item -> PartOption(item.sku, item.name, item.unit, stocks?.quantityOf(item.sku)) }
                 updateSheet { it.copy(results = options) }
             } catch (e: ApiException) {
                 updateSheet { it.copy(isError = true) }
@@ -341,15 +342,27 @@ class OrderRequestViewModel @Inject constructor(
     }
 
     /**
-     * [keyword]와 맞는 내 지점 재고(부품 코드 -> 현재고). 부품 검색과 같은 부품명·부품 코드 검색이라 검색 결과 부품의 재고가 모두 들어온다.
-     * 못 받으면 null을 두고 시트에는 현재고를 비워 둔다. 재고 행이 없는 부품은 0이다.
+     * [keyword]와 맞는 내 지점 재고. 부품 검색과 같은 부품명·부품 코드 검색이라 보통 검색 결과 부품의 재고가 모두 들어온다.
+     * 못 받으면 null을 두고 시트에는 현재고를 비워 둔다.
      */
-    private suspend fun loadBranchStocks(keyword: String): Map<String, Int>? = try {
-        inventoryRepository.getStocks(keyword = keyword, statuses = emptySet(), page = 0, size = BRANCH_STOCK_SIZE)
-            .content
-            .associate { it.sku to it.currentQuantity }
+    private suspend fun loadBranchStocks(keyword: String): BranchStocks? = try {
+        val page = inventoryRepository.getStocks(keyword = keyword, statuses = emptySet(), page = 0, size = BRANCH_STOCK_SIZE)
+        BranchStocks(
+            quantities = page.content.associate { it.sku to it.currentQuantity },
+            isComplete = !page.hasNext,
+        )
     } catch (e: ApiException) {
         null
+    }
+
+    /**
+     * 시트에 붙일 내 지점 재고 한 페이지.
+     *
+     * @property isComplete 검색어에 맞는 재고를 다 받았으면 true. 그때만 목록에 없는 부품을 재고 행이 없는 것(0)으로 본다.
+     */
+    private class BranchStocks(val quantities: Map<String, Int>, val isComplete: Boolean) {
+        /** 현재고. 목록에 없으면 다 받았을 때는 0, 다음 페이지가 남았으면 모르므로 null이다. */
+        fun quantityOf(sku: String): Int? = quantities[sku] ?: if (isComplete) 0 else null
     }
 
     /** 수량을 1과 [MAX_QUANTITY] 사이에서 바꾼다. 보내는 중에는 바꾸지 않는다(보낸 내용과 화면이 달라지지 않게). */
@@ -386,6 +399,9 @@ class OrderRequestViewModel @Inject constructor(
 
         const val MAX_OPEN_ORDERS = 3
         const val SEARCH_SIZE = 20
+
+        /** 부품 검색어 최대 길이. 서버 부품 검색과 같다. */
+        const val MAX_KEYWORD_LENGTH = 50
 
         /** 재고 목록 한 번에 받는 최대 수(서버 최대값) */
         const val BRANCH_STOCK_SIZE = 100
