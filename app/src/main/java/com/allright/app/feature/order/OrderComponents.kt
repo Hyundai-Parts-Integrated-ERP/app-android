@@ -30,6 +30,7 @@ import com.allright.app.core.model.SalesOrderSummary
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAccessor
+import java.util.Locale
 
 // 발주 현황·상세·요청이 함께 쓰는 부품과 글자.
 
@@ -81,6 +82,9 @@ internal const val MESSAGE_CANCEL_NOT_READY = "요청 취소는 서버 준비 �
 internal fun quantityText(quantity: Int, unit: String): String =
     if (unit.isBlank()) quantity.toString() else "$quantity $unit"
 
+/** 금액. 기기 언어와 관계없이 쉼표로 끊는다. 예: "1,258,000원" */
+internal fun Long.toWonText(): String = "%,d원".format(Locale.KOREA, this)
+
 /** "05-22" */
 internal fun TemporalAccessor.toMonthDayText(): String = MonthDayFormatter.format(this)
 
@@ -92,7 +96,7 @@ private val DateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
 /**
  * 발주 카드(피그마 OrderCard). 누르면 상세로 간다.
- * 서버 목록에는 부품 이름이 없어 제목은 "부품 2종 · 15개"로 쓰고, 긴급·지연이면 아래 줄 앞에 표를 붙인다.
+ * 제목은 첫 줄 부품 이름이고 오른쪽에 총액을 쓴다. 긴급·지연이면 아래 줄 앞에 표를 붙인다.
  * 입고 대기 발주면 아래에 "입고 확인" 버튼을 둔다([onReceiveClick]).
  *
  * @param canReceive false면 서버에 입고 확인 API가 없어 버튼을 막고 아래에 안내를 붙인다.
@@ -127,13 +131,17 @@ internal fun OrderCard(
             OrderStatusBadge(status = order.status)
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = order.title,
-                style = typography.bodyBold,
-                color = colors.text1,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = order.title,
+                    modifier = Modifier.weight(1f),
+                    style = typography.bodyBold,
+                    color = colors.text1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(text = order.totalAmount.toWonText(), style = typography.bodyMedium, color = colors.text1)
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -144,7 +152,7 @@ internal fun OrderCard(
                 if (order.delayed) {
                     AllRightBadge(text = "지연", style = AllRightBadgeStyle.Warning)
                 }
-                Text(text = order.summaryText, style = typography.label, color = colors.text3)
+                Text(text = order.dateText, style = typography.label, color = colors.text3)
             }
         }
         if (order.status == SalesOrderStatus.ARRIVAL_WAITING) {
@@ -159,13 +167,29 @@ internal fun OrderCard(
     }
 }
 
-/** 카드 제목. 예: "부품 2종 · 15개" */
+/** 카드 제목. 부품이 여러 개면 나머지 수를 붙인다. 예: "배터리 12V 60Ah 외 1건" */
 internal val SalesOrderSummary.title: String
-    get() = "부품 ${lineCount}종 · ${totalQuantity}개"
+    get() = if (lineCount > 1) "$name 외 ${lineCount - 1}건" else name
 
-/** 카드 아래 줄. 예: "05-22 요청 · 05-26 도착 희망" */
-private val SalesOrderSummary.summaryText: String
-    get() = "${requestedAt.toMonthDayText()} 요청 · ${desiredDate.toMonthDayText()} 도착 희망"
+/**
+ * 카드 아래 줄. 상태마다 볼 날짜를 고른다.
+ * 승인 대기는 요청일·도착 희망일, 입고 대기는 승인일·도착 희망일, 입고 완료는 요청일·입고일, 반려·취소는 요청일만 쓴다.
+ * 승인일·입고일이 비어 있으면 그 자리는 요청일이거나 빈다.
+ * 예: "05-23 승인 · 05-26 도착 희망"
+ */
+internal val SalesOrderSummary.dateText: String
+    get() = when (status) {
+        SalesOrderStatus.REQUESTED -> listOf(requestedAt.dayText("요청"), desiredDate.dayText("도착 희망"))
+        SalesOrderStatus.APPROVED -> listOf(
+            approvedAt?.dayText("승인") ?: requestedAt.dayText("요청"),
+            desiredDate.dayText("도착 희망"),
+        )
+        SalesOrderStatus.RECEIVED -> listOfNotNull(requestedAt.dayText("요청"), receivedAt?.dayText("입고"))
+        SalesOrderStatus.REJECTED, SalesOrderStatus.CANCELED -> listOf(requestedAt.dayText("요청"))
+    }.joinToString(" · ")
+
+/** "05-22 요청" */
+private fun LocalDate.dayText(event: String): String = "${toMonthDayText()} $event"
 
 @Preview(showBackground = true, backgroundColor = 0xFFF7F8FD)
 @Composable
@@ -178,16 +202,38 @@ private fun OrderCardPreview() {
         ) {
             OrderCard(
                 order = SalesOrderSummary(
-                    "SO-2026-0003", SalesOrderStatus.APPROVED, SalesOrderPriority.NORMAL, requestedAt,
-                    requestedAt.plusDays(4), delayed = true, "BR002", 2, 18,
+                    soNumber = "SO-2026-0003",
+                    name = "배터리 12V 60Ah",
+                    status = SalesOrderStatus.APPROVED,
+                    priority = SalesOrderPriority.NORMAL,
+                    requestedAt = requestedAt,
+                    desiredDate = requestedAt.plusDays(4),
+                    approvedAt = requestedAt.plusDays(1),
+                    receivedAt = null,
+                    delayed = true,
+                    requestedBy = "BR002",
+                    lineCount = 2,
+                    totalQuantity = 18,
+                    totalAmount = 1_258_000,
                 ),
                 onClick = {},
                 onReceiveClick = {},
             )
             OrderCard(
                 order = SalesOrderSummary(
-                    "SO-2026-0004", SalesOrderStatus.REQUESTED, SalesOrderPriority.URGENT, requestedAt.plusDays(3),
-                    requestedAt.plusDays(10), delayed = false, "BR003", 1, 30,
+                    soNumber = "SO-2026-0004",
+                    name = "엔진오일 5W-30 1L",
+                    status = SalesOrderStatus.REQUESTED,
+                    priority = SalesOrderPriority.URGENT,
+                    requestedAt = requestedAt.plusDays(3),
+                    desiredDate = requestedAt.plusDays(10),
+                    approvedAt = null,
+                    receivedAt = null,
+                    delayed = false,
+                    requestedBy = "BR003",
+                    lineCount = 1,
+                    totalQuantity = 30,
+                    totalAmount = 255_000,
                 ),
                 onClick = {},
                 onReceiveClick = {},

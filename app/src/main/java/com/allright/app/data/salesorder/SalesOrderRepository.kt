@@ -33,8 +33,8 @@ interface SalesOrderRepository {
 
     /**
      * `GET /api/v1/sales/sales-orders?keyword=&statuses=&sku=&page=&size=` (Sales 트래커 #3).
-     * 서버가 자기 지점 발주만 준다. 기간은 서버 기본값(최근 90일)이고 요청일 최신순이다.
-     * [keyword]는 발주 번호·부품명 부분 일치, [sku]가 있으면 그 부품이 든 발주만 준다.
+     * 서버가 자기 지점 발주만 준다. 최근 1년(요청일 기준) 발주를 요청일 최신순으로 준다.
+     * [keyword]는 발주 번호 부분 일치, [sku]가 있으면 그 부품이 든 발주만 준다.
      * 서버는 상태를 빼면 취소·반려를 숨겨서 [statuses]는 항상 채워 보낸다. [page]는 0부터 센다.
      */
     suspend fun getOrders(
@@ -47,7 +47,7 @@ interface SalesOrderRepository {
 
     /**
      * `GET /api/v1/sales/sales-orders/summary` (Sales 트래커 #6). 자기 지점 상태별 발주 수.
-     * 팀 명세에는 진행 중·승인 대기·입고 대기·지연 건수만 있어 전체·완료·취소·반려 건수는 서버에 요청한다.
+     * 기간 제한 없이 모든 발주를 센다.
      */
     suspend fun getOrderCounts(): SalesOrderCounts
 

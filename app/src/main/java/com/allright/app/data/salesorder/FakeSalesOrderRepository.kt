@@ -384,12 +384,16 @@ class FakeSalesOrderRepository @Inject constructor(
  */
 internal fun SalesOrder.toSummary(today: LocalDate) = SalesOrderSummary(
     soNumber = soNumber,
+    name = lines.firstOrNull()?.name.orEmpty(),
     status = status,
     priority = priority,
     requestedAt = requestedAt,
     desiredDate = desiredDate,
+    approvedAt = approvedAt,
+    receivedAt = receivedAt,
     delayed = status == SalesOrderStatus.ARRIVAL_WAITING && desiredDate.isBefore(today),
     requestedBy = requestedBy,
     lineCount = lines.size,
     totalQuantity = lines.sumOf { it.quantity },
+    totalAmount = totalAmount,
 )

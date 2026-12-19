@@ -7,6 +7,7 @@ import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.Stock
 import com.allright.app.core.network.ApiException
+import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.salesorder.SalesOrderRepository
 import com.allright.app.testing.FakeStockAndOrders
@@ -299,6 +300,24 @@ class OrderRequestViewModelTest {
     }
 
     @Test
+    fun `서버가 부품이나 재고 서버에 닿지 못하면 입력을 두고 잠시 뒤 다시 요청하도록 안내한다`() = runTest {
+        val failing = FailingCreateRepository(fakes.salesOrders, code = ErrorCode.UPSTREAM_UNAVAILABLE)
+        createViewModel(mapOf(ORDER_REQUEST_SKU_KEY to "BAT-12V-60"), salesOrders = failing)
+        advanceUntilIdle()
+        viewModel.onNoteChange("급하게 필요합니다")
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertEquals("요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요", state.message)
+        assertFalse(state.isDone)
+        assertFalse(state.isSubmitting)
+        assertEquals(listOf("BAT-12V-60"), state.lines.map { it.sku })
+        assertEquals("급하게 필요합니다", state.note)
+    }
+
+    @Test
     fun `입력한 것이 있으면 나가기 전에 확인 창을 연다`() = runTest {
         createViewModel()
         advanceUntilIdle()
@@ -321,15 +340,16 @@ class OrderRequestViewModelTest {
         assertEquals(200, state.note.length)
     }
 
-    /** 요청을 모두 "일시적 오류"로 실패시키고, 보낸 키를 기록한다. */
+    /** 요청을 모두 [code] 오류(기본은 "일시적 오류")로 실패시키고, 보낸 키를 기록한다. */
     private class FailingCreateRepository(
         private val fake: SalesOrderRepository,
+        private val code: String = "SERVICE_UNAVAILABLE",
     ) : SalesOrderRepository by fake {
         val keys = mutableListOf<String>()
 
         override suspend fun createOrder(request: SalesOrderCreateRequest, idempotencyKey: String): SalesOrder {
             keys += idempotencyKey
-            throw ApiException(503, "SERVICE_UNAVAILABLE", "일시적인 오류")
+            throw ApiException(503, code, "일시적인 오류")
         }
     }
 

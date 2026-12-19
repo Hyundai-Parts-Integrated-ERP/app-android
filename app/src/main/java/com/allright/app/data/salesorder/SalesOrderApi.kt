@@ -8,6 +8,7 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+import java.time.LocalDate
 
 /**
  * server-sales의 발주 API(main 기준: 목록·상세·요청).
@@ -17,7 +18,7 @@ import retrofit2.http.Query
 interface SalesOrderApi {
 
     /**
-     * 트래커 #3. 기간을 빼면 서버가 최근 90일(요청일 기준)만 준다.
+     * 트래커 #3. 요청일이 [from]부터 오늘까지인 발주를 준다. [from]을 빼면 최근 90일이고, 기간은 양 끝을 넣어 365일까지다.
      * [keyword]는 발주 번호(또는 지점 코드) 부분 일치, [statuses]를 빼면 취소·반려를 숨긴다.
      * [statuses]는 `statuses=A&statuses=B`로 여러 번 보낸다. [sort]를 빼면 요청일 최신순이다.
      * Kotlin `List`는 Java에서 `List<? extends ...>`가 되는데 Retrofit이 이를 받지 않아 `@JvmSuppressWildcards`를 붙인다.
@@ -27,10 +28,15 @@ interface SalesOrderApi {
         @Query("keyword") keyword: String?,
         @Query("statuses") statuses: List<@JvmSuppressWildcards SalesOrderStatus>?,
         @Query("sku") sku: String?,
+        @Query("from") from: LocalDate?,
         @Query("page") page: Int,
         @Query("size") size: Int,
         @Query("sort") sort: String?,
     ): PageResponse<SalesOrderSummaryResponse>
+
+    /** 트래커 #6. 자기 지점 상태별 발주 수. 목록과 달리 기간 제한 없이 모든 발주를 센다. */
+    @GET("api/v1/sales/sales-orders/summary")
+    suspend fun getKpi(): SalesOrderKpiResponse
 
     /** 트래커 #2. 다른 지점 발주면 404 SALES_ORDER_NOT_FOUND. */
     @GET("api/v1/sales/sales-orders/{soNumber}")

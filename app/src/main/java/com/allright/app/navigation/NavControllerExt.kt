@@ -54,10 +54,11 @@ private fun NavController.clearSavedStates() {
 const val ORDER_LIST_FILTER_KEY = "orderListFilter"
 
 /**
- * 발주 현황으로 간다. 이미 화면 기록에 있으면 그 위의 화면을 닫고, 없으면 하단 탭으로 연다.
+ * 발주 현황으로 간다. 이미 화면 기록에 있으면 그 위의 화면을 닫고, 없으면 지금 화면을 닫은 뒤 하단 탭으로 연다.
+ * [navigateToTab]으로 열면 끝난 발주 요청 화면이 홈 아래에 저장돼, 홈 탭을 눌렀을 때 다시 열리고 요청 완료를 또 알린다.
  * [filter]를 주면 그 탭을 골라 둔다.
  */
 fun NavController.navigateToOrderList(filter: OrderFilter? = null) {
-    if (!popBackStack<OrderListRoute>(inclusive = false)) navigateToTab(OrderListRoute)
+    if (!popBackStack<OrderListRoute>(inclusive = false)) navigateToTabClosingCurrent(OrderListRoute)
     if (filter != null) currentBackStackEntry?.savedStateHandle?.set(ORDER_LIST_FILTER_KEY, filter.name)
 }

@@ -15,8 +15,8 @@ interface ItemRepository {
     suspend fun lookup(code: String): Item
 
     /**
-     * 발주에 담을 부품을 찾는다. [keyword]는 부품명·부품 코드 부분 일치이고, 사용 중지 부품은 빼고 부품 코드 순으로 준다.
-     * 서버 부품 목록(`GET /api/v1/item/items`, Item 트래커 #2)에 검색어 조건이 없어 지금은 목업 부품에서 찾는다.
+     * `GET /api/v1/item/items?keyword=&active=true` (Item 트래커 #2). 발주에 담을 부품을 찾는다.
+     * [keyword]는 부품명·부품 코드 부분 일치(대소문자 무시)이고, 사용 중지 부품은 빼고 부품 코드 순으로 준다.
      */
     suspend fun searchItems(keyword: String, page: Int, size: Int): Page<Item>
 }
