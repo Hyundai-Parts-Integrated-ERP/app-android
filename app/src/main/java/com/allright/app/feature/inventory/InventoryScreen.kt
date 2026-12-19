@@ -34,13 +34,26 @@ import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.model.Stock
 import com.allright.app.core.model.StockSummary
 
-/** M-INVENTORY 모바일 재고 조회. 카드를 누르면 부품 상세 시트가 열린다. */
+/**
+ * M-INVENTORY 모바일 재고 조회. 카드를 누르면 부품 상세 시트가 열린다.
+ *
+ * @param requestedSku 다른 화면이 상세를 띄워 달라고 넘긴 부품 코드(재고 부족 알림). 연 뒤 [onRequestedSkuHandled]를 부른다.
+ */
 @Composable
 fun InventoryScreen(
     onWorkLogClick: (sku: String) -> Unit,
+    requestedSku: String? = null,
+    onRequestedSkuHandled: () -> Unit = {},
     viewModel: InventoryViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(requestedSku) {
+        requestedSku?.let {
+            viewModel.onStockRequest(it)
+            onRequestedSkuHandled()
+        }
+    }
 
     InventoryContent(
         uiState = uiState,

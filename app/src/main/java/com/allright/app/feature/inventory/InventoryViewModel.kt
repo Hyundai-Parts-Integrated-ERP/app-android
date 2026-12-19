@@ -125,6 +125,12 @@ class InventoryViewModel @Inject constructor(
         loadDetail(stock.sku, stock.itemName)
     }
 
+    /** 다른 화면이 정해 준 부품의 상세를 연다(재고 부족 알림). 이름을 모르니 불러오는 동안은 부품 코드를 제목으로 쓴다. */
+    fun onStockRequest(sku: String) {
+        _uiState.update { it.copy(detail = StockDetailState.Loading(sku, sku)) }
+        loadDetail(sku, sku)
+    }
+
     fun onDetailRetry() {
         val detail = _uiState.value.detail as? StockDetailState.Error ?: return
         _uiState.update { it.copy(detail = StockDetailState.Loading(detail.sku, detail.itemName)) }

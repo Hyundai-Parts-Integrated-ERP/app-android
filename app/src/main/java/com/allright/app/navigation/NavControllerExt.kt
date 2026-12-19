@@ -48,6 +48,21 @@ private fun NavController.clearSavedStates() {
 }
 
 /**
+ * 다른 화면이 재고 탭을 열면서 상세를 띄울 부품 코드. 재고 탭 화면 기록의 `savedStateHandle`에 넣으면
+ * 화면 연결(`AllRightNavHost`)이 꺼내 재고 화면에 넘긴다. 예: 재고 부족 알림 → 그 부품 상세
+ */
+const val INVENTORY_DETAIL_SKU_KEY = "inventoryDetailSku"
+
+/**
+ * 탭이 아닌 화면(알림)에서 재고 탭으로 간다. 지금 화면은 저장하지 않고 닫는다([navigateToTabClosingCurrent]).
+ * [detailSku]를 주면 재고 탭에서 그 부품 상세 시트를 연다.
+ */
+fun NavController.navigateToInventory(detailSku: String? = null) {
+    navigateToTabClosingCurrent(InventoryRoute)
+    if (detailSku != null) currentBackStackEntry?.savedStateHandle?.set(INVENTORY_DETAIL_SKU_KEY, detailSku)
+}
+
+/**
  * 다른 화면이 발주 현황을 열면서 고를 탭. 발주 현황 화면 기록의 `savedStateHandle`에 [OrderFilter] 이름을 넣으면
  * 화면 연결(`AllRightNavHost`)이 꺼내 발주 현황에 넘긴다. 예: 홈 "도착 대기" → 진행 중
  */

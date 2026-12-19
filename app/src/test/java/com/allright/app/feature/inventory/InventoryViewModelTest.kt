@@ -235,6 +235,19 @@ class InventoryViewModelTest {
     }
 
     @Test
+    fun `다른 화면이 넘긴 부품 코드로 상세를 연다`() = runTest {
+        createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onStockRequest("BRK-PAD-RR-001")
+        // 이름을 모르니 불러오는 동안은 부품 코드를 제목으로 쓴다.
+        assertEquals("BRK-PAD-RR-001", (state.detail as StockDetailState.Loading).itemName)
+        advanceUntilIdle()
+
+        assertEquals("브레이크 패드 (후륜)", (state.detail as StockDetailState.Success).detail.itemName)
+    }
+
+    @Test
     fun `상세를 불러오는 중에 시트를 닫으면 다시 열리지 않는다`() = runTest {
         createViewModel()
         advanceUntilIdle()

@@ -75,8 +75,8 @@ sealed interface NotificationDestination {
     /** 발주 상세. 판매 발주 알림에 발주 번호가 있을 때 */
     data class Order(val soNumber: String) : NotificationDestination
 
-    /** 재고 탭. 재고 알림의 출처 번호가 무엇인지(부품 코드 등) 아직 정해지지 않아 목록으로 보낸다. */
-    data object Stock : NotificationDestination
+    /** 재고 탭. 재고 알림의 출처 번호는 부품 코드라서, [sku]가 있으면 그 부품 상세를 연다. 이전 알림은 번호가 없을 수 있다. */
+    data class Stock(val sku: String?) : NotificationDestination
 }
 
 /** 카드의 종류 글자. 서버에 새 종류가 생겨 앱이 모르면 "알림"이라고 쓴다. */
@@ -139,7 +139,7 @@ private fun Notification.toItem(group: DayGroup, today: LocalDate, zone: ZoneId)
 private val Notification.destination: NotificationDestination?
     get() = when (source) {
         NotificationSource.SALES_ORDER -> sourceNo?.let { NotificationDestination.Order(it) }
-        NotificationSource.STOCK -> NotificationDestination.Stock
+        NotificationSource.STOCK -> NotificationDestination.Stock(sourceNo)
         NotificationSource.PURCHASE_ORDER, NotificationSource.UNKNOWN -> null
     }
 
