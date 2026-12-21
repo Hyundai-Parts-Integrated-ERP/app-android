@@ -117,9 +117,9 @@ internal fun TodayCard(
                 )
             }
             Image(
-                painter = painterResource(R.drawable.ic_logo_mark),
+                painter = painterResource(R.drawable.ic_logo),
                 contentDescription = null,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(width = 64.dp, height = 32.dp),
             )
         }
         HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
