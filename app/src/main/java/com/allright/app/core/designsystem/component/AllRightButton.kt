@@ -50,8 +50,13 @@ fun AllRightButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
-            disabledContainerColor = if (style == AllRightButtonStyle.Primary) colors.brandDisabled else colors.mainDisabled,
-            disabledContentColor = colors.surface,
+            // 처리 중에는 누를 수 없지만 원래 색을 유지해, 진행 표시가 연한 비활성 바탕에 묻히지 않게 한다.
+            disabledContainerColor = when {
+                isLoading -> containerColor
+                style == AllRightButtonStyle.Primary -> colors.brandDisabled
+                else -> colors.mainDisabled
+            },
+            disabledContentColor = if (isLoading) contentColor else colors.surface,
         ),
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
@@ -79,6 +84,7 @@ private fun AllRightButtonPreview() {
                 AllRightButton(text = style.name, onClick = {}, style = style)
             }
             AllRightButton(text = "Disabled", onClick = {}, enabled = false)
+            AllRightButton(text = "Loading", onClick = {}, isLoading = true)
             AllRightButton(text = "Loading", onClick = {}, isLoading = true)
         }
     }
