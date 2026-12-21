@@ -31,6 +31,7 @@ import com.allright.app.core.designsystem.component.AllRightNoticeStyle
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
+import com.allright.app.core.model.RejectReason
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderLine
 import com.allright.app.core.model.SalesOrderPriority
@@ -119,7 +120,6 @@ internal fun OrderDetailContent(
                         .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    StatusNotice(status = state.detail.order.status)
                     HeaderCard(detail = state.detail)
                     LinesCard(order = state.detail.order)
                 }
@@ -151,25 +151,24 @@ private fun CenterBox(content: @Composable () -> Unit) {
     }
 }
 
-/** 반려·취소된 발주의 안내(피그마 11 Notice). 서버에는 반려 사유가 없어 안내만 둔다. */
+/**
+ * 반려·취소 사유 상자. 반려는 사유 이름과 본사 메모, 취소는 취소 사유를 보여 준다.
+ * 지점이 직접 취소한 발주처럼 사유가 없으면 상자를 두지 않는다.
+ */
 @Composable
-private fun StatusNotice(status: SalesOrderStatus) {
-    when (status) {
-        SalesOrderStatus.REJECTED -> AllRightNotice(
-            title = "반려된 발주입니다",
-            message = "필요한 부품은 새 발주로 다시 요청해 주세요.",
-            style = AllRightNoticeStyle.Danger,
-        )
-        SalesOrderStatus.CANCELED -> AllRightNotice(
-            title = "취소된 발주입니다",
-            message = "필요한 부품은 새 발주로 다시 요청해 주세요.",
-            style = AllRightNoticeStyle.Neutral,
-        )
+private fun ClosedReasonNotice(order: SalesOrder) {
+    when (order.status) {
+        SalesOrderStatus.REJECTED -> order.rejectReason?.let { reason ->
+            AllRightNotice(title = reason.label, message = order.rejectMemo, style = AllRightNoticeStyle.Danger)
+        }
+        SalesOrderStatus.CANCELED -> order.cancelReason?.let { reason ->
+            AllRightNotice(title = "취소 사유", message = reason, style = AllRightNoticeStyle.Neutral)
+        }
         else -> Unit
     }
 }
 
-/** 발주 번호·상태와 요청·승인·도착 희망·입고 정보(피그마 08·09). 이름은 서버에 없어 사번으로 보여 준다. */
+/** 발주 번호·상태와 반려·취소 사유, 요청·승인·도착 희망·입고 정보(피그마 08·09). 이름은 서버에 없어 사번으로 보여 준다. */
 @Composable
 private fun HeaderCard(detail: OrderDetail) {
     val order = detail.order
@@ -183,6 +182,7 @@ private fun HeaderCard(detail: OrderDetail) {
             )
             OrderStatusBadge(status = order.status)
         }
+        ClosedReasonNotice(order = order)
         Column {
             InfoRow(label = "요청", value = "${order.requestedBy} · ${order.requestedAt.toMonthDayText()}")
             approvalText(order)?.let { InfoRow(label = "승인", value = it) }
@@ -354,7 +354,14 @@ private fun OrderDetailContentPreview() {
 @Preview(showBackground = true, backgroundColor = 0xFFF7F8FD, heightDp = 800)
 @Composable
 private fun OrderDetailRejectedPreview() {
-    val rejected = PreviewOrder.copy(status = SalesOrderStatus.REJECTED, approvedAt = null, approvedBy = null, note = null)
+    val rejected = PreviewOrder.copy(
+        status = SalesOrderStatus.REJECTED,
+        approvedAt = null,
+        approvedBy = null,
+        note = null,
+        rejectReason = RejectReason.OUT_OF_STOCK,
+        rejectMemo = "서울 창고 재고가 모자랍니다. 다음 주 입고 뒤 다시 요청해 주세요.",
+    )
     AllRightTheme {
         OrderDetailContent(
             uiState = OrderDetailUiState(

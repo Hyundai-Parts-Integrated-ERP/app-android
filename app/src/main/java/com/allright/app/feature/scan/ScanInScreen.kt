@@ -30,12 +30,10 @@ fun ScanInScreen(
     }
     // 시스템 뒤로 가기: 발주를 연 뒤의 스캔이면 도착 확인으로, 발주 선택·도착 확인이면 처음 스캔으로, 완료면 홈으로 간다.
     BackHandler(enabled = uiState.step == ScanInStep.Scan && uiState.order != null) { viewModel.onBackToConfirm() }
-    // 발주 화면에서 바로 연 도착 확인이면 처음 스캔 대신 화면을 닫고 발주 화면으로 돌아간다. 확정 중에는 막는다.
-    val onBackFromConfirm: () -> Unit = if (uiState.isOpenedFromOrder) {
-        { if (!uiState.isSubmitting) onClose() }
-    } else {
-        viewModel::onRescan
-    }
+    // 발주 화면에서 바로 연 도착 확인이면 처음 스캔 대신 화면을 닫고 발주 화면으로 돌아간다.
+    val onLeaveConfirm: () -> Unit = if (uiState.isOpenedFromOrder) onClose else viewModel::onRescan
+    // 고친 내용이 있으면 확인 창을 거친다. 확정 중에는 막는다.
+    val onBackFromConfirm = { if (viewModel.onLeaveRequest()) onLeaveConfirm() }
     BackHandler(enabled = uiState.step == ScanInStep.SelectOrder) { viewModel.onRescan() }
     BackHandler(enabled = uiState.step == ScanInStep.Confirm) { onBackFromConfirm() }
     BackHandler(enabled = uiState.step == ScanInStep.Done) { onHomeClick() }
@@ -61,6 +59,7 @@ fun ScanInScreen(
             onBack = onBackFromConfirm,
             onDecrease = viewModel::onDecrease,
             onIncrease = viewModel::onIncrease,
+            onQuantityChange = viewModel::onQuantityChange,
             onReasonSelect = viewModel::onReasonSelect,
             onMemoChange = viewModel::onMemoChange,
             onScanMoreClick = viewModel::onScanMoreClick,
@@ -72,6 +71,16 @@ fun ScanInScreen(
             uiState = uiState,
             onNextOrderClick = viewModel::onRescan,
             onHomeClick = onHomeClick,
+        )
+    }
+
+    if (uiState.isLeaveDialogOpen) {
+        LeaveInputDialog(
+            onLeave = {
+                viewModel.onLeaveDismiss()
+                onLeaveConfirm()
+            },
+            onDismiss = viewModel::onLeaveDismiss,
         )
     }
 }

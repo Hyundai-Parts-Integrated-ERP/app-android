@@ -78,6 +78,9 @@ data class SalesOrderCounts(
  * @property note 지점이 본사에 남긴 비고
  * @property discrepancyReason 도착 수량이 승인 수량과 달랐을 때의 사유. 차이가 없거나 입고 전이면 null
  * @property receiveMemo 도착 확인 때 남긴 메모
+ * @property rejectReason 본사가 반려한 사유. 반려되지 않았으면 null
+ * @property rejectMemo 반려할 때 본사가 남긴 메모. 없으면 null
+ * @property cancelReason 취소 사유. 취소되지 않았거나 지점이 사유 없이 취소했으면 null
  */
 data class SalesOrder(
     val soNumber: String,
@@ -96,6 +99,9 @@ data class SalesOrder(
     val lines: List<SalesOrderLine>,
     val discrepancyReason: DiscrepancyReason? = null,
     val receiveMemo: String? = null,
+    val rejectReason: RejectReason? = null,
+    val rejectMemo: String? = null,
+    val cancelReason: String? = null,
 )
 
 /**
@@ -132,6 +138,14 @@ data class SalesOrderCreateLine(
     val sku: String,
     val quantity: Int,
 )
+
+/** 본사가 발주를 반려한 사유. 기타(OTHER)면 본사가 메모를 꼭 남긴다. */
+enum class RejectReason {
+    OUT_OF_STOCK,
+    POLICY_VIOLATION,
+    DUPLICATE_REQUEST,
+    OTHER,
+}
 
 /** 도착 수량이 요청 수량과 다를 때의 사유. 기타(OTHER)면 메모가 필요하다. */
 enum class DiscrepancyReason {

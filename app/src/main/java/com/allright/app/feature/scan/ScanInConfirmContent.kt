@@ -50,6 +50,7 @@ internal fun ScanInConfirmContent(
     onBack: () -> Unit,
     onDecrease: (lineNo: Int) -> Unit,
     onIncrease: (lineNo: Int) -> Unit,
+    onQuantityChange: (lineNo: Int, quantity: Int) -> Unit,
     onReasonSelect: (DiscrepancyReason) -> Unit,
     onMemoChange: (String) -> Unit,
     onScanMoreClick: () -> Unit,
@@ -77,7 +78,12 @@ internal fun ScanInConfirmContent(
                 ).joinToString(" · "),
             )
             ProgressSteps(current = 1)
-            LinesCard(uiState = uiState, onDecrease = onDecrease, onIncrease = onIncrease)
+            LinesCard(
+                uiState = uiState,
+                onDecrease = onDecrease,
+                onIncrease = onIncrease,
+                onQuantityChange = onQuantityChange,
+            )
             ArrivalInfoCard(
                 uiState = uiState,
                 warehouse = warehouse,
@@ -165,6 +171,7 @@ private fun LinesCard(
     uiState: ScanInUiState,
     onDecrease: (lineNo: Int) -> Unit,
     onIncrease: (lineNo: Int) -> Unit,
+    onQuantityChange: (lineNo: Int, quantity: Int) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -196,6 +203,8 @@ private fun LinesCard(
                 enabled = uiState.canEdit,
                 onDecrease = { onDecrease(line.lineNo) },
                 onIncrease = { onIncrease(line.lineNo) },
+                onQuantityChange = { onQuantityChange(line.lineNo, it) },
+                quantityError = uiState.quantityErrorOf(line),
             )
         }
     }
@@ -210,6 +219,8 @@ private fun LineRow(
     enabled: Boolean,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
+    onQuantityChange: (Int) -> Unit,
+    quantityError: String?,
 ) {
     val approved = line.quantity
     val difference = receivedQuantity - approved
@@ -236,11 +247,14 @@ private fun LineRow(
             caption = "승인 $approved ${line.unit}",
             canDecrease = enabled && receivedQuantity > 0,
             canIncrease = enabled && receivedQuantity < approved,
+            isEditable = enabled,
             onDecrease = onDecrease,
             onIncrease = onIncrease,
+            onQuantityChange = onQuantityChange,
             title = AnnotatedString("도착 수량"),
+            error = quantityError,
         )
-        if (difference != 0) {
+        if (difference != 0 && quantityError == null) {
             Text(
                 text = "승인 수량과 ${difference} ${line.unit} 차이",
                 style = AllRightTheme.typography.label,
@@ -333,6 +347,7 @@ private fun ScanInConfirmContentPreview() {
             onBack = {},
             onDecrease = {},
             onIncrease = {},
+            onQuantityChange = { _, _ -> },
             onReasonSelect = {},
             onMemoChange = {},
             onScanMoreClick = {},

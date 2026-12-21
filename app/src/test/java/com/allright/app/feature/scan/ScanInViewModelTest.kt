@@ -11,8 +11,10 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.item.FakeItemRepository
+import com.allright.app.data.item.ItemRepository
 import com.allright.app.data.salesorder.SalesOrderRepository
 import com.allright.app.data.salesorder.toSummary
+import com.allright.app.testing.DisconnectedItems
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
 import com.allright.app.testing.NotReadySalesOrders
@@ -54,10 +56,11 @@ class ScanInViewModelTest {
         salesOrders: SalesOrderRepository,
         soNumber: String? = null,
         inventory: InventoryRepository = fakes.inventory,
+        items: ItemRepository = FakeItemRepository(),
     ) =
         ScanInViewModel(
             SavedStateHandle(listOfNotNull(soNumber?.let { SCAN_IN_SO_NUMBER_KEY to it }).toMap()),
-            FakeItemRepository(),
+            items,
             salesOrders,
             inventory,
             StubAuthRepository(),
@@ -115,6 +118,25 @@ class ScanInViewModelTest {
         scan("NO-SUCH-CODE")
 
         assertEquals("등록되지 않은 부품입니다. 코드를 다시 확인해 주세요", state.codeError)
+        assertEquals(ScanInStep.Scan, state.step)
+    }
+
+    @Test
+    fun `부품을 찾다가 연결이 끊기면 네트워크를 확인하라고 안내한다`() = runTest {
+        viewModel = createViewModel(fakes.salesOrders, items = DisconnectedItems())
+
+        scan("BRK-PAD-FR-001")
+
+        assertEquals("서버에 연결할 수 없습니다. 네트워크를 확인해 주세요", state.codeError)
+        assertEquals(ScanInStep.Scan, state.step)
+    }
+
+    @Test
+    fun `발주를 열다가 연결이 끊기면 네트워크를 확인하라고 안내한다`() = runTest {
+        viewModel = createViewModel(DisconnectedOrderRepository(fakes.salesOrders), soNumber = "SO-2026-0003")
+        advanceUntilIdle()
+
+        assertEquals("서버에 연결할 수 없습니다. 네트워크를 확인해 주세요", state.message)
         assertEquals(ScanInStep.Scan, state.step)
     }
 
@@ -214,6 +236,37 @@ class ScanInViewModelTest {
     }
 
     @Test
+    fun `직접 입력한 도착 수량이 승인 수량보다 많으면 안내하고 확정을 막는다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        val line = state.lines.last()
+
+        viewModel.onQuantityChange(line.lineNo, 9)
+
+        assertEquals("승인 수량 8 SET까지 입력할 수 있습니다", state.quantityErrorOf(line))
+        viewModel.onReasonSelect(DiscrepancyReason.OTHER)
+        viewModel.onMemoChange("확인 필요")
+        viewModel.onSubmitClick()
+        assertFalse(state.isConfirmDialogOpen)
+
+        viewModel.onDecrease(line.lineNo)
+        assertEquals(8, state.receivedQuantityOf(line))
+        viewModel.onSubmitClick()
+        assertTrue(state.isConfirmDialogOpen)
+    }
+
+    @Test
+    fun `도착 수량은 0도 입력할 수 있다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        val line = state.lines.last()
+
+        viewModel.onQuantityChange(line.lineNo, 0)
+
+        assertNull(state.quantityErrorOf(line))
+        assertTrue(state.canSubmit)
+        assertTrue(state.hasDiscrepancy)
+    }
+
+    @Test
     fun `도착 수량이 다른데 사유 없이 확정하면 사유 안내를 보여 주고 확인 창을 열지 않는다`() = runTest {
         scan("BRK-PAD-FR-001")
         viewModel.onDecrease(2)
@@ -296,6 +349,39 @@ class ScanInViewModelTest {
     }
 
     @Test
+    fun `고친 내용이 있을 때만 나가기 전에 확인 창을 연다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        assertTrue(viewModel.onLeaveRequest())
+        assertFalse(state.isLeaveDialogOpen)
+
+        viewModel.onQuantityChange(2, 5)
+        assertFalse(viewModel.onLeaveRequest())
+        assertTrue(state.isLeaveDialogOpen)
+
+        viewModel.onLeaveDismiss()
+        assertFalse(state.isLeaveDialogOpen)
+        assertEquals(5, state.receivedQuantities[2])
+    }
+
+    @Test
+    fun `메모만 적어도 나가기 전에 확인한다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onMemoChange("포장 젖음")
+
+        assertFalse(viewModel.onLeaveRequest())
+    }
+
+    @Test
+    fun `확정 중에는 나가지 않고 확인 창도 열지 않는다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+
+        assertFalse(viewModel.onLeaveRequest())
+        assertFalse(state.isLeaveDialogOpen)
+    }
+
+    @Test
     fun `확정 중에는 도착 수량과 사유와 메모를 바꿀 수 없다`() = runTest {
         scan("BRK-PAD-FR-001")
         viewModel.onDecrease(2)
@@ -305,6 +391,7 @@ class ScanInViewModelTest {
         assertTrue(state.isSubmitting)
 
         viewModel.onIncrease(2)
+        viewModel.onQuantityChange(2, 3)
         viewModel.onReasonSelect(DiscrepancyReason.OTHER)
         viewModel.onMemoChange("바뀐 메모")
         advanceUntilIdle()
@@ -563,6 +650,14 @@ class ScanInViewModelTest {
     ) : SalesOrderRepository by fake {
         override suspend fun getArrivalWaitingOrders(sku: String): List<SalesOrderSummary> =
             listOf("SO-2026-0002", "SO-2026-0003").map { fake.getOrder(it).toSummary(LocalDate.of(2026, 12, 6)) }
+    }
+
+    /** 발주 상세를 부르면 연결 오류를 낸다. 나머지는 목업 그대로다. */
+    private class DisconnectedOrderRepository(
+        private val fake: SalesOrderRepository,
+    ) : SalesOrderRepository by fake {
+        override suspend fun getOrder(soNumber: String): SalesOrder =
+            throw ApiException(0, ErrorCode.NETWORK_ERROR, "서버에 연결할 수 없습니다.")
     }
 
     /** 첫 확정에 "결과 모름(503)"으로 답하고, 보낸 내용과 키를 모두 기록한다. 나머지는 목업 그대로다. */

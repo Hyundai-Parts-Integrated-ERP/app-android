@@ -7,6 +7,7 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.item.FakeItemRepository
+import com.allright.app.testing.DisconnectedItems
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
 import com.allright.app.testing.OtherBranchFirstInventory
@@ -90,6 +91,16 @@ class ScanOutViewModelTest {
     }
 
     @Test
+    fun `부품을 찾다가 연결이 끊기면 네트워크를 확인하라고 안내한다`() = runTest {
+        viewModel = ScanOutViewModel(DisconnectedItems(), inventoryRepository, StubAuthRepository())
+
+        findItem("BRK-PAD-RR-001")
+
+        assertEquals("서버에 연결할 수 없습니다. 네트워크를 확인해 주세요", state.codeError)
+        assertEquals(ScanOutStep.Scan, state.step)
+    }
+
+    @Test
     fun `사용 중지 부품은 찾아도 출고로 넘어가지 않는다`() = runTest {
         findItem("OIL-FLT-OLD-01")
 
@@ -128,6 +139,44 @@ class ScanOutViewModelTest {
         repeat(20) { viewModel.onIncrease() }
         assertEquals(12, state.quantity)
         assertEquals(0, state.quantityAfter)
+    }
+
+    @Test
+    fun `직접 입력한 수량이 현재고보다 많으면 안내하고 등록을 막는다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+
+        viewModel.onQuantityChange(15)
+
+        assertEquals(15, state.quantity)
+        assertEquals("최대 12 SET까지 출고할 수 있습니다", state.quantityError)
+        viewModel.onSubmitClick()
+        assertFalse(state.isConfirmDialogOpen)
+
+        viewModel.onQuantityChange(12)
+        assertNull(state.quantityError)
+        viewModel.onSubmitClick()
+        assertTrue(state.isConfirmDialogOpen)
+    }
+
+    @Test
+    fun `0을 입력하면 안내하고 등록을 막는다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+
+        viewModel.onQuantityChange(0)
+
+        assertEquals("1 SET 이상 입력해 주세요", state.quantityError)
+        assertFalse(state.canSubmit)
+    }
+
+    @Test
+    fun `현재고보다 많이 입력한 뒤 줄이면 현재고로 맞춘다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        viewModel.onQuantityChange(99)
+
+        viewModel.onDecrease()
+
+        assertEquals(12, state.quantity)
     }
 
     @Test
@@ -185,6 +234,7 @@ class ScanOutViewModelTest {
         viewModel.onConfirm()
         advanceUntilIdle()
         assertEquals(ScanOutStep.Confirm, state.step)
+        assertEquals("서버에 연결할 수 없습니다. 네트워크를 확인해 주세요", state.message)
 
         viewModel.onSubmitClick()
         viewModel.onConfirm()
@@ -261,6 +311,48 @@ class ScanOutViewModelTest {
     }
 
     @Test
+    fun `고친 내용이 있을 때만 나가기 전에 확인 창을 연다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        assertTrue(viewModel.onLeaveRequest())
+        assertFalse(state.isLeaveDialogOpen)
+
+        viewModel.onQuantityChange(3)
+        assertFalse(viewModel.onLeaveRequest())
+        assertTrue(state.isLeaveDialogOpen)
+
+        viewModel.onLeaveDismiss()
+        assertFalse(state.isLeaveDialogOpen)
+        assertEquals(3, state.quantity)
+    }
+
+    @Test
+    fun `사유나 작업번호나 메모만 적어도 나가기 전에 확인한다`() = runTest {
+        val edits = listOf<() -> Unit>(
+            { viewModel.onReasonSelect(UsageReason.REPAIR) },
+            { viewModel.onWorkOrderNoChange("12가 3456") },
+            { viewModel.onMemoChange("메모") },
+        )
+        edits.forEach { edit ->
+            viewModel.onRescan()
+            findItem("BRK-PAD-RR-001")
+            edit()
+
+            assertFalse(viewModel.onLeaveRequest())
+        }
+    }
+
+    @Test
+    fun `등록 중에는 나가지 않고 확인 창도 열지 않는다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+
+        assertFalse(viewModel.onLeaveRequest())
+        assertFalse(state.isLeaveDialogOpen)
+    }
+
+    @Test
     fun `코드 입력 창을 닫으면 진행 중인 조회 결과를 반영하지 않는다`() = runTest {
         viewModel.onCodeInputClick()
         viewModel.onCodeChange("BRK-PAD-RR-001")
@@ -297,6 +389,7 @@ class ScanOutViewModelTest {
         assertTrue(state.isSubmitting)
 
         viewModel.onIncrease()
+        viewModel.onQuantityChange(5)
         viewModel.onReasonSelect(UsageReason.OTHER)
         viewModel.onWorkOrderNoChange("12가 3456")
         viewModel.onMemoChange("바뀐 메모")

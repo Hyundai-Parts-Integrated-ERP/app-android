@@ -2,6 +2,7 @@ package com.allright.app.data.salesorder
 
 import com.allright.app.core.model.DiscrepancyReason
 import com.allright.app.core.model.ReceiveRequest
+import com.allright.app.core.model.RejectReason
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderCounts
 import com.allright.app.core.model.SalesOrderCreateRequest
@@ -70,6 +71,11 @@ data class SalesOrderResponse(
     /** MISSING·DAMAGED·OTHER. 모르는 값이면 사유 없이 보여 준다. */
     val discrepancyReasonCode: String? = null,
     val receiveMemo: String? = null,
+    /** OUT_OF_STOCK·POLICY_VIOLATION·DUPLICATE_REQUEST·OTHER. 모르는 값이면 기타로 보여 준다. */
+    val rejectReasonCode: String? = null,
+    val rejectMemo: String? = null,
+    /** 지점이 앱에서 취소하면 사유 없이 null이다. */
+    val cancelReason: String? = null,
 )
 
 @Serializable
@@ -175,6 +181,9 @@ fun SalesOrderResponse.toModel() = SalesOrder(
     },
     discrepancyReason = DiscrepancyReason.entries.firstOrNull { it.name == discrepancyReasonCode },
     receiveMemo = receiveMemo?.takeIf { it.isNotBlank() },
+    rejectReason = rejectReasonCode?.let { code -> RejectReason.entries.firstOrNull { it.name == code } ?: RejectReason.OTHER },
+    rejectMemo = rejectMemo?.takeIf { it.isNotBlank() },
+    cancelReason = cancelReason?.takeIf { it.isNotBlank() },
 )
 
 /** 앱의 도착 일자는 항상 오늘이라 본문에는 넣지 않는다([SalesOrderReceiveBody]). */

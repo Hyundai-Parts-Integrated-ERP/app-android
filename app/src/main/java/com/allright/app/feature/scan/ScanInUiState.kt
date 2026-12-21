@@ -42,6 +42,7 @@ data class ScanInUiState(
     val memo: String = "",
     val memoError: String? = null,
     val isConfirmDialogOpen: Boolean = false,
+    val isLeaveDialogOpen: Boolean = false,
     val isSubmitting: Boolean = false,
     val isInputLocked: Boolean = false,
     val result: SalesOrder? = null,
@@ -65,12 +66,20 @@ data class ScanInUiState(
 
     val totalReceived: Int get() = lines.sumOf { receivedQuantityOf(it) }
 
-    val canSubmit: Boolean get() = order != null && warehouse != null && canReceive && !isSubmitting
+    val canSubmit: Boolean
+        get() = order != null && warehouse != null && canReceive && !isSubmitting && lines.none { quantityErrorOf(it) != null }
 
     /** 도착 수량·차이 사유·메모를 바꿀 수 있으면 true. 확정 중이거나 첫 확정 내용으로만 다시 확정해야 하면 막는다. */
     val canEdit: Boolean get() = !isSubmitting && !isInputLocked
 
+    /** 도착 확인에서 고친 것이 있으면 true. 나갈 때 확인 창을 띄운다. 차이 사유는 수량을 고쳐야 고를 수 있어 따로 보지 않는다. */
+    val hasInput: Boolean get() = hasDiscrepancy || memo.isNotBlank()
+
     fun receivedQuantityOf(line: SalesOrderLine): Int = receivedQuantities[line.lineNo] ?: line.quantity
+
+    /** 직접 입력한 도착 수량이 승인 수량보다 많을 때의 안내. 있으면 확정할 수 없다. 하나도 오지 않았으면 0을 넣는다. */
+    fun quantityErrorOf(line: SalesOrderLine): String? =
+        if (receivedQuantityOf(line) > line.quantity) "승인 수량 ${line.quantity} ${line.unit}까지 입력할 수 있습니다" else null
 }
 
 /** 차이 사유를 화면에 쓰는 글자로 바꾼다. */

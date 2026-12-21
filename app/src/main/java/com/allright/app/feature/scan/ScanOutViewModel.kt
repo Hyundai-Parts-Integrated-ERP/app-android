@@ -104,18 +104,31 @@ class ScanOutViewModel @Inject constructor(
                 val stock = inventoryRepository.getStock(item.sku, warehouse.code)
                 _uiState.value = ScanOutUiState(step = ScanOutStep.Confirm, item = item, stock = stock)
             } catch (e: ApiException) {
-                val error = if (e.code == ErrorCode.ITEM_NOT_FOUND) MESSAGE_ITEM_NOT_FOUND else MESSAGE_UNKNOWN
+                val error = when (e.code) {
+                    ErrorCode.ITEM_NOT_FOUND -> MESSAGE_ITEM_NOT_FOUND
+                    ErrorCode.NETWORK_ERROR -> MESSAGE_NETWORK
+                    else -> MESSAGE_UNKNOWN
+                }
                 _uiState.update { it.copy(isLookingUp = false, codeError = error) }
             }
         }
     }
 
+    /** 직접 입력한 수량이 현재고보다 많았으면 현재고로 줄인다. */
     fun onDecrease() {
-        _uiState.update { if (it.canDecrease) it.copy(quantity = it.quantity - 1) else it }
+        _uiState.update {
+            if (it.canDecrease) it.copy(quantity = (it.quantity - 1).coerceAtMost(maxOf(1, it.availableQuantity))) else it
+        }
     }
 
     fun onIncrease() {
         _uiState.update { if (it.canIncrease) it.copy(quantity = it.quantity + 1) else it }
+    }
+
+    /** 직접 입력한 수량. 범위를 벗어나도 그대로 담고, 안내([ScanOutUiState.quantityError])를 보여 주며 등록을 막는다. */
+    fun onQuantityChange(quantity: Int) {
+        if (_uiState.value.isSubmitting) return
+        _uiState.update { it.copy(quantity = quantity) }
     }
 
     fun onReasonSelect(reason: UsageReason) {
@@ -187,13 +200,26 @@ class ScanOutViewModel @Inject constructor(
     }
 
     /**
-     * "다시 스캔", "다음 부품 스캔", 출고 확인에서 뒤로 가기. 처음 스캔 단계로 돌아간다.
+     * "다시 스캔", "다음 부품 스캔", 출고 확인에서 뒤로 가기([onLeaveRequest]를 거친 뒤). 처음 스캔 단계로 돌아간다.
      * 등록 중에는 막는다. 진행 중인 요청이 끝나면서 새 스캔 화면을 완료 화면으로 덮어쓰지 않게 하려는 것이다.
      */
     fun onRescan() {
         if (_uiState.value.isSubmitting) return
         cancelLookup()
         _uiState.value = ScanOutUiState()
+    }
+
+    /** 뒤로 가기. 고친 내용이 있으면 확인 창을 연다. 등록 중에는 막는다. 나가도 되면 true */
+    fun onLeaveRequest(): Boolean {
+        val state = _uiState.value
+        if (state.isSubmitting) return false
+        if (!state.hasInput) return true
+        _uiState.update { it.copy(isLeaveDialogOpen = true) }
+        return false
+    }
+
+    fun onLeaveDismiss() {
+        _uiState.update { it.copy(isLeaveDialogOpen = false) }
     }
 
     fun onMessageShown() {
@@ -220,6 +246,8 @@ class ScanOutViewModel @Inject constructor(
             ErrorCode.CONCURRENT_MODIFICATION -> reloadStock(MESSAGE_CONFLICT)
             ErrorCode.FORBIDDEN -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_FORBIDDEN) }
             ErrorCode.INACTIVE_ITEM -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_INACTIVE_ITEM) }
+            // 이미 출고됐을 수도 있지만, 같은 내용으로 다시 등록하면 같은 작업 키를 보내 두 번 빠지지 않는다.
+            ErrorCode.NETWORK_ERROR -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_NETWORK) }
             else -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_UNKNOWN) }
         }
     }
@@ -260,6 +288,7 @@ class ScanOutViewModel @Inject constructor(
         const val MESSAGE_INSUFFICIENT_STOCK = "재고가 부족합니다. 현재고를 다시 불러왔습니다"
         const val MESSAGE_CONFLICT = "다른 사용자가 먼저 처리했습니다. 현재고를 다시 불러왔습니다"
         const val MESSAGE_FORBIDDEN = "출고 권한이 없습니다"
+        const val MESSAGE_NETWORK = "서버에 연결할 수 없습니다. 네트워크를 확인해 주세요"
 
         // 팀 공통 에러 정책의 문구
         const val MESSAGE_UNKNOWN = "일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요."

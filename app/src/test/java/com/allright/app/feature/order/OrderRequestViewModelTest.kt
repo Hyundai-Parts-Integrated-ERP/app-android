@@ -228,6 +228,35 @@ class OrderRequestViewModelTest {
     }
 
     @Test
+    fun `직접 입력한 수량이 1부터 9999 사이가 아니면 안내하고 요청을 막는다`() = runTest {
+        createViewModel()
+        advanceUntilIdle()
+        addPart("OIL-FLT-001")
+
+        viewModel.onQuantityChange("OIL-FLT-001", 10_000)
+        assertEquals("최대 9,999 EA까지 요청할 수 있습니다", line("OIL-FLT-001").quantityError)
+        assertFalse(state.canSubmit)
+
+        viewModel.onQuantityChange("OIL-FLT-001", 0)
+        assertEquals("1 EA 이상 입력해 주세요", line("OIL-FLT-001").quantityError)
+        assertFalse(state.canSubmit)
+
+        viewModel.onQuantityChange("OIL-FLT-001", 9_999)
+        assertNull(line("OIL-FLT-001").quantityError)
+        assertTrue(state.canSubmit)
+    }
+
+    @Test
+    fun `재고를 불러오기 전에 입력한 수량은 권장 수량으로 덮어쓰지 않는다`() = runTest {
+        createViewModel(mapOf(ORDER_REQUEST_SKU_KEY to "ENG-OIL-5W30-1L"))
+
+        viewModel.onQuantityChange("ENG-OIL-5W30-1L", 50)
+        advanceUntilIdle()
+
+        assertEquals(50, line("ENG-OIL-5W30-1L").quantity)
+    }
+
+    @Test
     fun `줄을 빼면 목록에서 없어진다`() = runTest {
         createViewModel(mapOf(ORDER_REQUEST_SKU_KEY to "BAT-12V-60"))
         advanceUntilIdle()
