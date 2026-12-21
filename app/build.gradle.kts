@@ -6,6 +6,15 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+/**
+ * 앱이 붙을 서버 주소. 빌드할 때 `-Pallright.baseUrl=https://.../`로 바꿀 수 있다(끝은 `/`).
+ * 예: debug 앱을 배포 서버에 붙여 확인할 때 `./gradlew installDebug -Pallright.baseUrl=https://api.allright-erp.com/`
+ * 주지 않으면 debug는 로컬 서버, release는 배포 서버를 쓴다.
+ */
+val baseUrlOverride: String? = providers.gradleProperty("allright.baseUrl").orNull?.also {
+    require(it.endsWith("/")) { "allright.baseUrl은 /로 끝나야 합니다: $it" }
+}
+
 android {
     namespace = "com.allright.app"
     compileSdk {
@@ -26,12 +35,13 @@ android {
         debug {
             // 로컬 서버(Gateway). 기기를 연결하고 `adb reverse tcp:8080 tcp:8080`을 실행하면 기기의 localhost:8080이
             // 이 컴퓨터의 8080으로 이어진다. 에뮬레이터와 USB로 연결한 폰 모두 같다.
-            buildConfigField("String", "BASE_URL", "\"http://localhost:8080/\"")
+            buildConfigField("String", "BASE_URL", "\"${baseUrlOverride ?: "http://localhost:8080/"}\"")
         }
         release {
-            // 배포 서버(HTTPS) 주소가 정해지면 넣는다. 그 전에는 어디에도 연결되지 않는 주소(.invalid)를 둬서
-            // 배포 빌드가 로컬 주소를 쓰지 않게 한다.
-            buildConfigField("String", "BASE_URL", "\"https://allright.invalid/\"")
+            // 배포 서버(Gateway, HTTPS). release는 HTTPS만 허용한다(res/xml/network_security_config.xml).
+            buildConfigField("String", "BASE_URL", "\"${baseUrlOverride ?: "https://api.allright-erp.com/"}\"")
+            // 발표·시연용으로 debug 키로 서명한다. 스토어에 올릴 때는 저장소 밖 키스토어로 바꾼다.
+            signingConfig = signingConfigs.getByName("debug")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
