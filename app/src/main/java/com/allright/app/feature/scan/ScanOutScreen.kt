@@ -30,8 +30,10 @@ fun ScanOutScreen(
             viewModel.onMessageShown()
         }
     }
+    // 출고 확인에서 뒤로 가기·"다시 스캔": 고친 내용이 있으면 확인 창을 거쳐 스캔으로 간다.
+    val onBackFromConfirm = { if (viewModel.onLeaveRequest()) viewModel.onRescan() }
     // 시스템 뒤로 가기: 출고 확인이면 스캔으로, 완료면 홈으로 간다.
-    BackHandler(enabled = uiState.step == ScanOutStep.Confirm) { viewModel.onRescan() }
+    BackHandler(enabled = uiState.step == ScanOutStep.Confirm, onBack = onBackFromConfirm)
     BackHandler(enabled = uiState.step == ScanOutStep.Done) { onHomeClick() }
 
     when (uiState.step) {
@@ -46,7 +48,7 @@ fun ScanOutScreen(
         )
         ScanOutStep.Confirm -> ScanOutConfirmContent(
             uiState = uiState,
-            onBack = viewModel::onRescan,
+            onBack = onBackFromConfirm,
             onDecrease = viewModel::onDecrease,
             onIncrease = viewModel::onIncrease,
             onQuantityChange = viewModel::onQuantityChange,
@@ -63,5 +65,10 @@ fun ScanOutScreen(
             onNextScanClick = viewModel::onRescan,
             onHomeClick = onHomeClick,
         )
+    }
+
+    if (uiState.isLeaveDialogOpen) {
+        // 처음으로 돌아가면서 상태가 새로 만들어져 확인 창도 닫힌다.
+        LeaveInputDialog(onLeave = viewModel::onRescan, onDismiss = viewModel::onLeaveDismiss)
     }
 }

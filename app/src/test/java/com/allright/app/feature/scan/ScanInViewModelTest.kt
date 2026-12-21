@@ -349,6 +349,39 @@ class ScanInViewModelTest {
     }
 
     @Test
+    fun `고친 내용이 있을 때만 나가기 전에 확인 창을 연다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        assertTrue(viewModel.onLeaveRequest())
+        assertFalse(state.isLeaveDialogOpen)
+
+        viewModel.onQuantityChange(2, 5)
+        assertFalse(viewModel.onLeaveRequest())
+        assertTrue(state.isLeaveDialogOpen)
+
+        viewModel.onLeaveDismiss()
+        assertFalse(state.isLeaveDialogOpen)
+        assertEquals(5, state.receivedQuantities[2])
+    }
+
+    @Test
+    fun `메모만 적어도 나가기 전에 확인한다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onMemoChange("포장 젖음")
+
+        assertFalse(viewModel.onLeaveRequest())
+    }
+
+    @Test
+    fun `확정 중에는 나가지 않고 확인 창도 열지 않는다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+
+        assertFalse(viewModel.onLeaveRequest())
+        assertFalse(state.isLeaveDialogOpen)
+    }
+
+    @Test
     fun `확정 중에는 도착 수량과 사유와 메모를 바꿀 수 없다`() = runTest {
         scan("BRK-PAD-FR-001")
         viewModel.onDecrease(2)

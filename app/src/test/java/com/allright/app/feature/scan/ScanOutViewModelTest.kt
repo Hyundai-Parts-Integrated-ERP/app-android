@@ -311,6 +311,48 @@ class ScanOutViewModelTest {
     }
 
     @Test
+    fun `고친 내용이 있을 때만 나가기 전에 확인 창을 연다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        assertTrue(viewModel.onLeaveRequest())
+        assertFalse(state.isLeaveDialogOpen)
+
+        viewModel.onQuantityChange(3)
+        assertFalse(viewModel.onLeaveRequest())
+        assertTrue(state.isLeaveDialogOpen)
+
+        viewModel.onLeaveDismiss()
+        assertFalse(state.isLeaveDialogOpen)
+        assertEquals(3, state.quantity)
+    }
+
+    @Test
+    fun `사유나 작업번호나 메모만 적어도 나가기 전에 확인한다`() = runTest {
+        val edits = listOf<() -> Unit>(
+            { viewModel.onReasonSelect(UsageReason.REPAIR) },
+            { viewModel.onWorkOrderNoChange("12가 3456") },
+            { viewModel.onMemoChange("메모") },
+        )
+        edits.forEach { edit ->
+            viewModel.onRescan()
+            findItem("BRK-PAD-RR-001")
+            edit()
+
+            assertFalse(viewModel.onLeaveRequest())
+        }
+    }
+
+    @Test
+    fun `등록 중에는 나가지 않고 확인 창도 열지 않는다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+
+        assertFalse(viewModel.onLeaveRequest())
+        assertFalse(state.isLeaveDialogOpen)
+    }
+
+    @Test
     fun `코드 입력 창을 닫으면 진행 중인 조회 결과를 반영하지 않는다`() = runTest {
         viewModel.onCodeInputClick()
         viewModel.onCodeChange("BRK-PAD-RR-001")

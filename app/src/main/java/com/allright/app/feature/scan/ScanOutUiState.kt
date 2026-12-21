@@ -30,6 +30,7 @@ data class ScanOutUiState(
     val memo: String = "",
     val memoError: String? = null,
     val isConfirmDialogOpen: Boolean = false,
+    val isLeaveDialogOpen: Boolean = false,
     val isSubmitting: Boolean = false,
     val result: FieldOutboundResult? = null,
     val message: String? = null,
@@ -40,6 +41,9 @@ data class ScanOutUiState(
     val isOutOfStock: Boolean get() = stock != null && availableQuantity == 0
 
     val quantityAfter: Int get() = (stock?.currentQuantity ?: 0) - quantity
+
+    /** 출고 확인에서 처음 값과 다르게 고친 것이 있으면 true. 나갈 때 확인 창을 띄운다. */
+    val hasInput: Boolean get() = quantity != 1 || reason != null || workOrderNo.isNotBlank() || memo.isNotBlank()
 
     /** 등록 중에는 수량을 바꾸지 않는다(보낸 내용과 화면이 달라지지 않게). */
     val canDecrease: Boolean get() = quantity > 1 && !isSubmitting

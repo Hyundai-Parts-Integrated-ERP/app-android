@@ -200,13 +200,26 @@ class ScanOutViewModel @Inject constructor(
     }
 
     /**
-     * "다시 스캔", "다음 부품 스캔", 출고 확인에서 뒤로 가기. 처음 스캔 단계로 돌아간다.
+     * "다시 스캔", "다음 부품 스캔", 출고 확인에서 뒤로 가기([onLeaveRequest]를 거친 뒤). 처음 스캔 단계로 돌아간다.
      * 등록 중에는 막는다. 진행 중인 요청이 끝나면서 새 스캔 화면을 완료 화면으로 덮어쓰지 않게 하려는 것이다.
      */
     fun onRescan() {
         if (_uiState.value.isSubmitting) return
         cancelLookup()
         _uiState.value = ScanOutUiState()
+    }
+
+    /** 뒤로 가기. 고친 내용이 있으면 확인 창을 연다. 등록 중에는 막는다. 나가도 되면 true */
+    fun onLeaveRequest(): Boolean {
+        val state = _uiState.value
+        if (state.isSubmitting) return false
+        if (!state.hasInput) return true
+        _uiState.update { it.copy(isLeaveDialogOpen = true) }
+        return false
+    }
+
+    fun onLeaveDismiss() {
+        _uiState.update { it.copy(isLeaveDialogOpen = false) }
     }
 
     fun onMessageShown() {

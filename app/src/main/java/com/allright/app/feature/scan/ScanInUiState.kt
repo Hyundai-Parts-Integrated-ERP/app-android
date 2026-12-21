@@ -42,6 +42,7 @@ data class ScanInUiState(
     val memo: String = "",
     val memoError: String? = null,
     val isConfirmDialogOpen: Boolean = false,
+    val isLeaveDialogOpen: Boolean = false,
     val isSubmitting: Boolean = false,
     val isInputLocked: Boolean = false,
     val result: SalesOrder? = null,
@@ -70,6 +71,9 @@ data class ScanInUiState(
 
     /** 도착 수량·차이 사유·메모를 바꿀 수 있으면 true. 확정 중이거나 첫 확정 내용으로만 다시 확정해야 하면 막는다. */
     val canEdit: Boolean get() = !isSubmitting && !isInputLocked
+
+    /** 도착 확인에서 고친 것이 있으면 true. 나갈 때 확인 창을 띄운다. 차이 사유는 수량을 고쳐야 고를 수 있어 따로 보지 않는다. */
+    val hasInput: Boolean get() = hasDiscrepancy || memo.isNotBlank()
 
     fun receivedQuantityOf(line: SalesOrderLine): Int = receivedQuantities[line.lineNo] ?: line.quantity
 

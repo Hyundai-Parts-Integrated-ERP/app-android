@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.allright.app.R
+import com.allright.app.core.designsystem.component.AllRightButtonStyle
 import com.allright.app.core.designsystem.component.AllRightDialog
 import com.allright.app.core.designsystem.component.AllRightTextField
 import com.allright.app.core.designsystem.component.requiredLabel
@@ -617,6 +618,20 @@ internal fun CodeInputDialog(
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
         )
     }
+}
+
+/** 입고·출고 확인에서 고친 내용이 있을 때 나가기 전에 묻는 창. */
+@Composable
+internal fun LeaveInputDialog(onLeave: () -> Unit, onDismiss: () -> Unit) {
+    AllRightDialog(
+        title = "입력한 내용을 지우고 나가시겠습니까?",
+        message = "고친 수량과 사유, 메모가 사라집니다.",
+        confirmText = "나가기",
+        onConfirm = onLeave,
+        onDismissRequest = onDismiss,
+        dismissText = "계속 입력",
+        confirmStyle = AllRightButtonStyle.DangerSolid,
+    )
 }
 
 /**
