@@ -92,6 +92,12 @@ class OrderRequestViewModel @Inject constructor(
         changeQuantity(sku, delta = -1)
     }
 
+    /** 직접 입력한 수량. 범위를 벗어나도 그대로 담고, 안내([RequestLine.quantityError])를 보여 주며 요청을 막는다. */
+    fun onQuantityChange(sku: String, quantity: Int) {
+        if (_uiState.value.isSubmitting) return
+        updateLine(sku) { it.copy(quantity = quantity, isQuantityEdited = true) }
+    }
+
     fun onRemoveLine(sku: String) {
         if (_uiState.value.isSubmitting) return
         lineJobs.remove(sku)?.cancel()
@@ -311,7 +317,7 @@ class OrderRequestViewModel @Inject constructor(
 
     /** 안전재고까지 채우는 수량. 이미 안전재고 이상이면 1이다. */
     private fun recommendedQuantity(info: LineInfo.Loaded): Int =
-        (info.safetyStock - info.currentQuantity).coerceIn(1, MAX_QUANTITY)
+        (info.safetyStock - info.currentQuantity).coerceIn(1, MAX_REQUEST_QUANTITY)
 
     /**
      * 검색어로 사용 중인 부품을 찾는다. 이미 담은 부품은 빼고, 내 지점 현재고를 붙인다.
@@ -365,11 +371,11 @@ class OrderRequestViewModel @Inject constructor(
         fun quantityOf(sku: String): Int? = quantities[sku] ?: if (isComplete) 0 else null
     }
 
-    /** 수량을 1과 [MAX_QUANTITY] 사이에서 바꾼다. 보내는 중에는 바꾸지 않는다(보낸 내용과 화면이 달라지지 않게). */
+    /** 수량을 1과 [MAX_REQUEST_QUANTITY] 사이에서 바꾼다. 보내는 중에는 바꾸지 않는다(보낸 내용과 화면이 달라지지 않게). */
     private fun changeQuantity(sku: String, delta: Int) {
         if (_uiState.value.isSubmitting) return
         updateLine(sku) { line ->
-            line.copy(quantity = (line.quantity + delta).coerceIn(1, MAX_QUANTITY), isQuantityEdited = true)
+            line.copy(quantity = (line.quantity + delta).coerceIn(1, MAX_REQUEST_QUANTITY), isQuantityEdited = true)
         }
     }
 
@@ -386,7 +392,6 @@ class OrderRequestViewModel @Inject constructor(
     private companion object {
         /** 화면 정의서 SO-05: 한 발주에 50줄까지 */
         const val MAX_LINES = 50
-        const val MAX_QUANTITY = 9_999
 
         /** 서버 발주 비고: 200자까지 */
         const val MAX_NOTE_LENGTH = 200

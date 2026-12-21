@@ -157,6 +157,13 @@ class ScanInViewModel @Inject constructor(
         changeQuantity(lineNo, delta = 1)
     }
 
+    /** 직접 입력한 도착 수량. 승인 수량보다 많아도 그대로 담고, 안내([ScanInUiState.quantityErrorOf])를 보여 주며 확정을 막는다. */
+    fun onQuantityChange(lineNo: Int, quantity: Int) {
+        _uiState.update { state ->
+            if (!state.canEdit) state else state.copy(receivedQuantities = state.receivedQuantities + (lineNo to quantity))
+        }
+    }
+
     fun onReasonSelect(reason: DiscrepancyReason) {
         if (!_uiState.value.canEdit) return
         _uiState.update { it.copy(discrepancyReason = reason, reasonError = null, memoError = null) }

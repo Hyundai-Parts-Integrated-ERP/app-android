@@ -214,6 +214,37 @@ class ScanInViewModelTest {
     }
 
     @Test
+    fun `직접 입력한 도착 수량이 승인 수량보다 많으면 안내하고 확정을 막는다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        val line = state.lines.last()
+
+        viewModel.onQuantityChange(line.lineNo, 9)
+
+        assertEquals("승인 수량 8 SET까지 입력할 수 있습니다", state.quantityErrorOf(line))
+        viewModel.onReasonSelect(DiscrepancyReason.OTHER)
+        viewModel.onMemoChange("확인 필요")
+        viewModel.onSubmitClick()
+        assertFalse(state.isConfirmDialogOpen)
+
+        viewModel.onDecrease(line.lineNo)
+        assertEquals(8, state.receivedQuantityOf(line))
+        viewModel.onSubmitClick()
+        assertTrue(state.isConfirmDialogOpen)
+    }
+
+    @Test
+    fun `도착 수량은 0도 입력할 수 있다`() = runTest {
+        scan("BRK-PAD-FR-001")
+        val line = state.lines.last()
+
+        viewModel.onQuantityChange(line.lineNo, 0)
+
+        assertNull(state.quantityErrorOf(line))
+        assertTrue(state.canSubmit)
+        assertTrue(state.hasDiscrepancy)
+    }
+
+    @Test
     fun `도착 수량이 다른데 사유 없이 확정하면 사유 안내를 보여 주고 확인 창을 열지 않는다`() = runTest {
         scan("BRK-PAD-FR-001")
         viewModel.onDecrease(2)
@@ -305,6 +336,7 @@ class ScanInViewModelTest {
         assertTrue(state.isSubmitting)
 
         viewModel.onIncrease(2)
+        viewModel.onQuantityChange(2, 3)
         viewModel.onReasonSelect(DiscrepancyReason.OTHER)
         viewModel.onMemoChange("바뀐 메모")
         advanceUntilIdle()

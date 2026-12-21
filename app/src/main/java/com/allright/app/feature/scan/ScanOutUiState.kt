@@ -46,5 +46,13 @@ data class ScanOutUiState(
 
     val canIncrease: Boolean get() = quantity < availableQuantity && !isSubmitting
 
-    val canSubmit: Boolean get() = stock != null && !isOutOfStock && !isSubmitting
+    /** 직접 입력한 수량이 1과 [availableQuantity] 사이를 벗어났을 때의 안내. 있으면 등록할 수 없다. */
+    val quantityError: String? get() = when {
+        stock == null || isOutOfStock -> null
+        quantity < 1 -> "1 ${stock.unit} 이상 입력해 주세요"
+        quantity > availableQuantity -> "최대 $availableQuantity ${stock.unit}까지 출고할 수 있습니다"
+        else -> null
+    }
+
+    val canSubmit: Boolean get() = stock != null && !isOutOfStock && quantityError == null && !isSubmitting
 }

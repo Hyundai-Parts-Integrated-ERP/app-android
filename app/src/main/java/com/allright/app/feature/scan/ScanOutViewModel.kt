@@ -110,12 +110,21 @@ class ScanOutViewModel @Inject constructor(
         }
     }
 
+    /** 직접 입력한 수량이 현재고보다 많았으면 현재고로 줄인다. */
     fun onDecrease() {
-        _uiState.update { if (it.canDecrease) it.copy(quantity = it.quantity - 1) else it }
+        _uiState.update {
+            if (it.canDecrease) it.copy(quantity = (it.quantity - 1).coerceAtMost(maxOf(1, it.availableQuantity))) else it
+        }
     }
 
     fun onIncrease() {
         _uiState.update { if (it.canIncrease) it.copy(quantity = it.quantity + 1) else it }
+    }
+
+    /** 직접 입력한 수량. 범위를 벗어나도 그대로 담고, 안내([ScanOutUiState.quantityError])를 보여 주며 등록을 막는다. */
+    fun onQuantityChange(quantity: Int) {
+        if (_uiState.value.isSubmitting) return
+        _uiState.update { it.copy(quantity = quantity) }
     }
 
     fun onReasonSelect(reason: UsageReason) {

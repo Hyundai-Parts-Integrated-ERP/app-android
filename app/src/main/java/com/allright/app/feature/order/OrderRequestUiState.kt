@@ -4,6 +4,10 @@ import androidx.compose.runtime.Immutable
 import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import java.time.LocalDate
+import java.util.Locale
+
+/** 화면 정의서 SO-05: 부품 한 줄의 최대 요청 수량 */
+internal const val MAX_REQUEST_QUANTITY = 9_999
 
 /**
  * M-ORDER 발주 요청 화면 상태(화면 정의서 SO-05).
@@ -38,9 +42,13 @@ data class OrderRequestUiState(
     val isDone: Boolean = false,
     val message: String? = null,
 ) {
-    /** 도착 희망일이 있고 부품이 한 줄 이상이며 보내는 중이 아니면 true */
+    /** 직접 입력한 수량이 범위를 벗어난 줄이 있으면 true */
+    val hasInvalidQuantity: Boolean
+        get() = lines.any { it.quantityError != null }
+
+    /** 도착 희망일이 있고 부품이 한 줄 이상이며 수량이 모두 맞고 보내는 중이 아니면 true */
     val canSubmit: Boolean
-        get() = desiredDate != null && lines.isNotEmpty() && !isSubmitting
+        get() = desiredDate != null && lines.isNotEmpty() && !hasInvalidQuantity && !isSubmitting
 
     /** 무엇이든 입력했으면 true. 나갈 때 확인 창을 띄운다. */
     val hasInput: Boolean
@@ -67,7 +75,15 @@ data class RequestLine(
     val quantity: Int,
     val isQuantityEdited: Boolean = false,
     val info: LineInfo = LineInfo.Loading,
-)
+) {
+    /** 직접 입력한 수량이 1과 [MAX_REQUEST_QUANTITY] 사이를 벗어났을 때의 안내. 있으면 요청할 수 없다. */
+    val quantityError: String?
+        get() = when {
+            quantity < 1 -> "1 $unit 이상 입력해 주세요"
+            quantity > MAX_REQUEST_QUANTITY -> "최대 ${"%,d".format(Locale.KOREA, MAX_REQUEST_QUANTITY)} ${unit}까지 요청할 수 있습니다"
+            else -> null
+        }
+}
 
 /** 줄 아래 안내에 쓰는 내 지점 재고와 진행 중인 발주. 줄을 담은 뒤 따로 불러온다. */
 sealed interface LineInfo {

@@ -131,6 +131,44 @@ class ScanOutViewModelTest {
     }
 
     @Test
+    fun `직접 입력한 수량이 현재고보다 많으면 안내하고 등록을 막는다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+
+        viewModel.onQuantityChange(15)
+
+        assertEquals(15, state.quantity)
+        assertEquals("최대 12 SET까지 출고할 수 있습니다", state.quantityError)
+        viewModel.onSubmitClick()
+        assertFalse(state.isConfirmDialogOpen)
+
+        viewModel.onQuantityChange(12)
+        assertNull(state.quantityError)
+        viewModel.onSubmitClick()
+        assertTrue(state.isConfirmDialogOpen)
+    }
+
+    @Test
+    fun `0을 입력하면 안내하고 등록을 막는다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+
+        viewModel.onQuantityChange(0)
+
+        assertEquals("1 SET 이상 입력해 주세요", state.quantityError)
+        assertFalse(state.canSubmit)
+    }
+
+    @Test
+    fun `현재고보다 많이 입력한 뒤 줄이면 현재고로 맞춘다`() = runTest {
+        findItem("BRK-PAD-RR-001")
+        viewModel.onQuantityChange(99)
+
+        viewModel.onDecrease()
+
+        assertEquals(12, state.quantity)
+    }
+
+    @Test
     fun `재고가 0인 부품은 출고 등록을 할 수 없다`() = runTest {
         findItem("ENG-OIL-5W30-1L")
 
@@ -297,6 +335,7 @@ class ScanOutViewModelTest {
         assertTrue(state.isSubmitting)
 
         viewModel.onIncrease()
+        viewModel.onQuantityChange(5)
         viewModel.onReasonSelect(UsageReason.OTHER)
         viewModel.onWorkOrderNoChange("12가 3456")
         viewModel.onMemoChange("바뀐 메모")
