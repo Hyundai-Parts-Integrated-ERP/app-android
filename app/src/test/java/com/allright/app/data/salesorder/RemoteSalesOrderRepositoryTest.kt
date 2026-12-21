@@ -160,6 +160,25 @@ class RemoteSalesOrderRepositoryTest {
     }
 
     @Test
+    fun `반려·취소한 사람과 날짜를 읽고 없으면 비운다`() = runTest {
+        answer = { ok(closedBody("REJECTED", """"rejectReasonCode":"OUT_OF_STOCK","rejectedBy":"HQ002","rejectedAt":"2026-12-21"""")) }
+        val rejected = repository.getOrder("SO-2026-0012")
+        assertEquals("HQ002" to LocalDate.of(2026, 12, 21), rejected.rejectedBy to rejected.rejectedAt)
+        assertNull(rejected.canceledBy)
+
+        answer = { ok(closedBody("CANCELED", """"canceledBy":"BR002","canceledAt":"2026-12-20","rejectedBy":null""")) }
+        val canceled = repository.getOrder("SO-2026-0012")
+        assertEquals("BR002" to LocalDate.of(2026, 12, 20), canceled.canceledBy to canceled.canceledAt)
+        assertNull(canceled.rejectedAt)
+
+        // 이력이 없는 예전 발주와 아직 이 항목이 없는 서버
+        answer = { ok(closedBody("CANCELED", """"cancelReason":null""")) }
+        val old = repository.getOrder("SO-2026-0012")
+        assertNull(old.canceledBy)
+        assertNull(old.canceledAt)
+    }
+
+    @Test
     fun `모르는 반려 사유는 기타로 읽고 빈 메모는 비운다`() = runTest {
         answer = { ok(closedBody("REJECTED", """"rejectReasonCode":"NEW_REASON","rejectMemo":" """")) }
 
