@@ -76,6 +76,11 @@ data class SalesOrderResponse(
     val rejectMemo: String? = null,
     /** 지점이 앱에서 취소하면 사유 없이 null이다. */
     val cancelReason: String? = null,
+    /** 반려·취소한 사람의 사번과 날짜(Sales #84). 이력이 없는 예전 발주나 이 항목이 없는 서버면 null이다. */
+    val rejectedBy: String? = null,
+    val rejectedAt: String? = null,
+    val canceledBy: String? = null,
+    val canceledAt: String? = null,
 )
 
 @Serializable
@@ -184,6 +189,10 @@ fun SalesOrderResponse.toModel() = SalesOrder(
     rejectReason = rejectReasonCode?.let { code -> RejectReason.entries.firstOrNull { it.name == code } ?: RejectReason.OTHER },
     rejectMemo = rejectMemo?.takeIf { it.isNotBlank() },
     cancelReason = cancelReason?.takeIf { it.isNotBlank() },
+    rejectedBy = rejectedBy,
+    rejectedAt = rejectedAt?.let(::parseDate),
+    canceledBy = canceledBy,
+    canceledAt = canceledAt?.let(::parseDate),
 )
 
 /** 앱의 도착 일자는 항상 오늘이라 본문에는 넣지 않는다([SalesOrderReceiveBody]). */
