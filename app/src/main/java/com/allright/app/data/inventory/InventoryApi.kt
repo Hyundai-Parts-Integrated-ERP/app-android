@@ -33,7 +33,7 @@ interface InventoryApi {
     ): StockResponse
 
     /**
-     * 트래커 #3. [keyword]는 SKU 부분 일치만 된다(부품명 검색은 서버가 아직 지원하지 않음).
+     * 트래커 #3. [keyword]는 부품명·부품 코드 부분 일치(대소문자 무시)다.
      * [status]는 한 값만 받는다. null이면 모든 상태다.
      */
     @GET("api/v1/inventory/stocks")

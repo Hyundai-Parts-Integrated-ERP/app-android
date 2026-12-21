@@ -330,33 +330,49 @@ class ScanInViewModelTest {
     }
 
     @Test
-    fun `처리 중 응답 뒤 같은 내용으로 다시 확정하면 같은 키를 쓰고 내용이 바뀌면 새 키를 쓴다`() = runTest {
+    fun `결과를 모르는 실패 뒤에는 입력을 잠그고 처음과 같은 내용으로 다시 확정한다`() = runTest {
         val repository = PendingOnceRepository(fakes.salesOrders)
         viewModel = createViewModel(repository)
+        scan("BRK-PAD-FR-001")
+        viewModel.onDecrease(2)
+        viewModel.onReasonSelect(DiscrepancyReason.DAMAGED)
+        viewModel.onMemoChange("박스 파손")
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        assertEquals("처리 결과를 확인하지 못했습니다. 같은 내용으로 다시 확정해 주세요", state.message)
+        assertTrue(state.isInputLocked)
+
+        // 잠긴 동안에는 수량·사유·메모가 바뀌지 않는다.
+        viewModel.onIncrease(2)
+        viewModel.onReasonSelect(DiscrepancyReason.MISSING)
+        viewModel.onMemoChange("바꾼 메모")
+        assertEquals(DiscrepancyReason.DAMAGED to "박스 파손", state.discrepancyReason to state.memo)
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertEquals("처음 보낸 내용 그대로", repository.requests[0], repository.requests[1])
+        assertEquals(repository.keys[0], repository.keys[1])
+        assertEquals(ScanInStep.Done, state.step)
+        assertEquals(7, state.result?.lines?.last()?.receivedQuantity)
+    }
+
+    @Test
+    fun `처음 확정한 내용과 다르다는 응답이면 안내하고 입력은 잠그지 않는다`() = runTest {
+        viewModel = createViewModel(FailingReceiveRepository(fakes.salesOrders, ErrorCode.STOCK_COMMAND_BUSY, status = 409))
         scan("BRK-PAD-FR-001")
 
         viewModel.onSubmitClick()
         viewModel.onConfirm()
         advanceUntilIdle()
-        assertEquals("재고를 반영하는 중입니다. 잠시 뒤 다시 확정해 주세요", state.message)
 
-        // 같은 내용으로 다시 확정하면 같은 키
-        repository.failNext = true
-        viewModel.onSubmitClick()
-        viewModel.onConfirm()
-        advanceUntilIdle()
-        assertEquals(repository.keys[0], repository.keys[1])
-
-        // 수량을 바꾸면 새 키로 보내고, 바꾼 수량이 입고된다.
+        assertEquals("입고를 처리하는 중인 발주입니다. 처음 확정한 수량·사유·메모로 다시 확정해 주세요", state.message)
+        assertFalse(state.isInputLocked)
         viewModel.onDecrease(2)
-        viewModel.onReasonSelect(DiscrepancyReason.DAMAGED)
-        viewModel.onSubmitClick()
-        viewModel.onConfirm()
-        advanceUntilIdle()
-
-        assertTrue(repository.keys[2] != repository.keys[1])
-        assertEquals(ScanInStep.Done, state.step)
-        assertEquals(7, state.result?.lines?.last()?.receivedQuantity)
+        assertEquals(7, state.receivedQuantityOf(state.lines.last()))
     }
 
     @Test
@@ -374,7 +390,7 @@ class ScanInViewModelTest {
     }
 
     @Test
-    fun `연동 서버에 잠시 닿지 못하면 입력을 그대로 두고 다시 확정하게 한다`() = runTest {
+    fun `연동 서버에 잠시 닿지 못하면 입력을 그대로 두고 잠근다`() = runTest {
         viewModel = createViewModel(FailingReceiveRepository(fakes.salesOrders, ErrorCode.UPSTREAM_UNAVAILABLE, status = 503))
         scan("BRK-PAD-FR-001")
         viewModel.onDecrease(2)
@@ -387,7 +403,44 @@ class ScanInViewModelTest {
         assertEquals(ScanInStep.Confirm, state.step)
         assertEquals(DiscrepancyReason.DAMAGED, state.discrepancyReason)
         assertFalse(state.isSubmitting)
-        assertEquals("잠시 처리하지 못했습니다. 잠시 뒤 다시 확정해 주세요", state.message)
+        assertEquals("처리 결과를 확인하지 못했습니다. 같은 내용으로 다시 확정해 주세요", state.message)
+        assertTrue(state.isInputLocked)
+    }
+
+    @Test
+    fun `서버 오류나 읽지 못한 응답도 결과를 모르므로 입력을 잠근다`() = runTest {
+        // 서버 500, 본문을 읽지 못한 502·504, 모양이 다른 성공 응답(status 0)
+        val failures = listOf(
+            ErrorCode.INTERNAL_ERROR to 500,
+            ErrorCode.UNKNOWN to 502,
+            ErrorCode.UNKNOWN to 504,
+            ErrorCode.UNKNOWN to 0,
+        )
+        failures.forEach { (code, status) ->
+            viewModel = createViewModel(FailingReceiveRepository(fakes.salesOrders, code, status))
+            scan("BRK-PAD-FR-001")
+
+            viewModel.onSubmitClick()
+            viewModel.onConfirm()
+            advanceUntilIdle()
+
+            assertTrue("$code $status", state.isInputLocked)
+            assertEquals("처리 결과를 확인하지 못했습니다. 같은 내용으로 다시 확정해 주세요", state.message)
+        }
+    }
+
+    @Test
+    fun `다른 발주를 입고하러 처음으로 돌아가면 잠금이 풀린다`() = runTest {
+        viewModel = createViewModel(FailingReceiveRepository(fakes.salesOrders, ErrorCode.NETWORK_ERROR, status = 0))
+        scan("BRK-PAD-FR-001")
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        assertTrue(state.isInputLocked)
+
+        viewModel.onRescan()
+
+        assertFalse(state.isInputLocked)
     }
 
     @Test
@@ -512,15 +565,17 @@ class ScanInViewModelTest {
             listOf("SO-2026-0002", "SO-2026-0003").map { fake.getOrder(it).toSummary(LocalDate.of(2026, 12, 6)) }
     }
 
-    /** 첫 확정에 "처리 중(503)"으로 답하고, 보낸 키를 모두 기록한다. 나머지는 목업 그대로다. */
+    /** 첫 확정에 "결과 모름(503)"으로 답하고, 보낸 내용과 키를 모두 기록한다. 나머지는 목업 그대로다. */
     private class PendingOnceRepository(
         private val fake: SalesOrderRepository,
     ) : SalesOrderRepository by fake {
         val keys = mutableListOf<String>()
+        val requests = mutableListOf<ReceiveRequest>()
         var failNext = true
 
         override suspend fun receive(soNumber: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder {
             keys += idempotencyKey
+            requests += request
             if (failNext) {
                 failNext = false
                 throw ApiException(503, ErrorCode.STOCK_RESULT_PENDING, "재고 반영 결과를 기다리는 중입니다.")

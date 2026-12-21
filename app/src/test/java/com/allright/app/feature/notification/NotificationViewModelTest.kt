@@ -269,6 +269,7 @@ class NotificationViewModelTest {
             shipped(5, "2026-12-17T10:00+09:00"),
             shipped(4, "2026-12-17T09:00+09:00").copy(sourceNo = null),
             stockLow(3, "2026-12-17T08:00+09:00"),
+            stockLow(1, "2026-12-17T06:00+09:00").copy(sourceNo = null),
             shipped(2, "2026-12-17T07:00+09:00").copy(source = NotificationSource.PURCHASE_ORDER, sourceNo = "PO-2026-0001"),
         )
         createViewModel()
@@ -276,7 +277,8 @@ class NotificationViewModelTest {
         val destinations = list.groups.single().items.associate { it.id to it.destination }
         assertEquals(NotificationDestination.Order("SO-2026-0003"), destinations[5])
         assertEquals(null, destinations[4])
-        assertEquals(NotificationDestination.Stock, destinations[3])
+        assertEquals(NotificationDestination.Stock("BAT-12V-60"), destinations[3])
+        assertEquals("부품 코드가 없는 이전 알림은 재고 탭만", NotificationDestination.Stock(null), destinations[1])
         assertEquals("구매 발주는 앱에 화면이 없다", null, destinations[2])
     }
 

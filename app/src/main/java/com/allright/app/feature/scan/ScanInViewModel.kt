@@ -158,12 +158,12 @@ class ScanInViewModel @Inject constructor(
     }
 
     fun onReasonSelect(reason: DiscrepancyReason) {
-        if (_uiState.value.isSubmitting) return
+        if (!_uiState.value.canEdit) return
         _uiState.update { it.copy(discrepancyReason = reason, reasonError = null, memoError = null) }
     }
 
     fun onMemoChange(value: String) {
-        if (_uiState.value.isSubmitting) return
+        if (!_uiState.value.canEdit) return
         _uiState.update { it.copy(memo = value.take(MAX_MEMO_LENGTH), memoError = null) }
     }
 
@@ -305,10 +305,13 @@ class ScanInViewModel @Inject constructor(
         }
     }
 
-    /** 도착 수량을 0과 승인 수량 사이에서 바꾼다. 확정 중에는 바꾸지 않는다(보낸 내용과 화면이 달라지지 않게). */
+    /**
+     * 도착 수량을 0과 승인 수량 사이에서 바꾼다. 확정 중이거나 첫 확정 내용으로만 다시 확정해야 하면 바꾸지 않는다
+     * (보낸 내용과 화면이 달라지지 않게).
+     */
     private fun changeQuantity(lineNo: Int, delta: Int) {
         _uiState.update { state ->
-            if (state.isSubmitting) return@update state
+            if (!state.canEdit) return@update state
             val line = state.lines.firstOrNull { it.lineNo == lineNo } ?: return@update state
             val quantity = (state.receivedQuantityOf(line) + delta).coerceIn(0, line.quantity)
             state.copy(receivedQuantities = state.receivedQuantities + (lineNo to quantity))
@@ -332,9 +335,12 @@ class ScanInViewModel @Inject constructor(
                 it.copy(isSubmitting = false, reasonError = MESSAGE_REASON_REQUIRED)
             }
             ErrorCode.QUANTITY_EXCEEDS_APPROVED -> showSubmitMessage(MESSAGE_QUANTITY_EXCEEDED)
-            ErrorCode.STOCK_COMMAND_BUSY, ErrorCode.STOCK_RESULT_PENDING -> showSubmitMessage(MESSAGE_PENDING)
-            // 입력은 그대로 두고 다시 확정하게 한다. 서버가 같은 발주의 재고를 한 번만 반영한다.
-            ErrorCode.UPSTREAM_UNAVAILABLE, ErrorCode.CONCURRENT_MODIFICATION -> showSubmitMessage(MESSAGE_RETRY)
+            // 서버가 첫 확정 내용을 저장했을 수 있다. 처음과 다른 내용은 받지 않아서 입력을 잠그고 같은 내용으로 다시 보내게 한다.
+            in UNKNOWN_RESULT_CODES -> _uiState.update {
+                it.copy(isSubmitting = false, isInputLocked = true, message = MESSAGE_RETRY_SAME)
+            }
+            // 처리 중이거나 처음 확정한 내용과 다르다. 다른 기기에서 먼저 확정했을 수 있어 입력은 잠그지 않는다.
+            ErrorCode.STOCK_COMMAND_BUSY -> showSubmitMessage(MESSAGE_BUSY)
             ErrorCode.FORBIDDEN -> showSubmitMessage(MESSAGE_FORBIDDEN)
             else -> showSubmitMessage(MESSAGE_UNKNOWN)
         }
@@ -375,8 +381,22 @@ class ScanInViewModel @Inject constructor(
         /** 다른 사용자가 먼저 도착을 확정했거나 본사가 승인을 취소했다. */
         const val MESSAGE_ALREADY_PROCESSED = "이미 입고됐거나 취소된 발주입니다"
         const val MESSAGE_QUANTITY_EXCEEDED = "도착 수량이 승인 수량보다 많습니다. 다시 확인해 주세요"
-        const val MESSAGE_PENDING = "재고를 반영하는 중입니다. 잠시 뒤 다시 확정해 주세요"
-        const val MESSAGE_RETRY = "잠시 처리하지 못했습니다. 잠시 뒤 다시 확정해 주세요"
+        const val MESSAGE_RETRY_SAME = "처리 결과를 확인하지 못했습니다. 같은 내용으로 다시 확정해 주세요"
+        const val MESSAGE_BUSY = "입고를 처리하는 중인 발주입니다. 처음 확정한 수량·사유·메모로 다시 확정해 주세요"
+
+        /**
+         * 서버가 첫 확정 내용을 저장했는지 모르는 실패. 연동 서버 실패, 재고 반영 결과 모름, 저장 충돌, 연결 실패,
+         * 서버 오류(500), 본문을 읽지 못한 응답(502·504 등)이다.
+         */
+        val UNKNOWN_RESULT_CODES = setOf(
+            ErrorCode.UPSTREAM_UNAVAILABLE,
+            ErrorCode.STOCK_RESULT_PENDING,
+            ErrorCode.CONCURRENT_MODIFICATION,
+            ErrorCode.NETWORK_ERROR,
+            ErrorCode.SERVICE_UNAVAILABLE,
+            ErrorCode.INTERNAL_ERROR,
+            ErrorCode.UNKNOWN,
+        )
         const val MESSAGE_FORBIDDEN = "입고 권한이 없습니다"
 
         // 팀 공통 에러 정책의 문구
