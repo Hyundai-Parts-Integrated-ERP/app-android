@@ -7,6 +7,7 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.item.FakeItemRepository
+import com.allright.app.testing.DisconnectedItems
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
 import com.allright.app.testing.OtherBranchFirstInventory
@@ -86,6 +87,16 @@ class ScanOutViewModelTest {
         findItem("NO-SUCH-CODE")
 
         assertEquals("등록되지 않은 부품입니다. 코드를 다시 확인해 주세요", state.codeError)
+        assertEquals(ScanOutStep.Scan, state.step)
+    }
+
+    @Test
+    fun `부품을 찾다가 연결이 끊기면 네트워크를 확인하라고 안내한다`() = runTest {
+        viewModel = ScanOutViewModel(DisconnectedItems(), inventoryRepository, StubAuthRepository())
+
+        findItem("BRK-PAD-RR-001")
+
+        assertEquals("서버에 연결할 수 없습니다. 네트워크를 확인해 주세요", state.codeError)
         assertEquals(ScanOutStep.Scan, state.step)
     }
 
@@ -223,6 +234,7 @@ class ScanOutViewModelTest {
         viewModel.onConfirm()
         advanceUntilIdle()
         assertEquals(ScanOutStep.Confirm, state.step)
+        assertEquals("서버에 연결할 수 없습니다. 네트워크를 확인해 주세요", state.message)
 
         viewModel.onSubmitClick()
         viewModel.onConfirm()

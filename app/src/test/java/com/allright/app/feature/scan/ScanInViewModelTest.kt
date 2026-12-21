@@ -11,8 +11,10 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.item.FakeItemRepository
+import com.allright.app.data.item.ItemRepository
 import com.allright.app.data.salesorder.SalesOrderRepository
 import com.allright.app.data.salesorder.toSummary
+import com.allright.app.testing.DisconnectedItems
 import com.allright.app.testing.FakeStockAndOrders
 import com.allright.app.testing.MainDispatcherRule
 import com.allright.app.testing.NotReadySalesOrders
@@ -54,10 +56,11 @@ class ScanInViewModelTest {
         salesOrders: SalesOrderRepository,
         soNumber: String? = null,
         inventory: InventoryRepository = fakes.inventory,
+        items: ItemRepository = FakeItemRepository(),
     ) =
         ScanInViewModel(
             SavedStateHandle(listOfNotNull(soNumber?.let { SCAN_IN_SO_NUMBER_KEY to it }).toMap()),
-            FakeItemRepository(),
+            items,
             salesOrders,
             inventory,
             StubAuthRepository(),
@@ -115,6 +118,25 @@ class ScanInViewModelTest {
         scan("NO-SUCH-CODE")
 
         assertEquals("등록되지 않은 부품입니다. 코드를 다시 확인해 주세요", state.codeError)
+        assertEquals(ScanInStep.Scan, state.step)
+    }
+
+    @Test
+    fun `부품을 찾다가 연결이 끊기면 네트워크를 확인하라고 안내한다`() = runTest {
+        viewModel = createViewModel(fakes.salesOrders, items = DisconnectedItems())
+
+        scan("BRK-PAD-FR-001")
+
+        assertEquals("서버에 연결할 수 없습니다. 네트워크를 확인해 주세요", state.codeError)
+        assertEquals(ScanInStep.Scan, state.step)
+    }
+
+    @Test
+    fun `발주를 열다가 연결이 끊기면 네트워크를 확인하라고 안내한다`() = runTest {
+        viewModel = createViewModel(DisconnectedOrderRepository(fakes.salesOrders), soNumber = "SO-2026-0003")
+        advanceUntilIdle()
+
+        assertEquals("서버에 연결할 수 없습니다. 네트워크를 확인해 주세요", state.message)
         assertEquals(ScanInStep.Scan, state.step)
     }
 
@@ -595,6 +617,14 @@ class ScanInViewModelTest {
     ) : SalesOrderRepository by fake {
         override suspend fun getArrivalWaitingOrders(sku: String): List<SalesOrderSummary> =
             listOf("SO-2026-0002", "SO-2026-0003").map { fake.getOrder(it).toSummary(LocalDate.of(2026, 12, 6)) }
+    }
+
+    /** 발주 상세를 부르면 연결 오류를 낸다. 나머지는 목업 그대로다. */
+    private class DisconnectedOrderRepository(
+        private val fake: SalesOrderRepository,
+    ) : SalesOrderRepository by fake {
+        override suspend fun getOrder(soNumber: String): SalesOrder =
+            throw ApiException(0, ErrorCode.NETWORK_ERROR, "서버에 연결할 수 없습니다.")
     }
 
     /** 첫 확정에 "결과 모름(503)"으로 답하고, 보낸 내용과 키를 모두 기록한다. 나머지는 목업 그대로다. */

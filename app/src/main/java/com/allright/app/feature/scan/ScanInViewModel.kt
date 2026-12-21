@@ -124,7 +124,11 @@ class ScanInViewModel @Inject constructor(
                 val order = _uiState.value.order
                 if (order == null) findOrders(item.sku) else checkLine(order, item.sku)
             } catch (e: ApiException) {
-                val error = if (e.code == ErrorCode.ITEM_NOT_FOUND) MESSAGE_ITEM_NOT_FOUND else MESSAGE_UNKNOWN
+                val error = when (e.code) {
+                    ErrorCode.ITEM_NOT_FOUND -> MESSAGE_ITEM_NOT_FOUND
+                    ErrorCode.NETWORK_ERROR -> MESSAGE_NETWORK
+                    else -> MESSAGE_UNKNOWN
+                }
                 _uiState.update { it.copy(isLookingUp = false, codeError = error) }
             }
         }
@@ -289,7 +293,11 @@ class ScanInViewModel @Inject constructor(
                 )
             }
         } catch (e: ApiException) {
-            val message = if (e.code == ErrorCode.SALES_ORDER_NOT_FOUND) MESSAGE_ORDER_NOT_FOUND else MESSAGE_UNKNOWN
+            val message = when (e.code) {
+                ErrorCode.SALES_ORDER_NOT_FOUND -> MESSAGE_ORDER_NOT_FOUND
+                ErrorCode.NETWORK_ERROR -> MESSAGE_NETWORK
+                else -> MESSAGE_UNKNOWN
+            }
             reset(message = message)
         }
     }
@@ -405,6 +413,7 @@ class ScanInViewModel @Inject constructor(
             ErrorCode.UNKNOWN,
         )
         const val MESSAGE_FORBIDDEN = "입고 권한이 없습니다"
+        const val MESSAGE_NETWORK = "서버에 연결할 수 없습니다. 네트워크를 확인해 주세요"
 
         // 팀 공통 에러 정책의 문구
         const val MESSAGE_UNKNOWN = "일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요."

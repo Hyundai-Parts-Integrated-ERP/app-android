@@ -104,7 +104,11 @@ class ScanOutViewModel @Inject constructor(
                 val stock = inventoryRepository.getStock(item.sku, warehouse.code)
                 _uiState.value = ScanOutUiState(step = ScanOutStep.Confirm, item = item, stock = stock)
             } catch (e: ApiException) {
-                val error = if (e.code == ErrorCode.ITEM_NOT_FOUND) MESSAGE_ITEM_NOT_FOUND else MESSAGE_UNKNOWN
+                val error = when (e.code) {
+                    ErrorCode.ITEM_NOT_FOUND -> MESSAGE_ITEM_NOT_FOUND
+                    ErrorCode.NETWORK_ERROR -> MESSAGE_NETWORK
+                    else -> MESSAGE_UNKNOWN
+                }
                 _uiState.update { it.copy(isLookingUp = false, codeError = error) }
             }
         }
@@ -229,6 +233,8 @@ class ScanOutViewModel @Inject constructor(
             ErrorCode.CONCURRENT_MODIFICATION -> reloadStock(MESSAGE_CONFLICT)
             ErrorCode.FORBIDDEN -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_FORBIDDEN) }
             ErrorCode.INACTIVE_ITEM -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_INACTIVE_ITEM) }
+            // 이미 출고됐을 수도 있지만, 같은 내용으로 다시 등록하면 같은 작업 키를 보내 두 번 빠지지 않는다.
+            ErrorCode.NETWORK_ERROR -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_NETWORK) }
             else -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_UNKNOWN) }
         }
     }
@@ -269,6 +275,7 @@ class ScanOutViewModel @Inject constructor(
         const val MESSAGE_INSUFFICIENT_STOCK = "재고가 부족합니다. 현재고를 다시 불러왔습니다"
         const val MESSAGE_CONFLICT = "다른 사용자가 먼저 처리했습니다. 현재고를 다시 불러왔습니다"
         const val MESSAGE_FORBIDDEN = "출고 권한이 없습니다"
+        const val MESSAGE_NETWORK = "서버에 연결할 수 없습니다. 네트워크를 확인해 주세요"
 
         // 팀 공통 에러 정책의 문구
         const val MESSAGE_UNKNOWN = "일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요."
