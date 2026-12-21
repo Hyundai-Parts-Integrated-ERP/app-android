@@ -245,15 +245,17 @@ class ScanOutViewModel @Inject constructor(
     }
 
     private suspend fun handleSubmitError(e: ApiException) {
+        // 이미 출고됐을 수도 있다. 입력을 잠가 같은 내용(같은 작업 키)으로만 다시 등록하게 해 두 번 빠지지 않게 한다.
+        // 서버가 답한 4xx는 본문을 읽지 못했어도(UNKNOWN) 출고하지 않은 것이라 잠그지 않는다(작업 키도 이미 지웠다).
+        if (e.code in UNKNOWN_RESULT_CODES && e.status !in 400..499) {
+            _uiState.update { it.copy(isSubmitting = false, isInputLocked = true, message = MESSAGE_RETRY_SAME) }
+            return
+        }
         when (e.code) {
             ErrorCode.INSUFFICIENT_STOCK -> reloadStock(MESSAGE_INSUFFICIENT_STOCK)
             ErrorCode.CONCURRENT_MODIFICATION -> reloadStock(MESSAGE_CONFLICT)
             ErrorCode.FORBIDDEN -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_FORBIDDEN) }
             ErrorCode.INACTIVE_ITEM -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_INACTIVE_ITEM) }
-            // 이미 출고됐을 수도 있다. 입력을 잠가 같은 내용(같은 작업 키)으로만 다시 등록하게 해 두 번 빠지지 않게 한다.
-            in UNKNOWN_RESULT_CODES -> _uiState.update {
-                it.copy(isSubmitting = false, isInputLocked = true, message = MESSAGE_RETRY_SAME)
-            }
             else -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_UNKNOWN) }
         }
     }

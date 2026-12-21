@@ -499,6 +499,24 @@ class ScanOutViewModelTest {
         assertTrue(state.canEdit)
     }
 
+    @Test
+    fun `본문을 읽지 못한 4xx도 서버가 거절한 것이라 입력을 잠그지 않는다`() = runTest {
+        val inventory = RecordingOutboundInventory(
+            inventoryRepository,
+            rejectFirst = ApiException(400, ErrorCode.UNKNOWN, "알 수 없는 오류가 발생했습니다."),
+        )
+        viewModel = ScanOutViewModel(FakeItemRepository(), inventory, StubAuthRepository())
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertFalse(state.isInputLocked)
+        assertTrue(state.canEdit)
+        assertEquals("일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요.", state.message)
+    }
+
     /**
      * 보낸 작업 키를 모은다. [loseFirstResponse]면 첫 출고는 처리한 뒤 응답을 잃은 것처럼 [firstError]를 던진다.
      * [rejectFirst]·[rejectSecond]가 있으면 첫·두 번째 출고는 처리하지 않고 그 오류를 던진다(서버가 거절한 경우).
