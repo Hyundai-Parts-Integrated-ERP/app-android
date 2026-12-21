@@ -49,6 +49,7 @@ fun ScanOutScreen(
             onBack = viewModel::onRescan,
             onDecrease = viewModel::onDecrease,
             onIncrease = viewModel::onIncrease,
+            onQuantityChange = viewModel::onQuantityChange,
             onReasonSelect = viewModel::onReasonSelect,
             onWorkOrderNoChange = viewModel::onWorkOrderNoChange,
             onMemoChange = viewModel::onMemoChange,

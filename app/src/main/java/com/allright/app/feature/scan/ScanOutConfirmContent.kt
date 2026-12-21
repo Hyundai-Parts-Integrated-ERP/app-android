@@ -41,6 +41,7 @@ internal fun ScanOutConfirmContent(
     onBack: () -> Unit,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
+    onQuantityChange: (Int) -> Unit,
     onReasonSelect: (UsageReason) -> Unit,
     onWorkOrderNoChange: (String) -> Unit,
     onMemoChange: (String) -> Unit,
@@ -71,6 +72,7 @@ internal fun ScanOutConfirmContent(
                 stock = stock,
                 onDecrease = onDecrease,
                 onIncrease = onIncrease,
+                onQuantityChange = onQuantityChange,
                 onReasonSelect = onReasonSelect,
                 onWorkOrderNoChange = onWorkOrderNoChange,
                 onMemoChange = onMemoChange,
@@ -134,6 +136,7 @@ private fun OutboundCard(
     stock: Stock,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
+    onQuantityChange: (Int) -> Unit,
     onReasonSelect: (UsageReason) -> Unit,
     onWorkOrderNoChange: (String) -> Unit,
     onMemoChange: (String) -> Unit,
@@ -154,8 +157,11 @@ private fun OutboundCard(
             caption = "최대 ${uiState.availableQuantity} $unit",
             canDecrease = uiState.canDecrease,
             canIncrease = uiState.canIncrease,
+            isEditable = !uiState.isOutOfStock && !uiState.isSubmitting,
             onDecrease = onDecrease,
             onIncrease = onIncrease,
+            onQuantityChange = onQuantityChange,
+            error = uiState.quantityError,
         )
         Column {
             InfoRow(
@@ -169,7 +175,7 @@ private fun OutboundCard(
             InfoRow(label = "안전재고", value = "${stock.safetyStock} $unit")
             InfoRow(
                 label = "출고 후",
-                value = if (uiState.isOutOfStock) "-" else "${uiState.quantityAfter} $unit",
+                value = if (uiState.isOutOfStock || uiState.quantityError != null) "-" else "${uiState.quantityAfter} $unit",
                 valueColor = AllRightTheme.colors.main,
             )
             InfoRow(label = "출고 창고", value = "${stock.warehouseName}\n(${stock.warehouseCode})")
@@ -249,6 +255,7 @@ private fun ScanOutConfirmContentPreview() {
             onBack = {},
             onDecrease = {},
             onIncrease = {},
+            onQuantityChange = {},
             onReasonSelect = {},
             onWorkOrderNoChange = {},
             onMemoChange = {},

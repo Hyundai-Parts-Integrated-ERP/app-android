@@ -61,6 +61,7 @@ fun ScanInScreen(
             onBack = onBackFromConfirm,
             onDecrease = viewModel::onDecrease,
             onIncrease = viewModel::onIncrease,
+            onQuantityChange = viewModel::onQuantityChange,
             onReasonSelect = viewModel::onReasonSelect,
             onMemoChange = viewModel::onMemoChange,
             onScanMoreClick = viewModel::onScanMoreClick,
