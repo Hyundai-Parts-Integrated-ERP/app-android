@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
@@ -25,6 +26,7 @@ import javax.inject.Inject
  * 다른 화면에서 돌아오면 내 정보만 다시 받는다(비밀번호를 바꾸고 오면 마지막 변경일이 달라진다).
  * 이 앱에서 재고가 바뀌면(출고 등) 최근 작업을 다시 부른다.
  * 최근 로그인 기록은 시트를 열 때, 로그아웃은 확인 창을 거쳐서 한다.
+ * 당겨서 새로고침하면 내 정보와 최근 작업을 함께 다시 받는다(화면 정의서 M-MY).
  */
 @HiltViewModel
 class MyViewModel @Inject constructor(
@@ -62,6 +64,21 @@ class MyViewModel @Inject constructor(
         loadProfile()
     }
 
+    /** 내 정보를 못 받았을 때 "다시 시도" */
+    fun onProfileRetry() {
+        loadProfile()
+    }
+
+    /** 당겨서 새로고침. 지금 보이는 내용은 두고 내 정보와 최근 작업을 다시 받는다. */
+    fun onRefresh() {
+        if (_uiState.value.isRefreshing) return
+        _uiState.update { it.copy(isRefreshing = true) }
+        viewModelScope.launch {
+            joinAll(loadProfile(), loadRecentWork(showLoading = false))
+            _uiState.update { it.copy(isRefreshing = false) }
+        }
+    }
+
     /** 최근 작업을 못 받았을 때 "다시 시도" */
     fun onRecentWorkRetry() {
         loadRecentWork()
@@ -92,24 +109,32 @@ class MyViewModel @Inject constructor(
         _uiState.update { it.copy(isLogoutDialogOpen = false) }
     }
 
-    /** 내 정보를 못 받으면 로그인 때 받은 정보를 그대로 둔다. 직책과 마지막 변경일만 빠진다. */
-    private fun loadProfile() {
+    /**
+     * 내 정보를 못 받으면 로그인 때 받은 이름·소속은 그대로 두고, 안내와 "다시 시도"를 띄운다.
+     * 비밀번호를 바꾼 날을 아직 모르면 "-"로 쓴다.
+     */
+    private fun loadProfile(): Job {
         profileJob?.cancel()
-        profileJob = viewModelScope.launch {
+        return viewModelScope.launch {
             try {
                 val profile = profileRepository.getMyProfile()
                 _uiState.update { it.withProfile(profile, clock.zone) }
             } catch (e: ApiException) {
-                // 기본 정보는 이미 보이고 있다.
+                _uiState.update {
+                    it.copy(
+                        isProfileError = true,
+                        passwordChangedText = it.passwordChangedText ?: PASSWORD_CHANGED_UNKNOWN,
+                    )
+                }
             }
-        }
+        }.also { profileJob = it }
     }
 
     /** 최근 5건은 기간과 관계없이 보여 주려고 서버가 허용하는 가장 긴 기간(365일)으로 부른다. */
-    private fun loadRecentWork(showLoading: Boolean = true) {
+    private fun loadRecentWork(showLoading: Boolean = true): Job {
         recentWorkJob?.cancel()
         if (showLoading) _uiState.update { it.copy(recentWork = RecentWorkState.Loading) }
-        recentWorkJob = viewModelScope.launch {
+        return viewModelScope.launch {
             val recentWork = try {
                 val today = LocalDate.now(clock)
                 val page = workLogRepository.getMyWorkLogs(
@@ -125,7 +150,7 @@ class MyViewModel @Inject constructor(
                 RecentWorkState.Error
             }
             _uiState.update { it.copy(recentWork = recentWork) }
-        }
+        }.also { recentWorkJob = it }
     }
 
     private fun loadLoginHistory() {

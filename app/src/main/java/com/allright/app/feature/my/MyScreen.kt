@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -69,6 +71,8 @@ fun MyScreen(
         appVersion = BuildConfig.VERSION_NAME,
         onWorkLogClick = onWorkLogClick,
         onRecentWorkRetryClick = viewModel::onRecentWorkRetry,
+        onProfileRetryClick = viewModel::onProfileRetry,
+        onRefresh = viewModel::onRefresh,
         onPasswordChangeClick = onPasswordChangeClick,
         onLoginHistoryClick = viewModel::onLoginHistoryClick,
         onLogoutClick = viewModel::onLogoutClick,
@@ -97,65 +101,74 @@ fun MyScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MyContent(
     uiState: MyUiState,
     appVersion: String,
     onWorkLogClick: () -> Unit,
     onRecentWorkRetryClick: () -> Unit,
+    onProfileRetryClick: () -> Unit,
+    onRefresh: () -> Unit,
     onPasswordChangeClick: () -> Unit,
     onLoginHistoryClick: () -> Unit,
     onLogoutClick: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         AllRightTopBar(title = "마이")
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize(),
         ) {
-            ProfileHeader(uiState = uiState)
-            SectionTitle(title = "내 작업 이력", actionLabel = "전체 보기", onActionClick = onWorkLogClick)
-            RecentWorkCard(state = uiState.recentWork, onRetryClick = onRecentWorkRetryClick)
-            SectionTitle(title = "계정")
-            MenuCard {
-                MenuRow(
-                    icon = R.drawable.ic_lock,
-                    title = "비밀번호 변경",
-                    caption = uiState.passwordChangedText,
-                    onClick = onPasswordChangeClick,
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    thickness = 1.dp,
-                    color = AllRightTheme.colors.divider,
-                )
-                MenuRow(
-                    icon = R.drawable.ic_clock,
-                    title = "최근 로그인 기록",
-                    caption = "최근 5건",
-                    onClick = onLoginHistoryClick,
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ProfileHeader(uiState = uiState, onRetryClick = onProfileRetryClick)
+                SectionTitle(title = "내 작업 이력", actionLabel = "전체 보기", onActionClick = onWorkLogClick)
+                RecentWorkCard(state = uiState.recentWork, onRetryClick = onRecentWorkRetryClick)
+                SectionTitle(title = "계정")
+                MenuCard {
+                    MenuRow(
+                        icon = R.drawable.ic_lock,
+                        title = "비밀번호 변경",
+                        caption = uiState.passwordChangedText,
+                        onClick = onPasswordChangeClick,
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        thickness = 1.dp,
+                        color = AllRightTheme.colors.divider,
+                    )
+                    MenuRow(
+                        icon = R.drawable.ic_clock,
+                        title = "최근 로그인 기록",
+                        caption = "최근 5건",
+                        onClick = onLoginHistoryClick,
+                    )
+                }
+                SectionTitle(title = "앱")
+                MenuCard {
+                    MenuRow(icon = R.drawable.ic_phone, title = "앱 정보", value = "버전 $appVersion")
+                }
+                AllRightButton(
+                    text = "로그아웃",
+                    onClick = onLogoutClick,
+                    modifier = Modifier.padding(top = 12.dp),
+                    style = AllRightButtonStyle.Danger,
                 )
             }
-            SectionTitle(title = "앱")
-            MenuCard {
-                MenuRow(icon = R.drawable.ic_phone, title = "앱 정보", value = "버전 $appVersion")
-            }
-            AllRightButton(
-                text = "로그아웃",
-                onClick = onLogoutClick,
-                modifier = Modifier.padding(top = 12.dp),
-                style = AllRightButtonStyle.Danger,
-            )
         }
     }
 }
 
 /** 이름 첫 글자 칸, 역할 칩, 이름, 사번·직책, 소속. */
 @Composable
-private fun ProfileHeader(uiState: MyUiState) {
+private fun ProfileHeader(uiState: MyUiState, onRetryClick: () -> Unit) {
     val colors = AllRightTheme.colors
     val typography = AllRightTheme.typography
     Row(
@@ -186,6 +199,20 @@ private fun ProfileHeader(uiState: MyUiState) {
             Text(text = uiState.employeeText, style = typography.label, color = colors.text3)
             if (uiState.tenancyText.isNotEmpty()) {
                 Text(text = uiState.tenancyText, style = typography.label, color = colors.text3)
+            }
+            if (uiState.isProfileError) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "내 정보를 불러오지 못했습니다", style = typography.label, color = colors.red)
+                    Text(
+                        text = "다시 시도",
+                        modifier = Modifier
+                            .clip(AllRightShapes.small)
+                            .clickable(onClickLabel = "내 정보 다시 불러오기", role = Role.Button, onClick = onRetryClick)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = typography.labelMedium,
+                        color = colors.main,
+                    )
+                }
             }
         }
     }
@@ -411,6 +438,8 @@ private fun MyContentPreview() {
             appVersion = "1.0",
             onWorkLogClick = {},
             onRecentWorkRetryClick = {},
+            onProfileRetryClick = {},
+            onRefresh = {},
             onPasswordChangeClick = {},
             onLoginHistoryClick = {},
             onLogoutClick = {},
