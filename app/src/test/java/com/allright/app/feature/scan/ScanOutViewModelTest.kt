@@ -234,7 +234,9 @@ class ScanOutViewModelTest {
         viewModel.onConfirm()
         advanceUntilIdle()
         assertEquals(ScanOutStep.Confirm, state.step)
-        assertEquals("서버에 연결할 수 없습니다. 네트워크를 확인해 주세요", state.message)
+        // 서버가 출고했는지 모르므로 처음부터 다시 스캔하지 않고 같은 내용으로 다시 등록하게 한다.
+        assertEquals("처리 결과를 확인하지 못했습니다. 같은 내용으로 다시 등록해 주세요", state.message)
+        assertTrue(state.isInputLocked)
 
         viewModel.onSubmitClick()
         viewModel.onConfirm()
@@ -403,19 +405,119 @@ class ScanOutViewModelTest {
         assertEquals("", state.memo)
     }
 
-    /** 보낸 작업 키를 모은다. [loseFirstResponse]면 첫 출고는 처리한 뒤 응답을 잃은 것처럼 연결 오류를 던진다. */
+    @Test
+    fun `결과를 모르는 실패 뒤에는 입력을 바꿀 수 없고 처음 내용으로 다시 등록한다`() = runTest {
+        val inventory = RecordingOutboundInventory(inventoryRepository, loseFirstResponse = true)
+        viewModel = ScanOutViewModel(FakeItemRepository(), inventory, StubAuthRepository())
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        viewModel.onIncrease()
+        viewModel.onQuantityChange(5)
+        viewModel.onReasonSelect(UsageReason.OTHER)
+        viewModel.onWorkOrderNoChange("12가 3456")
+        viewModel.onMemoChange("바뀐 메모")
+        assertEquals(1, state.quantity)
+        assertEquals(UsageReason.REPAIR, state.reason)
+        assertEquals("" to "", state.workOrderNo to state.memo)
+        assertFalse(state.canDecrease || state.canIncrease)
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertEquals(ScanOutStep.Done, state.step)
+        assertEquals(1, inventory.keys.distinct().size)
+        assertEquals(11, state.result?.stock?.currentQuantity)
+    }
+
+    @Test
+    fun `서버 오류로 결과를 모를 때도 입력을 잠그고 같은 내용으로 다시 등록하게 한다`() = runTest {
+        val inventory = RecordingOutboundInventory(
+            inventoryRepository,
+            loseFirstResponse = true,
+            firstError = ApiException(500, ErrorCode.INTERNAL_ERROR, "서버 오류"),
+        )
+        viewModel = ScanOutViewModel(FakeItemRepository(), inventory, StubAuthRepository())
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertTrue(state.isInputLocked)
+        assertEquals("처리 결과를 확인하지 못했습니다. 같은 내용으로 다시 등록해 주세요", state.message)
+    }
+
+    @Test
+    fun `서버가 거절한 출고는 입력을 잠그지 않고 고쳐서 다시 등록할 수 있다`() = runTest {
+        val inventory = RecordingOutboundInventory(
+            inventoryRepository,
+            rejectFirst = ApiException(403, ErrorCode.FORBIDDEN, "권한 없음"),
+        )
+        viewModel = ScanOutViewModel(FakeItemRepository(), inventory, StubAuthRepository())
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        assertFalse(state.isInputLocked)
+
+        viewModel.onIncrease()
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertEquals(ScanOutStep.Done, state.step)
+        assertEquals(2, inventory.keys.distinct().size)
+        assertEquals(-2, state.result?.movement?.quantity)
+    }
+
+    @Test
+    fun `잠긴 뒤 다시 등록했는데 서버가 거절하면 출고되지 않은 것이라 잠금을 푼다`() = runTest {
+        val inventory = RecordingOutboundInventory(
+            inventoryRepository,
+            loseFirstResponse = true,
+            rejectSecond = ApiException(409, ErrorCode.INSUFFICIENT_STOCK, "재고 부족"),
+        )
+        viewModel = ScanOutViewModel(FakeItemRepository(), inventory, StubAuthRepository())
+        findItem("BRK-PAD-RR-001")
+        viewModel.onReasonSelect(UsageReason.REPAIR)
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        assertTrue(state.isInputLocked)
+
+        viewModel.onSubmitClick()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        assertFalse(state.isInputLocked)
+        assertTrue(state.canEdit)
+    }
+
+    /**
+     * 보낸 작업 키를 모은다. [loseFirstResponse]면 첫 출고는 처리한 뒤 응답을 잃은 것처럼 [firstError]를 던진다.
+     * [rejectFirst]·[rejectSecond]가 있으면 첫·두 번째 출고는 처리하지 않고 그 오류를 던진다(서버가 거절한 경우).
+     */
     private class RecordingOutboundInventory(
         private val inventory: InventoryRepository,
         private val loseFirstResponse: Boolean = false,
+        private val firstError: ApiException = ApiException(0, ErrorCode.NETWORK_ERROR, "서버에 연결할 수 없습니다."),
+        private val rejectFirst: ApiException? = null,
+        private val rejectSecond: ApiException? = null,
     ) : InventoryRepository by inventory {
         val keys = mutableListOf<String>()
 
         override suspend fun fieldOutbound(request: FieldOutboundRequest, idempotencyKey: String): FieldOutboundResult {
             keys += idempotencyKey
+            if (rejectFirst != null && keys.size == 1) throw rejectFirst
+            if (rejectSecond != null && keys.size == 2) throw rejectSecond
             val result = inventory.fieldOutbound(request, idempotencyKey)
-            if (loseFirstResponse && keys.size == 1) {
-                throw ApiException(0, ErrorCode.NETWORK_ERROR, "서버에 연결할 수 없습니다.")
-            }
+            if (loseFirstResponse && keys.size == 1) throw firstError
             return result
         }
     }
