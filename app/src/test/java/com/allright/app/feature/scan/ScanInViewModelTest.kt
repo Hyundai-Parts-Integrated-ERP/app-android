@@ -369,7 +369,7 @@ class ScanInViewModelTest {
         viewModel.onConfirm()
         advanceUntilIdle()
 
-        assertEquals("입고를 처리하는 중인 발주입니다. 처음 확정한 수량과 사유로 다시 확정해 주세요", state.message)
+        assertEquals("입고를 처리하는 중인 발주입니다. 처음 확정한 수량·사유·메모로 다시 확정해 주세요", state.message)
         assertFalse(state.isInputLocked)
         viewModel.onDecrease(2)
         assertEquals(7, state.receivedQuantityOf(state.lines.last()))
@@ -405,6 +405,28 @@ class ScanInViewModelTest {
         assertFalse(state.isSubmitting)
         assertEquals("처리 결과를 확인하지 못했습니다. 같은 내용으로 다시 확정해 주세요", state.message)
         assertTrue(state.isInputLocked)
+    }
+
+    @Test
+    fun `서버 오류나 읽지 못한 응답도 결과를 모르므로 입력을 잠근다`() = runTest {
+        // 서버 500, 본문을 읽지 못한 502·504, 모양이 다른 성공 응답(status 0)
+        val failures = listOf(
+            ErrorCode.INTERNAL_ERROR to 500,
+            ErrorCode.UNKNOWN to 502,
+            ErrorCode.UNKNOWN to 504,
+            ErrorCode.UNKNOWN to 0,
+        )
+        failures.forEach { (code, status) ->
+            viewModel = createViewModel(FailingReceiveRepository(fakes.salesOrders, code, status))
+            scan("BRK-PAD-FR-001")
+
+            viewModel.onSubmitClick()
+            viewModel.onConfirm()
+            advanceUntilIdle()
+
+            assertTrue("$code $status", state.isInputLocked)
+            assertEquals("처리 결과를 확인하지 못했습니다. 같은 내용으로 다시 확정해 주세요", state.message)
+        }
     }
 
     @Test

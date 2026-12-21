@@ -382,15 +382,20 @@ class ScanInViewModel @Inject constructor(
         const val MESSAGE_ALREADY_PROCESSED = "이미 입고됐거나 취소된 발주입니다"
         const val MESSAGE_QUANTITY_EXCEEDED = "도착 수량이 승인 수량보다 많습니다. 다시 확인해 주세요"
         const val MESSAGE_RETRY_SAME = "처리 결과를 확인하지 못했습니다. 같은 내용으로 다시 확정해 주세요"
-        const val MESSAGE_BUSY = "입고를 처리하는 중인 발주입니다. 처음 확정한 수량과 사유로 다시 확정해 주세요"
+        const val MESSAGE_BUSY = "입고를 처리하는 중인 발주입니다. 처음 확정한 수량·사유·메모로 다시 확정해 주세요"
 
-        /** 서버가 첫 확정 내용을 저장했는지 모르는 실패. 연동 서버 실패, 재고 반영 결과 모름, 저장 충돌, 연결 실패다. */
+        /**
+         * 서버가 첫 확정 내용을 저장했는지 모르는 실패. 연동 서버 실패, 재고 반영 결과 모름, 저장 충돌, 연결 실패,
+         * 서버 오류(500), 본문을 읽지 못한 응답(502·504 등)이다.
+         */
         val UNKNOWN_RESULT_CODES = setOf(
             ErrorCode.UPSTREAM_UNAVAILABLE,
             ErrorCode.STOCK_RESULT_PENDING,
             ErrorCode.CONCURRENT_MODIFICATION,
             ErrorCode.NETWORK_ERROR,
             ErrorCode.SERVICE_UNAVAILABLE,
+            ErrorCode.INTERNAL_ERROR,
+            ErrorCode.UNKNOWN,
         )
         const val MESSAGE_FORBIDDEN = "입고 권한이 없습니다"
 
