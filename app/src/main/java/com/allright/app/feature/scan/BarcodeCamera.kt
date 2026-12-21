@@ -32,7 +32,7 @@ import kotlinx.coroutines.awaitCancellation
  * 화면(이 화면 기록의 수명)이 멈추면 카메라도 멈추고, 이 컴포저블이 사라지면 카메라를 놓는다.
  *
  * 인식은 ML Kit로 기기 안에서 한다. 모델은 Play 서비스가 받아 두는 것을 써서 앱 크기가 늘지 않는다.
- * 부품 라벨에 쓰는 EAN-13(13자리 숫자)과, SKU 글자를 그대로 그린 Code 128만 읽는다(형식을 좁히면 더 빨리 읽는다).
+ * 부품 라벨에 쓰는 EAN-13(13자리 숫자)과, SKU나 바코드 값을 그대로 담은 Code 128·QR만 읽는다(형식을 좁히면 더 빨리 읽는다).
  *
  * @param isTorchOn 플래시를 켤지. 플래시가 없는 카메라면 무시된다.
  * @param onTorchAvailable 카메라가 열리면 플래시가 있는지, 닫히면 false를 알려 준다.
@@ -59,7 +59,7 @@ internal fun BarcodeCamera(
         val provider = ProcessCameraProvider.awaitInstance(context)
         val scanner = BarcodeScanning.getClient(
             BarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_CODE_128)
+                .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_CODE_128, Barcode.FORMAT_QR_CODE)
                 .build(),
         )
         val executor = ContextCompat.getMainExecutor(context)

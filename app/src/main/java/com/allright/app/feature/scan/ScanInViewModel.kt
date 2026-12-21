@@ -124,7 +124,11 @@ class ScanInViewModel @Inject constructor(
                 val order = _uiState.value.order
                 if (order == null) findOrders(item.sku) else checkLine(order, item.sku)
             } catch (e: ApiException) {
-                val error = if (e.code == ErrorCode.ITEM_NOT_FOUND) MESSAGE_ITEM_NOT_FOUND else MESSAGE_UNKNOWN
+                val error = when (e.code) {
+                    ErrorCode.ITEM_NOT_FOUND -> MESSAGE_ITEM_NOT_FOUND
+                    ErrorCode.NETWORK_ERROR -> MESSAGE_NETWORK
+                    else -> MESSAGE_UNKNOWN
+                }
                 _uiState.update { it.copy(isLookingUp = false, codeError = error) }
             }
         }
@@ -155,6 +159,13 @@ class ScanInViewModel @Inject constructor(
 
     fun onIncrease(lineNo: Int) {
         changeQuantity(lineNo, delta = 1)
+    }
+
+    /** 직접 입력한 도착 수량. 승인 수량보다 많아도 그대로 담고, 안내([ScanInUiState.quantityErrorOf])를 보여 주며 확정을 막는다. */
+    fun onQuantityChange(lineNo: Int, quantity: Int) {
+        _uiState.update { state ->
+            if (!state.canEdit) state else state.copy(receivedQuantities = state.receivedQuantities + (lineNo to quantity))
+        }
     }
 
     fun onReasonSelect(reason: DiscrepancyReason) {
@@ -221,12 +232,25 @@ class ScanInViewModel @Inject constructor(
     }
 
     /**
-     * 처음 스캔 단계로 돌아간다("다른 발주 입고", 도착 확인에서 뒤로 가기).
+     * 처음 스캔 단계로 돌아간다("다른 발주 입고", 도착 확인에서 [onLeaveRequest]를 거친 뒤로 가기).
      * 확정 중에는 막는다. 진행 중인 요청이 끝나면서 새 화면을 완료 화면으로 덮어쓰지 않게 하려는 것이다.
      */
     fun onRescan() {
         if (_uiState.value.isSubmitting) return
         reset()
+    }
+
+    /** 뒤로 가기. 고친 내용이 있으면 확인 창을 연다. 확정 중에는 막는다. 나가도 되면 true */
+    fun onLeaveRequest(): Boolean {
+        val state = _uiState.value
+        if (state.isSubmitting) return false
+        if (!state.hasInput) return true
+        _uiState.update { it.copy(isLeaveDialogOpen = true) }
+        return false
+    }
+
+    fun onLeaveDismiss() {
+        _uiState.update { it.copy(isLeaveDialogOpen = false) }
     }
 
     fun onMessageShown() {
@@ -282,7 +306,11 @@ class ScanInViewModel @Inject constructor(
                 )
             }
         } catch (e: ApiException) {
-            val message = if (e.code == ErrorCode.SALES_ORDER_NOT_FOUND) MESSAGE_ORDER_NOT_FOUND else MESSAGE_UNKNOWN
+            val message = when (e.code) {
+                ErrorCode.SALES_ORDER_NOT_FOUND -> MESSAGE_ORDER_NOT_FOUND
+                ErrorCode.NETWORK_ERROR -> MESSAGE_NETWORK
+                else -> MESSAGE_UNKNOWN
+            }
             reset(message = message)
         }
     }
@@ -398,6 +426,7 @@ class ScanInViewModel @Inject constructor(
             ErrorCode.UNKNOWN,
         )
         const val MESSAGE_FORBIDDEN = "입고 권한이 없습니다"
+        const val MESSAGE_NETWORK = "서버에 연결할 수 없습니다. 네트워크를 확인해 주세요"
 
         // 팀 공통 에러 정책의 문구
         const val MESSAGE_UNKNOWN = "일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요."

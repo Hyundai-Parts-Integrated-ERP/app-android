@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -84,6 +85,7 @@ fun OrderRequestScreen(
         onNoteChange = viewModel::onNoteChange,
         onIncrease = viewModel::onIncrease,
         onDecrease = viewModel::onDecrease,
+        onQuantityChange = viewModel::onQuantityChange,
         onRemoveLine = viewModel::onRemoveLine,
         onAddPartClick = viewModel::onAddPartClick,
         onSubmitClick = viewModel::onSubmitClick,
@@ -147,6 +149,7 @@ internal fun OrderRequestContent(
     onNoteChange: (String) -> Unit,
     onIncrease: (sku: String) -> Unit,
     onDecrease: (sku: String) -> Unit,
+    onQuantityChange: (sku: String, quantity: Int) -> Unit,
     onRemoveLine: (sku: String) -> Unit,
     onAddPartClick: () -> Unit,
     onSubmitClick: () -> Unit,
@@ -179,6 +182,7 @@ internal fun OrderRequestContent(
                 uiState = uiState,
                 onIncrease = onIncrease,
                 onDecrease = onDecrease,
+                onQuantityChange = onQuantityChange,
                 onRemoveLine = onRemoveLine,
                 onAddPartClick = onAddPartClick,
             )
@@ -195,7 +199,7 @@ internal fun OrderRequestContent(
             modifier = Modifier
                 .navigationBarsPadding()
                 .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 12.dp),
-            enabled = uiState.lines.isNotEmpty(),
+            enabled = uiState.lines.isNotEmpty() && !uiState.hasInvalidQuantity,
             isLoading = uiState.isSubmitting,
         )
     }
@@ -261,6 +265,7 @@ private fun LinesCard(
     uiState: OrderRequestUiState,
     onIncrease: (sku: String) -> Unit,
     onDecrease: (sku: String) -> Unit,
+    onQuantityChange: (sku: String, quantity: Int) -> Unit,
     onRemoveLine: (sku: String) -> Unit,
     onAddPartClick: () -> Unit,
 ) {
@@ -277,13 +282,17 @@ private fun LinesCard(
         }
         uiState.lines.forEachIndexed { index, line ->
             if (index > 0) HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.border)
-            LineItem(
-                line = line,
-                enabled = !uiState.isSubmitting,
-                onIncrease = { onIncrease(line.sku) },
-                onDecrease = { onDecrease(line.sku) },
-                onRemove = { onRemoveLine(line.sku) },
-            )
+            // 줄을 빼도 입력 중인 숫자가 다른 줄로 옮겨 가지 않게 부품 코드로 구분한다.
+            key(line.sku) {
+                LineItem(
+                    line = line,
+                    enabled = !uiState.isSubmitting,
+                    onIncrease = { onIncrease(line.sku) },
+                    onDecrease = { onDecrease(line.sku) },
+                    onQuantityChange = { onQuantityChange(line.sku, it) },
+                    onRemove = { onRemoveLine(line.sku) },
+                )
+            }
         }
         AllRightButton(
             text = "부품 추가",
@@ -300,6 +309,7 @@ private fun LineItem(
     enabled: Boolean,
     onIncrease: () -> Unit,
     onDecrease: () -> Unit,
+    onQuantityChange: (Int) -> Unit,
     onRemove: () -> Unit,
 ) {
     val colors = AllRightTheme.colors
@@ -338,10 +348,13 @@ private fun LineItem(
             quantity = line.quantity,
             caption = line.unit,
             canDecrease = enabled && line.quantity > 1,
-            canIncrease = enabled,
+            canIncrease = enabled && line.quantity < MAX_REQUEST_QUANTITY,
+            isEditable = enabled,
             onDecrease = onDecrease,
             onIncrease = onIncrease,
+            onQuantityChange = onQuantityChange,
             title = requiredLabel("요청 수량"),
+            error = line.quantityError,
         )
     }
 }
@@ -397,6 +410,7 @@ private fun OrderRequestContentPreview() {
             onNoteChange = {},
             onIncrease = {},
             onDecrease = {},
+            onQuantityChange = { _, _ -> },
             onRemoveLine = {},
             onAddPartClick = {},
             onSubmitClick = {},

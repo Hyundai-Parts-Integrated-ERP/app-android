@@ -22,9 +22,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,23 +40,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -62,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.allright.app.R
+import com.allright.app.core.designsystem.component.AllRightButtonStyle
 import com.allright.app.core.designsystem.component.AllRightDialog
 import com.allright.app.core.designsystem.component.AllRightTextField
 import com.allright.app.core.designsystem.component.requiredLabel
@@ -171,41 +182,149 @@ internal fun ProgressSteps(current: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** 수량 스테퍼. 1씩 늘리고 줄인다. 제목([title])은 기본이 빨간 * 붙은 "수량"이다. */
+/**
+ * 수량 스테퍼. 1씩 늘리고 줄이거나, 숫자를 눌러 직접 입력한다. 제목([title])은 기본이 빨간 * 붙은 "수량"이다.
+ * 범위 확인은 화면 상태가 하고, 벗어나면 [error]로 안내한다.
+ *
+ * @param isEditable false면 직접 입력할 수 없다(보내는 중 등).
+ * @param onQuantityChange 직접 입력한 수량. 숫자를 다 지우면 입력하기 전 수량으로 부른다.
+ */
 @Composable
 internal fun QuantityStepper(
     quantity: Int,
     caption: String,
     canDecrease: Boolean,
     canIncrease: Boolean,
+    isEditable: Boolean,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
+    onQuantityChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     title: AnnotatedString = requiredLabel("수량"),
+    error: String? = null,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(AllRightTheme.colors.tile, AllRightShapes.medium)
-            .padding(start = 16.dp, top = 4.dp, end = 12.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    // 입력 중인 글자. null이면 입력 중이 아니라 수량을 그대로 보여 준다.
+    var draft by remember { mutableStateOf<String?>(null) }
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    // 키보드가 열려 있으면 숫자 칸까지만 보이게 스크롤돼서, 그 아래 안내까지 보이게 한다.
+    LaunchedEffect(error, draft) {
+        if (error == null || draft == null) return@LaunchedEffect
+        withFrameNanos { } // 안내가 그려져 높이가 늘어난 뒤에 스크롤한다.
+        bringIntoViewRequester.bringIntoView()
+    }
+    Column(
+        modifier = modifier.bringIntoViewRequester(bringIntoViewRequester),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = AllRightTheme.typography.bodyBold, color = AllRightTheme.colors.text1)
-            Text(text = caption, style = AllRightTheme.typography.label, color = AllRightTheme.colors.text3)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(AllRightTheme.colors.tile, AllRightShapes.medium)
+                .padding(start = 16.dp, top = 4.dp, end = 12.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = AllRightTheme.typography.bodyBold, color = AllRightTheme.colors.text1)
+                Text(text = caption, style = AllRightTheme.typography.label, color = AllRightTheme.colors.text3)
+            }
+            StepButton(icon = R.drawable.ic_remove, description = "수량 줄이기", enabled = canDecrease) {
+                draft = null
+                onDecrease()
+            }
+            QuantityField(
+                quantity = quantity,
+                draft = draft,
+                onDraftChange = { draft = it },
+                onQuantityChange = onQuantityChange,
+                enabled = isEditable,
+                isError = error != null,
+            )
+            StepButton(icon = R.drawable.ic_add, description = "수량 늘리기", enabled = canIncrease) {
+                draft = null
+                onIncrease()
+            }
         }
-        StepButton(icon = R.drawable.ic_remove, description = "수량 줄이기", enabled = canDecrease, onClick = onDecrease)
-        Text(
-            text = "$quantity",
-            modifier = Modifier.width(40.dp),
-            style = AllRightTheme.typography.bodyBold,
-            color = AllRightTheme.colors.text1,
-            textAlign = TextAlign.Center,
-        )
-        StepButton(icon = R.drawable.ic_add, description = "수량 늘리기", enabled = canIncrease, onClick = onIncrease)
+        if (error != null) {
+            Text(text = error, style = AllRightTheme.typography.label, color = AllRightTheme.colors.red)
+        }
     }
 }
+
+/**
+ * 스테퍼 가운데의 숫자 입력 칸. 누르면 비워서 바로 새 숫자를 넣게 하고, 지금 수량은 흐리게 남겨 둔다.
+ * 아무것도 넣지 않거나 다 지우면 입력하기 전 수량으로 돌아간다.
+ */
+@Composable
+private fun QuantityField(
+    quantity: Int,
+    draft: String?,
+    onDraftChange: (String?) -> Unit,
+    onQuantityChange: (Int) -> Unit,
+    enabled: Boolean,
+    isError: Boolean,
+) {
+    val colors = AllRightTheme.colors
+    val textStyle = AllRightTheme.typography.bodyBold.copy(textAlign = TextAlign.Center)
+    val focusManager = LocalFocusManager.current
+    var isFocused by remember { mutableStateOf(false) }
+    var quantityBeforeEdit by remember { mutableIntStateOf(quantity) }
+    val borderColor = when {
+        isError -> colors.red
+        isFocused -> colors.main
+        else -> colors.border
+    }
+
+    BasicTextField(
+        value = draft ?: "$quantity",
+        onValueChange = { value ->
+            val number = value.filter { it in '0'..'9' }.take(MAX_QUANTITY_DIGITS).toIntOrNull()
+            // +·-로 바꾼 뒤 이어서 입력하면 그 수량이 "입력하기 전 수량"이다.
+            if (draft == null) quantityBeforeEdit = quantity
+            onDraftChange(number?.toString().orEmpty())
+            onQuantityChange(number ?: quantityBeforeEdit)
+        },
+        modifier = Modifier
+            .width(56.dp)
+            .onFocusChanged { state ->
+                if (state.isFocused == isFocused) return@onFocusChanged
+                isFocused = state.isFocused
+                if (state.isFocused) quantityBeforeEdit = quantity
+                onDraftChange(if (state.isFocused) "" else null)
+            }
+            .semantics { contentDescription = "수량 입력" },
+        enabled = enabled,
+        textStyle = textStyle.copy(
+            color = when {
+                isError -> colors.red
+                enabled -> colors.text1
+                else -> colors.textDisabled
+            },
+        ),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        singleLine = true,
+        cursorBrush = SolidColor(colors.main),
+        decorationBox = { innerTextField ->
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 36.dp)
+                    .background(colors.surface, AllRightShapes.small)
+                    .border(if (isFocused || isError) 1.5.dp else 1.dp, borderColor, AllRightShapes.small)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (draft == "") {
+                    Text(text = "$quantity", style = textStyle, color = colors.textDisabled, maxLines = 1)
+                }
+                innerTextField()
+            }
+        },
+    )
+}
+
+/** 직접 입력할 수 있는 자릿수. 발주 요청의 최대 9,999개를 넘긴 것도 알아볼 수 있게 한 자리 더 둔다. */
+private const val MAX_QUANTITY_DIGITS = 5
 
 @Composable
 private fun StepButton(
@@ -499,6 +618,20 @@ internal fun CodeInputDialog(
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
         )
     }
+}
+
+/** 입고·출고 확인에서 고친 내용이 있을 때 나가기 전에 묻는 창. */
+@Composable
+internal fun LeaveInputDialog(onLeave: () -> Unit, onDismiss: () -> Unit) {
+    AllRightDialog(
+        title = "입력한 내용을 지우고 나가시겠습니까?",
+        message = "고친 수량과 사유, 메모가 사라집니다.",
+        confirmText = "나가기",
+        onConfirm = onLeave,
+        onDismissRequest = onDismiss,
+        dismissText = "계속 입력",
+        confirmStyle = AllRightButtonStyle.DangerSolid,
+    )
 }
 
 /**
