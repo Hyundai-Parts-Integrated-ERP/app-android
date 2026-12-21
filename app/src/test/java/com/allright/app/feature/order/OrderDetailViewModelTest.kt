@@ -188,6 +188,24 @@ class OrderDetailViewModelTest {
     }
 
     @Test
+    fun `본사가 승인을 처리하는 중이면 안내하고 발주를 다시 불러온다`() = runTest {
+        val own = createOwnRequest()
+        val busy = HqProcessingRepository(fakes.salesOrders)
+        createViewModel(own, salesOrders = busy)
+        advanceUntilIdle()
+        val loadsBefore = busy.loads
+
+        viewModel.onCancelClick()
+        viewModel.onCancelConfirm()
+        advanceUntilIdle()
+
+        assertEquals("본사에서 처리 중인 발주입니다. 잠시 뒤 다시 확인해 주세요", state.message)
+        assertFalse(state.isCanceling)
+        assertEquals(loadsBefore + 1, busy.loads)
+        assertEquals(SalesOrderStatus.REQUESTED, detail.order.status)
+    }
+
+    @Test
     fun `그사이 본사가 처리했으면 안내하고 지금 상태를 다시 불러온다`() = runTest {
         val own = createOwnRequest()
         createViewModel(own, salesOrders = ApprovedMeanwhileRepository(fakes.salesOrders))
@@ -263,6 +281,21 @@ class OrderDetailViewModelTest {
             }
             return fake.cancelOrder(soNumber, idempotencyKey)
         }
+    }
+
+    /** 취소에 "본사 처리 중(409)"으로 답하고, 발주를 불러온 횟수를 센다. */
+    private class HqProcessingRepository(
+        private val fake: SalesOrderRepository,
+    ) : SalesOrderRepository by fake {
+        var loads = 0
+
+        override suspend fun getOrder(soNumber: String): SalesOrder {
+            loads++
+            return fake.getOrder(soNumber)
+        }
+
+        override suspend fun cancelOrder(soNumber: String, idempotencyKey: String): SalesOrder =
+            throw ApiException(409, ErrorCode.STOCK_COMMAND_BUSY, "처리 중입니다.")
     }
 
     /** 취소를 보내기 전에 본사가 승인한 상황. 서버처럼 승인된 발주 취소는 403, 다시 부르면 승인된 발주다. */
