@@ -24,6 +24,7 @@ import com.allright.app.core.designsystem.component.AllRightButtonStyle
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
+import com.allright.app.core.model.RejectReason
 import com.allright.app.core.model.SalesOrderPriority
 import com.allright.app.core.model.SalesOrderStatus
 import com.allright.app.core.model.SalesOrderSummary
@@ -55,6 +56,15 @@ internal fun OrderStatusBadge(status: SalesOrderStatus, modifier: Modifier = Mod
     }
     AllRightBadge(text = status.label, modifier = modifier, style = style)
 }
+
+/** 반려 사유 이름. 웹과 같은 말을 쓴다. */
+internal val RejectReason.label: String
+    get() = when (this) {
+        RejectReason.OUT_OF_STOCK -> "재고 부족"
+        RejectReason.POLICY_VIOLATION -> "정책 위반"
+        RejectReason.DUPLICATE_REQUEST -> "중복 요청"
+        RejectReason.OTHER -> "기타"
+    }
 
 /** 긴급도 이름. 피그마와 같이 "일반"·"긴급"이다. */
 internal val SalesOrderPriority.label: String
