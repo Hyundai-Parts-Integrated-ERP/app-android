@@ -3,6 +3,7 @@ package com.allright.app.data.salesorder
 import com.allright.app.core.model.DiscrepancyReason
 import com.allright.app.core.model.ReceiveLine
 import com.allright.app.core.model.ReceiveRequest
+import com.allright.app.core.model.RejectReason
 import com.allright.app.core.model.SalesOrderCreateLine
 import com.allright.app.core.model.SalesOrderCreateRequest
 import com.allright.app.core.model.SalesOrderPriority
@@ -146,6 +147,37 @@ class RemoteSalesOrderRepositoryTest {
 
         assertNull(order.approvedBy)
         assertNull(order.approvedAt)
+    }
+
+    @Test
+    fun `반려된 발주는 반려 사유와 본사 메모를 읽는다`() = runTest {
+        answer = { ok(closedBody("REJECTED", """"rejectReasonCode":"OUT_OF_STOCK","rejectMemo":"본사 재고 없음","cancelReason":null""")) }
+
+        val order = repository.getOrder("SO-2026-0012")
+
+        assertEquals(RejectReason.OUT_OF_STOCK to "본사 재고 없음", order.rejectReason to order.rejectMemo)
+        assertNull(order.cancelReason)
+    }
+
+    @Test
+    fun `모르는 반려 사유는 기타로 읽고 빈 메모는 비운다`() = runTest {
+        answer = { ok(closedBody("REJECTED", """"rejectReasonCode":"NEW_REASON","rejectMemo":" """")) }
+
+        val order = repository.getOrder("SO-2026-0012")
+
+        assertEquals(RejectReason.OTHER, order.rejectReason)
+        assertNull(order.rejectMemo)
+    }
+
+    @Test
+    fun `취소된 발주는 취소 사유를 읽고 사유가 없으면 비운다`() = runTest {
+        answer = { ok(closedBody("CANCELED", """"cancelReason":"중복 작성"""")) }
+        assertEquals("중복 작성", repository.getOrder("SO-2026-0012").cancelReason)
+
+        answer = { ok(closedBody("CANCELED", """"rejectReasonCode":null,"rejectMemo":null,"cancelReason":null""")) }
+        val withoutReason = repository.getOrder("SO-2026-0012")
+        assertNull(withoutReason.cancelReason)
+        assertNull(withoutReason.rejectReason)
     }
 
     @Test
@@ -340,6 +372,11 @@ class RemoteSalesOrderRepositoryTest {
                         "\"receivingWarehouseCode\":\"WH-BR-001\",\"discrepancyReasonCode\":\"DAMAGED\"," +
                         "\"receiveMemo\":\"박스 1개 파손\"}",
                 )
+
+        /** 반려·취소된 발주 상세. [fields]는 끝에 더할 사유 항목이다. */
+        fun closedBody(status: String, fields: String) =
+            ORDER_BODY.replace("\"status\":\"APPROVED\"", "\"status\":\"$status\"")
+                .replace(""","approvedBy":"HQ002","approvedAt":"2026-12-14"}""", ",$fields}")
 
         fun ok(body: String) = MockResponse.Builder().body(body).build()
 

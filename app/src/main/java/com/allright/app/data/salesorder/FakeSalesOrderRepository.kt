@@ -3,6 +3,7 @@ package com.allright.app.data.salesorder
 import com.allright.app.core.model.DiscrepancyReason
 import com.allright.app.core.model.Page
 import com.allright.app.core.model.ReceiveRequest
+import com.allright.app.core.model.RejectReason
 import com.allright.app.core.model.SalesOrder
 import com.allright.app.core.model.SalesOrderCounts
 import com.allright.app.core.model.SalesOrderCreateRequest
@@ -309,6 +310,9 @@ class FakeSalesOrderRepository @Inject constructor(
                 line(1, "ENG-OIL-5W30-1L", "엔진오일 5W-30 1L", "EA", 8500, 20),
                 line(2, "BRK-DSC-FR-001", "브레이크 디스크 (전륜)", "EA", 68000, 10),
             ),
+        ).copy(
+            rejectReason = RejectReason.OUT_OF_STOCK,
+            rejectMemo = "서울 창고 재고가 모자랍니다. 다음 주 입고 뒤 다시 요청해 주세요.",
         ),
         order(
             soNumber = "SO-2026-0008",
@@ -320,7 +324,7 @@ class FakeSalesOrderRepository @Inject constructor(
             lines = listOf(
                 line(1, "WSH-FLU-2L", "워셔액 2L", "EA", 4500, 10),
             ),
-        ),
+        ).copy(cancelReason = "부품 단종으로 취소합니다."),
     )
 
     /** 승인한 발주(승인·입고 완료)는 시드대로 본사 HQ001이 승인했다. 총액은 줄에서 계산한다. */
