@@ -33,7 +33,7 @@ fun AllRightButton(
 ) {
     val colors = AllRightTheme.colors
     val (containerColor, contentColor) = when (style) {
-        AllRightButtonStyle.Primary -> colors.main to colors.surface
+        AllRightButtonStyle.Primary -> colors.brand to colors.surface
         AllRightButtonStyle.Accent -> colors.tint to colors.main
         AllRightButtonStyle.Secondary -> colors.secondary to colors.text1
         AllRightButtonStyle.Danger -> colors.dangerTint to colors.red
@@ -50,7 +50,7 @@ fun AllRightButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
-            disabledContainerColor = colors.mainDisabled,
+            disabledContainerColor = if (style == AllRightButtonStyle.Primary) colors.brandDisabled else colors.mainDisabled,
             disabledContentColor = colors.surface,
         ),
         contentPadding = PaddingValues(horizontal = 16.dp),
