@@ -23,6 +23,7 @@ fun ScanOutScreen(
     viewModel: ScanOutViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val partCodes by viewModel.partCodes.collectAsStateWithLifecycle()
 
     LaunchedEffect(uiState.message) {
         uiState.message?.let {
@@ -45,6 +46,7 @@ fun ScanOutScreen(
             onCodeChange = viewModel::onCodeChange,
             onCodeSubmit = viewModel::onCodeSubmit,
             onCodeInputDismiss = viewModel::onCodeInputDismiss,
+            partCodes = partCodes,
         )
         ScanOutStep.Confirm -> ScanOutConfirmContent(
             uiState = uiState,

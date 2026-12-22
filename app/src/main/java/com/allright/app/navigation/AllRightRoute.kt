@@ -27,6 +27,9 @@ import kotlinx.serialization.Serializable
 /** M-INVENTORY */
 @Serializable data object InventoryRoute
 
+/** M-INVENTORY 검색의 부품 스캔. 찾은 부품은 재고 화면의 상세 시트로 연다. */
+@Serializable data object PartScanRoute
+
 /** M-ORDER-LIST */
 @Serializable data object OrderListRoute
 

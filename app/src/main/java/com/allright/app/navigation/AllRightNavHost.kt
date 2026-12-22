@@ -12,6 +12,7 @@ import com.allright.app.feature.auth.LoginScreen
 import com.allright.app.feature.auth.PasswordChangeScreen
 import com.allright.app.feature.home.HomeScreen
 import com.allright.app.feature.inventory.InventoryScreen
+import com.allright.app.feature.inventory.PartScanScreen
 import com.allright.app.feature.my.MyScreen
 import com.allright.app.feature.notification.NotificationScreen
 import com.allright.app.feature.order.OrderDetailScreen
@@ -119,8 +120,19 @@ fun AllRightNavHost(
                 .collectAsStateWithLifecycle()
             InventoryScreen(
                 onWorkLogClick = { sku -> navController.navigate(WorkLogRoute(sku)) },
+                onScanClick = { navController.navigate(PartScanRoute) },
                 requestedSku = requestedSku,
                 onRequestedSkuHandled = { entry.savedStateHandle[INVENTORY_DETAIL_SKU_KEY] = null },
+            )
+        }
+        composable<PartScanRoute> {
+            PartScanScreen(
+                onClose = { navController.popBackStack() },
+                onPartFound = { sku ->
+                    // 재고 화면 기록에 부품 코드를 넣고 돌아가면 재고 화면이 그 부품 상세를 연다.
+                    navController.previousBackStackEntry?.savedStateHandle?.set(INVENTORY_DETAIL_SKU_KEY, sku)
+                    navController.popBackStack()
+                },
             )
         }
         composable<OrderListRoute> { entry ->

@@ -84,6 +84,7 @@ internal fun ScanTorchButton(state: ScanTorchState) {
  * @param guide 평소 두 줄 안내. 예: "부품 바코드를 자동으로 인식합니다\n네모 칸에 맞게 바코드를 비춰 주세요"
  * @param notice 조회 결과 안내(등록되지 않은 부품 등). 있으면 [guide] 자리에 보여 준다.
  * @param isScanning false면(찾는 중, 입력 창이 열림) 읽은 바코드를 넘기지 않는다.
+ * @param isCameraOn false면(수동 입력 창이 열림) 카메라를 닫는다. 입력하는 동안 카메라와 배터리를 쓰지 않고, 창을 닫으면 다시 연다.
  * @param torch 위쪽 바 플래시 버튼과 함께 쓰는 플래시 상태
  * @param onBarcode 새로 읽은 바코드. 같은 바코드를 계속 비추는 동안에는 다시 부르지 않는다.
  */
@@ -93,6 +94,7 @@ internal fun BarcodeScanArea(
     notice: String?,
     isScanning: Boolean,
     torch: ScanTorchState,
+    isCameraOn: Boolean = true,
     onBarcode: (String) -> Unit,
     onCodeInputClick: () -> Unit,
 ) {
@@ -128,7 +130,8 @@ internal fun BarcodeScanArea(
 
     ScanFrame {
         when (access) {
-            CameraAccess.GRANTED -> BarcodeCamera(
+            // 카메라 화면을 빼면 BarcodeCamera가 카메라를 놓는다(플래시도 꺼진다).
+            CameraAccess.GRANTED -> if (isCameraOn) BarcodeCamera(
                 isTorchOn = torch.isOn,
                 onTorchAvailable = { torch.isAvailable = it },
                 onBarcode = { code ->

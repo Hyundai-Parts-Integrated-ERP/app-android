@@ -21,6 +21,7 @@ fun ScanInScreen(
     viewModel: ScanInViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val partCodes by viewModel.partCodes.collectAsStateWithLifecycle()
 
     LaunchedEffect(uiState.message) {
         uiState.message?.let {
@@ -48,6 +49,7 @@ fun ScanInScreen(
             onCodeChange = viewModel::onCodeChange,
             onCodeSubmit = viewModel::onCodeSubmit,
             onCodeInputDismiss = viewModel::onCodeInputDismiss,
+            partCodes = partCodes,
         )
         ScanInStep.SelectOrder -> ScanInOrderSelectContent(
             uiState = uiState,

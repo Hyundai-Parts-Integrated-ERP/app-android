@@ -32,6 +32,8 @@ import com.allright.app.core.designsystem.theme.cardShadow
 /**
  * 검색 칸. 입력하는 대로 [onValueChange]를 부르므로 언제 조회할지는 화면이 정한다.
  * 글자가 있으면 오른쪽에 지우기 버튼이 생기고, 키보드의 검색 키는 키보드만 닫는다.
+ *
+ * @param trailing 지우기 버튼 오른쪽에 붙는 버튼. 예: 재고 검색의 바코드 스캔
  */
 @Composable
 fun AllRightSearchField(
@@ -39,6 +41,7 @@ fun AllRightSearchField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = AllRightTheme.colors
     val typography = AllRightTheme.typography
@@ -60,7 +63,7 @@ fun AllRightSearchField(
                     .height(52.dp)
                     .cardShadow()
                     .background(colors.surface, AllRightShapes.large)
-                    .padding(start = 16.dp, end = if (value.isEmpty()) 16.dp else 4.dp),
+                    .padding(start = 16.dp, end = if (value.isEmpty() && trailing == null) 16.dp else 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -92,6 +95,7 @@ fun AllRightSearchField(
                         )
                     }
                 }
+                trailing?.invoke()
             }
         },
     )

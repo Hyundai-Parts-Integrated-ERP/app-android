@@ -27,6 +27,7 @@ internal fun ScanInCaptureContent(
     onCodeChange: (String) -> Unit,
     onCodeSubmit: () -> Unit,
     onCodeInputDismiss: () -> Unit,
+    partCodes: List<String> = emptyList(),
 ) {
     val order = uiState.order
     // 발주를 연 뒤의 닫기는 입고를 그만두지 않고 도착 확인으로 돌아간다.
@@ -56,6 +57,7 @@ internal fun ScanInCaptureContent(
             notice = uiState.codeError.takeUnless { uiState.isCodeInputOpen },
             isScanning = !uiState.isLookingUp && !uiState.isCodeInputOpen,
             torch = torch,
+            isCameraOn = !uiState.isCodeInputOpen,
             onBarcode = onBarcodeScanned,
             onCodeInputClick = onCodeInputClick,
         )
@@ -80,6 +82,7 @@ internal fun ScanInCaptureContent(
             onCodeChange = onCodeChange,
             onSubmit = onCodeSubmit,
             onDismiss = onCodeInputDismiss,
+            partCodes = partCodes,
         )
     }
 }

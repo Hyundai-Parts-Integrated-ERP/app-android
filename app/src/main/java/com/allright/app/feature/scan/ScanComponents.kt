@@ -68,6 +68,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -79,6 +82,7 @@ import com.allright.app.core.designsystem.component.requiredLabel
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import com.allright.app.core.designsystem.theme.cardShadow
+import com.allright.app.data.item.displayPartCode
 
 // 입고·출고 스캔이 함께 쓰는 부품. 화면은 기능마다 따로 두고, 겹치는 모양만 여기서 가져다 쓴다.
 
@@ -581,7 +585,12 @@ private fun ScanTopBar(title: String, onClose: () -> Unit, actions: @Composable 
     }
 }
 
-/** 부품 코드나 바코드 숫자를 직접 넣는 창. 열리면 바로 입력할 수 있게 포커스를 준다. */
+/**
+ * 부품 코드나 바코드 숫자를 직접 넣는 창. 열리면 바로 입력할 수 있게 포커스를 준다.
+ * 대소문자와 하이픈은 맞추지 않아도 된다. 입력 칸은 대문자와 하이픈으로 보여 주고, 찾을 때 서버 형식으로 바꾼다.
+ *
+ * @param partCodes 하이픈 없이 입력할 때 하이픈 자리를 정하는 부품 코드 목록. 비어 있으면 대문자와 띄어쓰기만 바꿔 보여 준다.
+ */
 @Composable
 internal fun CodeInputDialog(
     code: String,
@@ -590,8 +599,10 @@ internal fun CodeInputDialog(
     onCodeChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onDismiss: () -> Unit,
+    partCodes: List<String> = emptyList(),
 ) {
     val focusRequester = remember { FocusRequester() }
+    val visualTransformation = remember(partCodes) { partCodeVisualTransformation(partCodes) }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     AllRightDialog(
@@ -609,6 +620,7 @@ internal fun CodeInputDialog(
             modifier = Modifier.focusRequester(focusRequester),
             placeholder = "예: BRK-PAD-RR-001",
             errorMessage = error,
+            visualTransformation = visualTransformation,
             // 부품 코드는 영문·숫자라 영문 키보드로 연다.
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Characters,
@@ -617,7 +629,32 @@ internal fun CodeInputDialog(
             ),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
         )
+        // 화면 정의서 M-SCAN-IN 수동 입력 모달의 안내. 오류가 있으면 오류만 보인다.
+        if (error == null) {
+            Text(
+                text = "대소문자 구분 없음 · 하이픈 자동",
+                style = AllRightTheme.typography.label,
+                color = AllRightTheme.colors.text3,
+            )
+        }
     }
+}
+
+/**
+ * 입력한 부품 코드를 [displayPartCode] 모양으로 보여 준다. 넣은 하이픈만큼 커서 위치를 옮긴다.
+ * 하이픈 앞에서는 커서가 하이픈 앞에 선다.
+ */
+private fun partCodeVisualTransformation(partCodes: List<String>) = VisualTransformation { text ->
+    val display = displayPartCode(text.text, partCodes)
+    val hyphens = display.hyphenBefore
+    val offsetMapping = object : OffsetMapping {
+        override fun originalToTransformed(offset: Int): Int = offset + hyphens.count { it < offset }
+
+        // i번째 하이픈은 보이는 글자에서 (입력 위치 + i)에 있다.
+        override fun transformedToOriginal(offset: Int): Int =
+            offset - hyphens.withIndex().count { (i, position) -> position + i < offset }
+    }
+    TransformedText(AnnotatedString(display.text), offsetMapping)
 }
 
 /** 입고·출고 확인에서 고친 내용이 있을 때 나가기 전에 묻는 창. */
