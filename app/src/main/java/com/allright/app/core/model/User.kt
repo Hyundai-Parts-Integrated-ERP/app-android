@@ -23,3 +23,12 @@ enum class WorkContext { DESK, MOBILE }
 
 /** 계정 상태. PENDING은 임시 비밀번호 상태라 비밀번호를 바꿔야 쓸 수 있다. */
 enum class UserStatus { PENDING, ACTIVE, SUSPENDED }
+
+/**
+ * 모바일 앱을 쓸 수 있는 사용자인지. 앱은 지점 현장 정비사용이다(화면 정의서 M-HOME 접근 권한).
+ * 본사·관리자와 지점 카운터 직원(DESK)은 웹 전용이다. 서버의 앱 로그인은 역할을 보지 않아 앱이 막는다.
+ * 근무 환경을 모르는 경우(임시 비밀번호 로그인 응답에는 없다)는 지점 소속인지만 보고, 비밀번호를 바꾼 뒤
+ * 다시 로그인할 때 내 정보로 한 번 더 확인한다.
+ */
+fun User.canUseMobileApp(): Boolean =
+    tenancyType == TenancyType.BRANCH && (workContext == null || workContext == WorkContext.MOBILE)

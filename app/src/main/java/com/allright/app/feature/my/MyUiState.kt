@@ -21,7 +21,10 @@ import java.time.format.DateTimeFormatter
  * @property roleLabel 이름 위 칩. 예: "지점 직원"
  * @property employeeText 예: "사번 BR002 · 정비사". 직책을 모르면 사번만
  * @property tenancyText 예: "서울 강남지점 · WH-BR-001"
- * @property passwordChangedText 비밀번호 변경 줄 아래 글자. 예: "마지막 변경: 2026-12-10". 모르면 null
+ * @property passwordChangedText 비밀번호 변경 줄 아래 글자. 예: "마지막 변경: 2026-12-10". 불러오는 중이면 null,
+ *   내 정보를 못 받았거나 서버에 날짜가 없으면 "마지막 변경: -"(화면 정의서 M-MY "일부 필드 누락")
+ * @property isProfileError 내 정보를 못 받았으면 true. 본인 정보 아래에 안내와 "다시 시도"를 둔다.
+ * @property isRefreshing 당겨서 새로고침 중이면 true
  * @property loginHistory null이면 최근 로그인 기록 시트가 닫혀 있다. 시트를 열 때 불러온다.
  * @property isLogoutDialogOpen 로그아웃 확인 창이 열려 있으면 true
  */
@@ -34,6 +37,8 @@ data class MyUiState(
     val recentWork: RecentWorkState = RecentWorkState.Loading,
     val loginHistory: LoginHistoryState? = null,
     val isLogoutDialogOpen: Boolean = false,
+    val isProfileError: Boolean = false,
+    val isRefreshing: Boolean = false,
 )
 
 /** 내 작업 이력 최근 5건 카드. */
@@ -103,8 +108,12 @@ internal fun MyUiState.withProfile(profile: MyProfile, zone: ZoneId): MyUiState 
         .joinToString(" · "),
     passwordChangedText = profile.passwordChangedAt?.let {
         "마지막 변경: ${it.atZoneSameInstant(zone).toLocalDate().format(DateFormatter)}"
-    },
+    } ?: PASSWORD_CHANGED_UNKNOWN,
+    isProfileError = false,
 )
+
+/** 비밀번호를 바꾼 날을 모를 때 */
+internal const val PASSWORD_CHANGED_UNKNOWN = "마지막 변경: -"
 
 internal fun WorkLogEntry.toRecentWorkItem(today: LocalDate, zone: ZoneId) = RecentWorkItem(
     id = id,

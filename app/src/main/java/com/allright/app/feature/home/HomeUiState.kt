@@ -14,6 +14,7 @@ import java.time.ZoneId
  * @property branchTitle 상단바 제목. 예: "서울 강남지점 · WH-BR-001"
  * @property jobLabel 이름 위 칩. 예: "정비사"
  * @property unreadNotificationCount 0이면 종 배지를 숨긴다.
+ * @property isOffline 기기가 인터넷에 연결돼 있지 않으면 true. 스캔 카드를 막고 안내를 띄운다(화면 정의서 M-HOME).
  */
 data class HomeUiState(
     val branchTitle: String = "",
@@ -21,6 +22,7 @@ data class HomeUiState(
     val jobLabel: String = "",
     val unreadNotificationCount: Int = 0,
     val summary: HomeSummaryState = HomeSummaryState.Loading,
+    val isOffline: Boolean = false,
 )
 
 /** 요약 API 결과. 도착 대기와 최근 활동이 한 번에 와서 상태도 하나로 둔다. */

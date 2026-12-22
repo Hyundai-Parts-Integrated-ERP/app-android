@@ -112,6 +112,37 @@ class RemoteAuthRepositoryTest {
     }
 
     @Test
+    fun `본사 계정은 앱을 쓸 수 없어 토큰을 지우고 알린다`() = runTest {
+        responses[ME] = { ok(HQ_ME_BODY) }
+
+        val e = failure { repository.login("HQ001", "password-1", keepLoggedIn = true) }
+
+        assertEquals(ErrorCode.MOBILE_NOT_ALLOWED, e.code)
+        assertNull(tokenStore.tokens.value)
+        assertNull(repository.currentUser.value)
+    }
+
+    @Test
+    fun `지점 카운터 직원(DESK)도 앱을 쓸 수 없다`() = runTest {
+        responses[ME] = { ok(ME_BODY.replace("\"workContext\":\"MOBILE\"", "\"workContext\":\"DESK\"")) }
+
+        val e = failure { repository.login("BR003", "password-1") }
+
+        assertEquals(ErrorCode.MOBILE_NOT_ALLOWED, e.code)
+        assertNull(tokenStore.tokens.value)
+    }
+
+    @Test
+    fun `임시 비밀번호 본사 계정은 비밀번호 변경으로 넘어가지 않는다`() = runTest {
+        responses[LOGIN] = { ok(PENDING_LOGIN_BODY.replace("\"tenancyType\":\"BRANCH\"", "\"tenancyType\":\"HQ\"")) }
+
+        val e = failure { repository.login("HQ004", "temp-1") }
+
+        assertEquals(ErrorCode.MOBILE_NOT_ALLOWED, e.code)
+        assertNull(repository.currentUser.value)
+    }
+
+    @Test
     fun `비밀번호를 바꾸면 새 비밀번호로 다시 로그인해 새 토큰을 받는다`() = runTest {
         repository.login("BR002", "password-1", keepLoggedIn = true)
         responses[PASSWORD] = { MockResponse.Builder().code(204).build() }
@@ -322,6 +353,17 @@ class RemoteAuthRepositoryTest {
     }
 
     @Test
+    fun `되살릴 때 앱을 쓸 수 없는 계정이면 토큰을 지우고 되살리지 않는다`() = runTest {
+        tokenStore.save(AuthTokens("access-1", "refresh-1"), keepLoggedIn = true)
+        responses[ME] = { ok(HQ_ME_BODY) }
+
+        assertNull(repository.restoreSession())
+
+        assertNull(tokenStore.tokens.value)
+        assertNull(repository.currentUser.value)
+    }
+
+    @Test
     fun `토큰이 지워지면 세션이 끝난 것이라 사용자도 지운다`() = runTest {
         repository.login("BR002", "password-1")
 
@@ -483,6 +525,12 @@ class RemoteAuthRepositoryTest {
         const val ME_BODY = """{"employeeNumber":"BR002","name":"정민수","email":"br002@example.com",""" +
             """"role":"BRANCH_STAFF","tenancyType":"BRANCH","tenancyCode":"WH-BR-001","tenancyName":"서울 강남지점",""" +
             """"position":"정비사","workContext":"MOBILE","status":"ACTIVE","createdAt":"2026-04-09T15:00:00Z",""" +
+            """"lastLoginAt":null,"passwordChangedAt":null}"""
+
+        /** 본사 직원. 웹에서 쓰는 계정이라 근무 환경이 DESK다. */
+        const val HQ_ME_BODY = """{"employeeNumber":"HQ001","name":"김영희","email":"hq001@example.com",""" +
+            """"role":"HQ_MANAGER","tenancyType":"HQ","tenancyCode":"HQ","tenancyName":"HQ",""" +
+            """"position":"부장","workContext":"DESK","status":"ACTIVE","createdAt":"2026-01-01T00:00:00Z",""" +
             """"lastLoginAt":null,"passwordChangedAt":null}"""
 
         fun loginBody(accessToken: String, refreshToken: String, passwordChangeRequired: Boolean) =

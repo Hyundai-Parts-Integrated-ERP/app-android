@@ -17,6 +17,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.allright.app.R
+import com.allright.app.core.designsystem.component.AllRightNotice
 import com.allright.app.core.designsystem.component.AllRightTopBar
 import com.allright.app.core.designsystem.theme.AllRightTheme
 
@@ -82,6 +83,13 @@ internal fun HomeContent(
                 summary = uiState.summary,
                 onAwaitingReceiptClick = onAwaitingReceiptClick,
             )
+            if (uiState.isOffline) {
+                AllRightNotice(
+                    title = "네트워크 연결이 필요합니다",
+                    message = "연결되면 입출고 스캔을 사용할 수 있습니다",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ScanCard(
                     title = "입고 스캔",
@@ -89,6 +97,7 @@ internal fun HomeContent(
                     image = R.drawable.ic_inbox,
                     containerColor = AllRightTheme.colors.main,
                     onClick = onScanInClick,
+                    enabled = !uiState.isOffline,
                     modifier = Modifier.weight(1f),
                 )
                 ScanCard(
@@ -97,6 +106,7 @@ internal fun HomeContent(
                     image = R.drawable.ic_wrench,
                     containerColor = AllRightTheme.colors.text1,
                     onClick = onScanOutClick,
+                    enabled = !uiState.isOffline,
                     modifier = Modifier.weight(1f),
                 )
             }

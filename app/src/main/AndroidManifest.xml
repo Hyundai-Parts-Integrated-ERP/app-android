@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 홈에서 오프라인이면 스캔 카드를 막는다(설치할 때 자동으로 허용되는 권한) -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 입고·출고 스캔에서 부품 바코드를 읽는다. 카메라가 없는 기기도 수동 입력으로 쓸 수 있어 필수 기능은 아니다. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature
