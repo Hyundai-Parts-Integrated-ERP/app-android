@@ -696,4 +696,12 @@ class ScanInViewModelTest {
         override suspend fun receive(soNumber: String, request: ReceiveRequest, idempotencyKey: String): SalesOrder =
             fake.getOrder(soNumber).copy(status = SalesOrderStatus.RECEIVED)
     }
+
+    @Test
+    fun `하이픈 없이 소문자로 입력해도 입고 대기 발주를 찾는다`() = runTest {
+        scan("brkpadfr001")
+
+        assertEquals(ScanInStep.Confirm, state.step)
+        assertEquals("SO-2026-0003", state.order?.soNumber)
+    }
 }

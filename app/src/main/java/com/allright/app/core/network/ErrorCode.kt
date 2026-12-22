@@ -35,4 +35,7 @@ object ErrorCode {
 
     /** 앱이 붙이는 코드: 에러 본문을 읽지 못함 */
     const val UNKNOWN = "UNKNOWN"
+
+    /** 앱이 붙이는 코드: 모바일 앱을 쓸 수 없는 계정(본사·관리자·지점 카운터 직원). [com.allright.app.core.model.canUseMobileApp] */
+    const val MOBILE_NOT_ALLOWED = "MOBILE_NOT_ALLOWED"
 }

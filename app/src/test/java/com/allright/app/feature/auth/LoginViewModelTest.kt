@@ -107,6 +107,24 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun `앱을 쓸 수 없는 계정이면 웹을 쓰라고 안내한다`() = runTest {
+        val scripted = ScriptedAuthRepository(user = null).apply {
+            error = ApiException(403, ErrorCode.MOBILE_NOT_ALLOWED, "모바일 앱을 쓸 수 없는 계정입니다.")
+        }
+        val viewModel = LoginViewModel(scripted)
+        viewModel.onEmployeeNumberChange("HQ001")
+        viewModel.onPasswordChange("password-1")
+
+        viewModel.login()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoggingIn)
+        assertEquals("지점 현장 정비사만 사용할 수 있습니다.\n웹에서 로그인해 주세요.", state.snackbarMessage)
+        assertNull(state.destination)
+    }
+
+    @Test
     fun `서버에 닿지 못하면 로딩을 멈추고 연결 안내를 보여 준다`() = runTest {
         val scripted = ScriptedAuthRepository(user = null).apply {
             error = ApiException(0, ErrorCode.NETWORK_ERROR, "서버에 연결할 수 없습니다.")

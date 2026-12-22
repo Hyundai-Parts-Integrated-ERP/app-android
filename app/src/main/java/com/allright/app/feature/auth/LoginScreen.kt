@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -105,13 +106,9 @@ internal fun LoginContent(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Image(
-                painter = painterResource(R.drawable.ic_logo_mark),
-                contentDescription = null,
-            )
-            Text(
-                text = "AllRight",
-                style = AllRightTheme.typography.heading,
-                color = AllRightTheme.colors.main,
+                painter = painterResource(R.drawable.ic_logo),
+                contentDescription = "AllRight",
+                modifier = Modifier.size(width = 140.dp, height = 70.dp),
             )
             Spacer(modifier = Modifier.height(12.dp))
             AllRightTextField(

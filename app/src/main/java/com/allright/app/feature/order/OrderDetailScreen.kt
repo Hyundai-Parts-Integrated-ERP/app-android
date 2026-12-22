@@ -185,7 +185,7 @@ private fun HeaderCard(detail: OrderDetail) {
         ClosedReasonNotice(order = order)
         Column {
             InfoRow(label = "요청", value = "${order.requestedBy} · ${order.requestedAt.toMonthDayText()}")
-            approvalText(order)?.let { InfoRow(label = "승인", value = it) }
+            order.processRow()?.let { (label, value) -> InfoRow(label = label, value = value) }
             InfoRow(label = "도착 희망일", value = order.desiredDate.toDateText())
             InfoRow(label = "긴급도", value = order.priority.label)
             order.receivedAt?.let { InfoRow(label = "입고", value = it.toMonthDayText()) }
@@ -198,17 +198,21 @@ private fun HeaderCard(detail: OrderDetail) {
 }
 
 /**
- * 승인 줄. 승인 대기면 "본사 검토 전", 반려·취소면 줄을 두지 않는다.
- * 승인자·승인일을 주지 않는 서버도 있어서, 둘 다 없으면 "승인 완료"로 쓴다.
+ * 요청 다음 줄(이름, 값). 승인 대기면 "본사 검토 전", 승인됐으면 승인자·승인일, 반려·취소면 처리한 사람·날짜다.
+ * 승인자·승인일을 주지 않는 서버도 있어서 둘 다 없으면 "승인 완료"로 쓴다.
+ * 반려·취소는 처리 이력이 없는 예전 발주면 줄을 두지 않는다.
  */
-private fun approvalText(order: SalesOrder): String? = when (order.status) {
-    SalesOrderStatus.REQUESTED -> "본사 검토 전"
-    SalesOrderStatus.APPROVED, SalesOrderStatus.RECEIVED -> listOfNotNull(
-        order.approvedBy,
-        order.approvedAt?.toMonthDayText(),
-    ).joinToString(" · ").ifEmpty { "승인 완료" }
-    SalesOrderStatus.REJECTED, SalesOrderStatus.CANCELED -> null
+internal fun SalesOrder.processRow(): Pair<String, String>? = when (status) {
+    SalesOrderStatus.REQUESTED -> "승인" to "본사 검토 전"
+    SalesOrderStatus.APPROVED, SalesOrderStatus.RECEIVED ->
+        "승인" to whoAndWhen(approvedBy, approvedAt).ifEmpty { "승인 완료" }
+    SalesOrderStatus.REJECTED -> whoAndWhen(rejectedBy, rejectedAt).takeIf { it.isNotEmpty() }?.let { "반려" to it }
+    SalesOrderStatus.CANCELED -> whoAndWhen(canceledBy, canceledAt).takeIf { it.isNotEmpty() }?.let { "취소" to it }
 }
+
+/** "HQ002 · 12-21". 둘 다 없으면 빈 글자다. */
+private fun whoAndWhen(employeeNumber: String?, date: LocalDate?): String =
+    listOfNotNull(employeeNumber, date?.toMonthDayText()).joinToString(" · ")
 
 /** "요청 부품 N"과 부품 줄. 입고 완료면 도착 수량을 보여 주고, 요청 수량과 다르면 아래에 요청 수량을 적는다. */
 @Composable
@@ -361,6 +365,8 @@ private fun OrderDetailRejectedPreview() {
         note = null,
         rejectReason = RejectReason.OUT_OF_STOCK,
         rejectMemo = "서울 창고 재고가 모자랍니다. 다음 주 입고 뒤 다시 요청해 주세요.",
+        rejectedBy = "HQ002",
+        rejectedAt = LocalDate.of(2026, 12, 21),
     )
     AllRightTheme {
         OrderDetailContent(

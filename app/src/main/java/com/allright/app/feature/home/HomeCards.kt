@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -117,9 +118,9 @@ internal fun TodayCard(
                 )
             }
             Image(
-                painter = painterResource(R.drawable.ic_logo_mark),
+                painter = painterResource(R.drawable.ic_logo),
                 contentDescription = null,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(width = 64.dp, height = 32.dp),
             )
         }
         HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
@@ -150,7 +151,7 @@ internal fun TodayCard(
     }
 }
 
-/** 큰 스캔 카드. 입고는 파란색, 출고는 검은색 바탕이다. */
+/** 큰 스캔 카드. 입고는 파란색, 출고는 검은색 바탕이다. [enabled]가 false면(오프라인) 흐리게 하고 누를 수 없다. */
 @Composable
 internal fun ScanCard(
     title: String,
@@ -159,13 +160,15 @@ internal fun ScanCard(
     containerColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Column(
         modifier = modifier
+            .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .cardShadow()
             .clip(AllRightShapes.large)
             .background(containerColor)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(20.dp),
     ) {
         Row(
@@ -404,3 +407,6 @@ private fun IconTile(
         )
     }
 }
+
+/** 오프라인일 때 스캔 카드 투명도 */
+private const val DISABLED_ALPHA = 0.4f

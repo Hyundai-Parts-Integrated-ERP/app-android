@@ -10,6 +10,8 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.item.ItemRepository
+import com.allright.app.data.item.PartCodeCatalog
+import com.allright.app.data.item.lookupPartCode
 import com.allright.app.data.user.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -34,6 +36,10 @@ class ScanOutViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ScanOutUiState())
     val uiState: StateFlow<ScanOutUiState> = _uiState.asStateFlow()
 
+    /** 수동 입력 창이 하이픈을 넣어 보여 주는 데 쓰는 부품 코드. 창을 처음 열 때 받는다. */
+    private val partCodeCatalog = PartCodeCatalog(itemRepository)
+    val partCodes: StateFlow<List<String>> = partCodeCatalog.codes
+
     /** 자기 지점 출고 창고. 처음 부품을 찾을 때 한 번 불러와 둔다. */
     private var warehouse: Warehouse? = null
 
@@ -48,6 +54,7 @@ class ScanOutViewModel @Inject constructor(
     private var lookupJob: Job? = null
 
     fun onCodeInputClick() {
+        partCodeCatalog.load(viewModelScope)
         _uiState.update {
             it.copy(isCodeInputOpen = true, codeError = null)
         }
@@ -91,7 +98,7 @@ class ScanOutViewModel @Inject constructor(
 
         lookupJob = viewModelScope.launch {
             try {
-                val item = itemRepository.lookup(code)
+                val item = itemRepository.lookupPartCode(code, partCodes.value)
                 if (!item.active) {
                     _uiState.update { it.copy(isLookingUp = false, codeError = MESSAGE_INACTIVE_ITEM) }
                     return@launch
@@ -127,22 +134,22 @@ class ScanOutViewModel @Inject constructor(
 
     /** 직접 입력한 수량. 범위를 벗어나도 그대로 담고, 안내([ScanOutUiState.quantityError])를 보여 주며 등록을 막는다. */
     fun onQuantityChange(quantity: Int) {
-        if (_uiState.value.isSubmitting) return
+        if (!_uiState.value.canEdit) return
         _uiState.update { it.copy(quantity = quantity) }
     }
 
     fun onReasonSelect(reason: UsageReason) {
-        if (_uiState.value.isSubmitting) return
+        if (!_uiState.value.canEdit) return
         _uiState.update { it.copy(reason = reason, reasonError = null, memoError = null) }
     }
 
     fun onWorkOrderNoChange(value: String) {
-        if (_uiState.value.isSubmitting) return
+        if (!_uiState.value.canEdit) return
         _uiState.update { it.copy(workOrderNo = value.take(MAX_WORK_ORDER_LENGTH)) }
     }
 
     fun onMemoChange(value: String) {
-        if (_uiState.value.isSubmitting) return
+        if (!_uiState.value.canEdit) return
         _uiState.update { it.copy(memo = value.take(MAX_MEMO_LENGTH), memoError = null) }
     }
 
@@ -192,8 +199,12 @@ class ScanOutViewModel @Inject constructor(
                     it.copy(isSubmitting = false, step = ScanOutStep.Done, result = result, stock = result.stock)
                 }
             } catch (e: ApiException) {
-                // 서버가 답한 4xx는 출고하지 않은 것이다. 연결 실패(0)나 서버 오류(5xx)는 결과를 모른다.
-                if (e.status in 400..499) pendingOutbound = null
+                // 서버가 답한 4xx는 출고하지 않은 것이다. 잠가 둔 입력도 풀어 고쳐서 등록하게 한다.
+                // 연결 실패(0)나 서버 오류(5xx)는 결과를 모른다.
+                if (e.status in 400..499) {
+                    pendingOutbound = null
+                    _uiState.update { it.copy(isInputLocked = false) }
+                }
                 handleSubmitError(e)
             }
         }
@@ -241,13 +252,17 @@ class ScanOutViewModel @Inject constructor(
     }
 
     private suspend fun handleSubmitError(e: ApiException) {
+        // 이미 출고됐을 수도 있다. 입력을 잠가 같은 내용(같은 작업 키)으로만 다시 등록하게 해 두 번 빠지지 않게 한다.
+        // 서버가 답한 4xx는 본문을 읽지 못했어도(UNKNOWN) 출고하지 않은 것이라 잠그지 않는다(작업 키도 이미 지웠다).
+        if (e.code in UNKNOWN_RESULT_CODES && e.status !in 400..499) {
+            _uiState.update { it.copy(isSubmitting = false, isInputLocked = true, message = MESSAGE_RETRY_SAME) }
+            return
+        }
         when (e.code) {
             ErrorCode.INSUFFICIENT_STOCK -> reloadStock(MESSAGE_INSUFFICIENT_STOCK)
             ErrorCode.CONCURRENT_MODIFICATION -> reloadStock(MESSAGE_CONFLICT)
             ErrorCode.FORBIDDEN -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_FORBIDDEN) }
             ErrorCode.INACTIVE_ITEM -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_INACTIVE_ITEM) }
-            // 이미 출고됐을 수도 있지만, 같은 내용으로 다시 등록하면 같은 작업 키를 보내 두 번 빠지지 않는다.
-            ErrorCode.NETWORK_ERROR -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_NETWORK) }
             else -> _uiState.update { it.copy(isSubmitting = false, message = MESSAGE_UNKNOWN) }
         }
     }
@@ -289,6 +304,15 @@ class ScanOutViewModel @Inject constructor(
         const val MESSAGE_CONFLICT = "다른 사용자가 먼저 처리했습니다. 현재고를 다시 불러왔습니다"
         const val MESSAGE_FORBIDDEN = "출고 권한이 없습니다"
         const val MESSAGE_NETWORK = "서버에 연결할 수 없습니다. 네트워크를 확인해 주세요"
+        const val MESSAGE_RETRY_SAME = "처리 결과를 확인하지 못했습니다. 같은 내용으로 다시 등록해 주세요"
+
+        /** 서버가 출고했는지 모르는 실패. 연결 실패, 서버 오류(500·503), 본문을 읽지 못한 응답(502·504 등)이다. 4xx는 출고하지 않은 것이다. */
+        val UNKNOWN_RESULT_CODES = setOf(
+            ErrorCode.NETWORK_ERROR,
+            ErrorCode.SERVICE_UNAVAILABLE,
+            ErrorCode.INTERNAL_ERROR,
+            ErrorCode.UNKNOWN,
+        )
 
         // 팀 공통 에러 정책의 문구
         const val MESSAGE_UNKNOWN = "일시적인 오류가 발생했습니다. 문제가 계속되면 관리자에게 문의해 주세요."

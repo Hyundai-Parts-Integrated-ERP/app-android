@@ -94,6 +94,13 @@ internal fun ScanOutConfirmContent(
                 enabled = uiState.canSubmit,
                 isLoading = uiState.isSubmitting,
             )
+            if (uiState.isInputLocked) {
+                Text(
+                    text = "처음 등록한 내용으로 다시 등록합니다",
+                    style = AllRightTheme.typography.label,
+                    color = AllRightTheme.colors.text3,
+                )
+            }
             Text(
                 text = "다시 스캔",
                 modifier = Modifier
@@ -157,7 +164,7 @@ private fun OutboundCard(
             caption = "최대 ${uiState.availableQuantity} $unit",
             canDecrease = uiState.canDecrease,
             canIncrease = uiState.canIncrease,
-            isEditable = !uiState.isOutOfStock && !uiState.isSubmitting,
+            isEditable = !uiState.isOutOfStock && uiState.canEdit,
             onDecrease = onDecrease,
             onIncrease = onIncrease,
             onQuantityChange = onQuantityChange,
@@ -187,7 +194,7 @@ private fun OutboundCard(
                 onSelect = onReasonSelect,
                 clickLabel = "사용 사유 고르기",
                 error = uiState.reasonError,
-                enabled = !uiState.isSubmitting,
+                enabled = uiState.canEdit,
             )
         }
         HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)

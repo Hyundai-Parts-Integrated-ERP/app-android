@@ -61,7 +61,8 @@ class MyViewModelTest {
         assertEquals("지점 직원", state.roleLabel)
         assertEquals("사번 BR002", state.employeeText)
         assertEquals("서울 강남지점 · WH-BR-001", state.tenancyText)
-        assertNull(state.passwordChangedText)
+        // 내 정보를 못 받으면 모르는 값은 "-"로 쓴다(화면 정의서 M-MY).
+        assertEquals("마지막 변경: -", state.passwordChangedText)
 
         profiles.profile = PROFILE
         viewModel.onResume()
@@ -87,6 +88,34 @@ class MyViewModelTest {
         assertEquals(listOf("발주 도착 입고 · BAT-12V-60", "출고 · 수리 · BRK-PAD-RR-001"), items.map { it.description })
         assertEquals(listOf("+10 EA", "-4 SET"), items.map { it.quantityText })
         assertEquals(listOf("오늘 14:02", "어제 10:15"), items.map { it.timeText })
+    }
+
+    @Test
+    fun `내 정보를 못 받으면 오류를 보여 주고 다시 시도하면 다시 받는다`() = runTest {
+        profiles.profile = null
+        createViewModel()
+        assertTrue(state.isProfileError)
+
+        profiles.profile = PROFILE
+        viewModel.onProfileRetry()
+
+        assertFalse(state.isProfileError)
+        assertEquals("마지막 변경: 2026-12-10", state.passwordChangedText)
+        assertEquals(2, profiles.profileCalls)
+    }
+
+    @Test
+    fun `당겨서 새로고침하면 내 정보와 최근 작업을 다시 받는다`() = runTest {
+        createViewModel()
+        val workCalls = workLogs.calls.size
+
+        viewModel.onRefresh()
+
+        assertFalse(state.isRefreshing)
+        assertEquals(2, profiles.profileCalls)
+        assertEquals(workCalls + 1, workLogs.calls.size)
+        // 새로고침 중에도 지금 목록은 그대로 둔다(로딩 표시로 바꾸지 않는다).
+        assertTrue(state.recentWork is RecentWorkState.Success)
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.allright.app.core.coroutine.ApplicationScope
 import com.allright.app.core.model.LoginResult
 import com.allright.app.core.model.User
 import com.allright.app.core.model.UserStatus
+import com.allright.app.core.model.canUseMobileApp
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.core.network.apiCall
@@ -74,6 +75,7 @@ class RemoteAuthRepository @Inject constructor(
             // 남아 있던 이전 세션(앱을 켤 때 서버에 닿지 못해 남은 토큰 등)을 지운다. 남기면 다음 실행에 그 계정으로 들어간다.
             tokenStore.clear()
             val user = response.user.toUser()
+            if (!user.canUseMobileApp()) throw mobileNotAllowed()
             _currentUser.value = user
             return LoginResult(user = user, passwordChangeRequired = true)
         }
@@ -84,6 +86,11 @@ class RemoteAuthRepository @Inject constructor(
         } catch (e: ApiException) {
             tokenStore.clear()
             throw e
+        }
+        if (!user.canUseMobileApp()) {
+            // 받은 토큰은 기기에서 지운다. 서버 세션은 refresh 토큰 만료로 끝난다.
+            tokenStore.clear()
+            throw mobileNotAllowed()
         }
         _currentUser.value = user
         return LoginResult(user = user, passwordChangeRequired = response.passwordChangeRequired)
@@ -100,6 +107,11 @@ class RemoteAuthRepository @Inject constructor(
             val user = try {
                 apiCall { api.me() }.toUser()
             } catch (e: ApiException) {
+                return null
+            }
+            // 앱을 쓸 수 없는 계정의 토큰이 남아 있으면(이전 버전에서 로그인 등) 지우고 로그인 화면으로 보낸다.
+            if (!user.canUseMobileApp()) {
+                tokenStore.clear()
                 return null
             }
             _currentUser.value = user
@@ -157,6 +169,8 @@ class RemoteAuthRepository @Inject constructor(
 }
 
 private fun unauthenticated() = ApiException(401, ErrorCode.UNAUTHENTICATED, "인증이 필요합니다.")
+
+private fun mobileNotAllowed() = ApiException(403, ErrorCode.MOBILE_NOT_ALLOWED, "모바일 앱을 쓸 수 없는 계정입니다.")
 
 /** 로그인 응답에는 근무 환경이 없다. 토큰 없이 로그인한 임시 비밀번호 계정만 쓴다. */
 private fun LoginUserResponse.toUser() = User(

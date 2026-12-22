@@ -16,11 +16,13 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.notification.NotificationRepository
 import com.allright.app.data.user.FakeAuthRepository
+import com.allright.app.testing.FakeNetworkMonitor
 import com.allright.app.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -39,13 +41,14 @@ class HomeViewModelTest {
     private val authRepository = FakeAuthRepository()
     private val inventoryRepository = StubInventoryRepository()
     private val notificationRepository = StubNotificationRepository()
+    private val networkMonitor = FakeNetworkMonitor()
 
     /** 서울 2026-12-03 23:59에 멈춘 시계. 테스트에서 시각을 옮길 수 있다. */
     private val clock = MutableClock(Instant.parse("2026-12-03T14:59:00Z"), ZoneId.of("Asia/Seoul"))
 
     private suspend fun createViewModel(): HomeViewModel {
         authRepository.login("BR002", "Allright1")
-        return HomeViewModel(authRepository, inventoryRepository, notificationRepository, clock)
+        return HomeViewModel(authRepository, inventoryRepository, notificationRepository, networkMonitor, clock)
     }
 
     @Test
@@ -201,6 +204,29 @@ class HomeViewModelTest {
             )
         },
     )
+
+    @Test
+    fun `연결이 끊기면 스캔 카드를 막고 다시 연결되면 요약을 다시 불러온다`() = runTest {
+        val viewModel = createViewModel()
+        assertFalse(viewModel.uiState.value.isOffline)
+        val calls = inventoryRepository.callCount
+
+        networkMonitor.isOnline.value = false
+        assertTrue(viewModel.uiState.value.isOffline)
+        assertEquals(calls, inventoryRepository.callCount)
+
+        networkMonitor.isOnline.value = true
+        assertFalse(viewModel.uiState.value.isOffline)
+        // 끊긴 동안 실패했을 요약을 연결되자마자 다시 받는다.
+        assertEquals(calls + 1, inventoryRepository.callCount)
+    }
+
+    @Test
+    fun `처음부터 연결돼 있으면 요약을 한 번만 부른다`() = runTest {
+        createViewModel()
+
+        assertEquals(1, inventoryRepository.callCount)
+    }
 
     /** 원하는 시각으로 옮길 수 있는 시계. */
     private class MutableClock(var now: Instant, private val zone: ZoneId) : Clock() {

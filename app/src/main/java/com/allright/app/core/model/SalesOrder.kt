@@ -81,6 +81,10 @@ data class SalesOrderCounts(
  * @property rejectReason 본사가 반려한 사유. 반려되지 않았으면 null
  * @property rejectMemo 반려할 때 본사가 남긴 메모. 없으면 null
  * @property cancelReason 취소 사유. 취소되지 않았거나 지점이 사유 없이 취소했으면 null
+ * @property rejectedBy 반려한 본사 사번. 반려 이력이 없는 예전 발주나 이 항목을 주지 않는 서버면 null
+ * @property rejectedAt 반려일
+ * @property canceledBy 취소한 사람의 사번. 지점 직원이 직접 취소했으면 그 사람이다.
+ * @property canceledAt 취소일
  */
 data class SalesOrder(
     val soNumber: String,
@@ -102,6 +106,10 @@ data class SalesOrder(
     val rejectReason: RejectReason? = null,
     val rejectMemo: String? = null,
     val cancelReason: String? = null,
+    val rejectedBy: String? = null,
+    val rejectedAt: LocalDate? = null,
+    val canceledBy: String? = null,
+    val canceledAt: LocalDate? = null,
 )
 
 /**
