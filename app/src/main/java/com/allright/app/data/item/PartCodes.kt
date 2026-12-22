@@ -74,26 +74,45 @@ private fun String.hyphenPositions(): Set<Int> {
 }
 
 /**
- * 스캔하거나 입력한 코드로 부품을 찾는다. 서버 조회([ItemRepository.lookup])는 바코드·부품 코드가 정확히 같아야 해서,
- * 먼저 [formatPartCode] 형식으로 바꿔 찾는다.
+ * 스캔하거나 입력한 코드로 부품을 찾는다. 서버 조회([ItemRepository.lookup])는 바코드·부품 코드가 정확히 같아야 한다.
  *
- * 하이픈을 빼고 입력했으면("BRKPADRR001") 하이픈을 뺀 코드가 같은 부품 코드로 찾는다.
- * 받아 둔 [partCodes]에 있으면 그 코드로 바로 찾고, 없으면 서버에서 못 찾았을 때 사용 중인 부품 목록을 받아 찾는다.
- * 숫자만 있으면 바코드라 목록을 보지 않는다. 사용 중지 부품은 목록에 없어서 하이픈을 넣어 입력해야 찾는다.
+ * 1. 원문 그대로 찾는다(앞뒤 공백만 뺀다). 카메라로 읽은 바코드·QR은 대소문자나 하이픈이 의미가 있을 수 있고,
+ *    서버가 바코드를 부품 코드보다 먼저 보는 순서도 그대로 지킨다.
+ * 2. 못 찾았으면 [formatPartCode] 형식(대문자, 띄어쓰기는 하이픈)으로 찾는다. 하이픈을 빼고 입력했으면("BRKPADRR001")
+ *    받아 둔 [partCodes]에서 하이픈을 뺀 코드가 같은 부품 코드로 찾는다.
+ * 3. 그래도 못 찾았으면 사용 중인 부품 목록을 새로 받아 하이픈을 뺀 코드가 같은 부품 코드로 찾는다(받아 둔 목록이 오래됐을 수 있다).
+ *
+ * 숫자만 있으면 바코드라 2·3을 하지 않는다. 사용 중지 부품은 목록에 없어서 하이픈을 넣어 입력해야 찾는다.
  *
  * @throws ApiException 못 찾으면 처음 조회의 ITEM_NOT_FOUND, 연결 실패 등은 그대로 던진다.
  */
 suspend fun ItemRepository.lookupPartCode(input: String, partCodes: List<String> = emptyList()): Item {
-    val code = formatPartCode(input)
-    val known = partCodes.matchWithoutHyphens(code)
-    try {
-        return lookup(known ?: code)
+    val raw = input.trim()
+    val notFound = try {
+        return lookup(raw)
     } catch (e: ApiException) {
-        if (e.code != ErrorCode.ITEM_NOT_FOUND || known != null || code.all { it.isDigit() }) throw e
-        val sku = activeItems().map { it.sku }.matchWithoutHyphens(code) ?: throw e
-        return lookup(sku)
+        if (e.code != ErrorCode.ITEM_NOT_FOUND) throw e
+        e
     }
+    val code = formatPartCode(raw)
+    if (code.isEmpty() || code.all { it.isDigit() }) throw notFound
+
+    val target = partCodes.matchWithoutHyphens(code) ?: code
+    if (target != raw) lookupOrNull(target)?.let { return it }
+
+    val fresh = activeItems().map { it.sku }.matchWithoutHyphens(code)
+    if (fresh == null || fresh == raw || fresh == target) throw notFound
+    return lookupOrNull(fresh) ?: throw notFound
 }
+
+/** 없으면(ITEM_NOT_FOUND) null. 연결 실패 등은 그대로 던진다. */
+private suspend fun ItemRepository.lookupOrNull(code: String): Item? =
+    try {
+        lookup(code)
+    } catch (e: ApiException) {
+        if (e.code != ErrorCode.ITEM_NOT_FOUND) throw e
+        null
+    }
 
 /** 사용 중인 부품의 부품 코드. 부품은 수십 종이라 한 페이지(100개)면 대부분 끝난다. */
 suspend fun ItemRepository.activePartCodes(): List<String> = activeItems().map { it.sku }

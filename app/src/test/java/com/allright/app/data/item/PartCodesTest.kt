@@ -125,6 +125,33 @@ class PartCodesTest {
         assertEquals(ErrorCode.NETWORK_ERROR, error.code)
     }
 
+    /** [extra] 코드는 서버처럼 정확히 같을 때만 찾고, 조회한 코드를 차례로 남긴다. 나머지는 목업 그대로다. */
+    private class ExactItems(private val extra: Map<String, Item>) : ItemRepository by FakeItemRepository() {
+        val lookups = mutableListOf<String>()
+        private val fake = FakeItemRepository()
+        override suspend fun lookup(code: String): Item {
+            lookups += code
+            return extra[code] ?: fake.lookup(code)
+        }
+    }
+
+    @Test
+    fun `카메라로 읽은 코드는 바꾸지 않고 먼저 그대로 찾는다`() = runTest {
+        val qrItem = Item("BRK-PAD-RR-001", "브레이크 패드 (후륜)", "제동", "SET", 35000, 10, "qr-brk-01", active = true)
+        val exact = ExactItems(mapOf("qr-brk-01" to qrItem))
+
+        assertEquals("BRK-PAD-RR-001", exact.lookupPartCode("qr-brk-01", PART_CODES).sku)
+        assertEquals(listOf("qr-brk-01"), exact.lookups)
+    }
+
+    @Test
+    fun `원문과 정확히 같은 부품 코드가 있으면 받아 둔 목록으로 바꾸지 않는다`() = runTest {
+        val inactive = Item("AB-CD", "구형 부품", "기타", "EA", 1000, 0, null, active = false)
+        val exact = ExactItems(mapOf("AB-CD" to inactive))
+
+        assertEquals("AB-CD", exact.lookupPartCode("AB-CD", listOf("A-BCD")).sku)
+    }
+
     private companion object {
         val PART_CODES = listOf("BAT-12V-60", "BRK-PAD-FR-001", "BRK-PAD-RR-001", "ENG-OIL-5W30-1L")
     }
