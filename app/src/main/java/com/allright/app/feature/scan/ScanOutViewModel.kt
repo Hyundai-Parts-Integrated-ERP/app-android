@@ -10,6 +10,8 @@ import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.data.inventory.InventoryRepository
 import com.allright.app.data.item.ItemRepository
+import com.allright.app.data.item.PartCodeCatalog
+import com.allright.app.data.item.lookupPartCode
 import com.allright.app.data.user.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -34,6 +36,10 @@ class ScanOutViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ScanOutUiState())
     val uiState: StateFlow<ScanOutUiState> = _uiState.asStateFlow()
 
+    /** 수동 입력 창이 하이픈을 넣어 보여 주는 데 쓰는 부품 코드. 창을 처음 열 때 받는다. */
+    private val partCodeCatalog = PartCodeCatalog(itemRepository)
+    val partCodes: StateFlow<List<String>> = partCodeCatalog.codes
+
     /** 자기 지점 출고 창고. 처음 부품을 찾을 때 한 번 불러와 둔다. */
     private var warehouse: Warehouse? = null
 
@@ -48,6 +54,7 @@ class ScanOutViewModel @Inject constructor(
     private var lookupJob: Job? = null
 
     fun onCodeInputClick() {
+        partCodeCatalog.load(viewModelScope)
         _uiState.update {
             it.copy(isCodeInputOpen = true, codeError = null)
         }
@@ -91,7 +98,7 @@ class ScanOutViewModel @Inject constructor(
 
         lookupJob = viewModelScope.launch {
             try {
-                val item = itemRepository.lookup(code)
+                val item = itemRepository.lookupPartCode(code, partCodes.value)
                 if (!item.active) {
                     _uiState.update { it.copy(isLookingUp = false, codeError = MESSAGE_INACTIVE_ITEM) }
                     return@launch

@@ -14,6 +14,7 @@ internal fun ScanOutCaptureContent(
     onCodeChange: (String) -> Unit,
     onCodeSubmit: () -> Unit,
     onCodeInputDismiss: () -> Unit,
+    partCodes: List<String> = emptyList(),
 ) {
     val torch = rememberScanTorchState()
     ScanLayout(title = "출고 스캔", onClose = onClose, actions = { ScanTorchButton(torch) }) {
@@ -27,6 +28,7 @@ internal fun ScanOutCaptureContent(
             notice = uiState.codeError.takeUnless { uiState.isCodeInputOpen },
             isScanning = !uiState.isLookingUp && !uiState.isCodeInputOpen,
             torch = torch,
+            isCameraOn = !uiState.isCodeInputOpen,
             onBarcode = onBarcodeScanned,
             onCodeInputClick = onCodeInputClick,
         )
@@ -40,6 +42,7 @@ internal fun ScanOutCaptureContent(
             onCodeChange = onCodeChange,
             onSubmit = onCodeSubmit,
             onDismiss = onCodeInputDismiss,
+            partCodes = partCodes,
         )
     }
 }

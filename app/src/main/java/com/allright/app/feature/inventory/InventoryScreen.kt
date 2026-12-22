@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -23,10 +26,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.allright.app.R
 import com.allright.app.core.designsystem.component.AllRightSearchField
 import com.allright.app.core.designsystem.component.AllRightTabs
 import com.allright.app.core.designsystem.component.AllRightTopBar
@@ -37,11 +42,13 @@ import com.allright.app.core.model.StockSummary
 /**
  * M-INVENTORY 모바일 재고 조회. 카드를 누르면 부품 상세 시트가 열린다.
  *
- * @param requestedSku 다른 화면이 상세를 띄워 달라고 넘긴 부품 코드(재고 부족 알림). 연 뒤 [onRequestedSkuHandled]를 부른다.
+ * @param onScanClick 검색창의 바코드 버튼. 부품 스캔 화면을 연다.
+ * @param requestedSku 다른 화면이 상세를 띄워 달라고 넘긴 부품 코드(재고 부족 알림, 부품 스캔). 연 뒤 [onRequestedSkuHandled]를 부른다.
  */
 @Composable
 fun InventoryScreen(
     onWorkLogClick: (sku: String) -> Unit,
+    onScanClick: () -> Unit = {},
     requestedSku: String? = null,
     onRequestedSkuHandled: () -> Unit = {},
     viewModel: InventoryViewModel = hiltViewModel(),
@@ -65,6 +72,7 @@ fun InventoryScreen(
         onLoadMore = viewModel::onLoadMore,
         onLoadMoreRetryClick = viewModel::onLoadMoreRetry,
         onStockClick = viewModel::onStockClick,
+        onScanClick = onScanClick,
     )
 
     uiState.detail?.let { detail ->
@@ -92,6 +100,7 @@ internal fun InventoryContent(
     onLoadMore: () -> Unit,
     onLoadMoreRetryClick: () -> Unit,
     onStockClick: (Stock) -> Unit,
+    onScanClick: () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         AllRightTopBar(title = "재고")
@@ -104,6 +113,16 @@ internal fun InventoryContent(
                 value = uiState.keyword,
                 onValueChange = onKeywordChange,
                 placeholder = "부품명 · 부품 코드 검색",
+                trailing = {
+                    IconButton(onClick = onScanClick) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_barcode),
+                            contentDescription = "바코드로 부품 찾기",
+                            modifier = Modifier.size(22.dp),
+                            tint = AllRightTheme.colors.text2,
+                        )
+                    }
+                },
             )
         }
         Column(

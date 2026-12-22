@@ -539,4 +539,12 @@ class ScanOutViewModelTest {
             return result
         }
     }
+
+    @Test
+    fun `하이픈 없이 소문자로 입력해도 부품을 찾아 출고 확인으로 넘어간다`() = runTest {
+        findItem("brkpadrr001")
+
+        assertEquals(ScanOutStep.Confirm, state.step)
+        assertEquals("BRK-PAD-RR-001", state.item?.sku)
+    }
 }
