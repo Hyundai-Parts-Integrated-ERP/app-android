@@ -45,13 +45,7 @@ class OrderDetailViewModel @Inject constructor(
 
     private val soNumber: String = checkNotNull(savedStateHandle[ORDER_DETAIL_SO_NUMBER_KEY])
 
-    private val _uiState = MutableStateFlow(
-        OrderDetailUiState(
-            soNumber = soNumber,
-            supportsCancel = salesOrderRepository.supportsCancel,
-            supportsReceive = salesOrderRepository.supportsReceive,
-        ),
-    )
+    private val _uiState = MutableStateFlow(OrderDetailUiState(soNumber = soNumber))
     val uiState: StateFlow<OrderDetailUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
@@ -75,7 +69,7 @@ class OrderDetailViewModel @Inject constructor(
     fun onCancelClick() {
         val detail = (_uiState.value.detail as? OrderDetailState.Success)?.detail ?: return
         val state = _uiState.value
-        if (!detail.canCancel || !state.supportsCancel || state.isCanceling) return
+        if (!detail.canCancel || state.isCanceling) return
         _uiState.update { it.copy(isCancelDialogOpen = true) }
     }
 
@@ -164,7 +158,7 @@ class OrderDetailViewModel @Inject constructor(
 
     private fun handleCancelError(e: ApiException) {
         when (e.code) {
-            // 그사이 본사가 승인·반려했거나 이미 취소됐다. 키는 버리고 지금 상태를 다시 보여 준다.
+            // 그사이 본사가 승인·거절했거나 이미 취소됐다. 키는 버리고 지금 상태를 다시 보여 준다.
             // 서버는 승인된 발주의 지점 취소를 403으로 거절한다.
             // 화면은 본인 요청에만 취소를 보여 주므로 403도 그사이 승인된 경우로 보고 같은 안내를 띄운다.
             ErrorCode.INVALID_STATUS_TRANSITION, ErrorCode.SALES_ORDER_NOT_FOUND, ErrorCode.FORBIDDEN -> {

@@ -64,7 +64,7 @@ fun NavController.navigateToInventory(detailSku: String? = null) {
 
 /**
  * 다른 화면이 발주 현황을 열면서 고를 탭. 발주 현황 화면 기록의 `savedStateHandle`에 [OrderFilter] 이름을 넣으면
- * 화면 연결(`AllRightNavHost`)이 꺼내 발주 현황에 넘긴다. 예: 홈 "도착 대기" → 진행 중
+ * 화면 연결(`AllRightNavHost`)이 꺼내 발주 현황에 넘긴다. 예: 홈 "입고 대기" → 진행 중
  */
 const val ORDER_LIST_FILTER_KEY = "orderListFilter"
 

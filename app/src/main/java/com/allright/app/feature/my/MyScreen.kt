@@ -142,7 +142,7 @@ internal fun MyContent(
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 20.dp),
                         thickness = 1.dp,
-                        color = AllRightTheme.colors.divider,
+                        color = AllRightTheme.colors.border,
                     )
                     MenuRow(
                         icon = R.drawable.ic_clock,
@@ -299,7 +299,7 @@ private fun RecentWorkCard(state: RecentWorkState, onRetryClick: () -> Unit) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 8.dp),
                                 thickness = 1.dp,
-                                color = AllRightTheme.colors.divider,
+                                color = AllRightTheme.colors.border,
                             )
                         }
                         RecentWorkRow(item = item)

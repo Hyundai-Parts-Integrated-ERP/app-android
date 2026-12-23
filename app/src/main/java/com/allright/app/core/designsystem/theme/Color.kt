@@ -21,7 +21,9 @@ data class AllRightColors(
     val sheet: Color = Color(0xFFF8FAFF),
     val tile: Color = Color(0xFFF2F4F7),
     val secondary: Color = Color(0xFFE9ECF5),
+    /** 목록·메뉴 사이 구분선과 카드 테두리(웹 Table 줄 구분선과 같음) */
     val border: Color = Color(0xFFE5E8EB),
+    /** 체크박스처럼 눌러야 하는 것의 테두리에만 쓴다(웹과 같은 규칙). 구분선은 [border] */
     val divider: Color = Color(0xFFD1D6DB),
 
     val text1: Color = Color(0xFF181F28),

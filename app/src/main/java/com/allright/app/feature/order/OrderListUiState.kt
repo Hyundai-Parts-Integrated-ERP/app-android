@@ -22,8 +22,6 @@ data class OrderListUiState(
     val list: OrderListState = OrderListState.Loading,
     val isRefreshing: Boolean = false,
     val isReloading: Boolean = false,
-    /** false면 서버에 입고 확인 API가 없어 카드의 "입고 확인"을 막는다. */
-    val canReceive: Boolean = true,
 ) {
     /** 검색어나 탭을 바꿨으면 true. 0건일 때 "필터 초기화"를 보여 준다. */
     val isFiltered: Boolean
@@ -31,7 +29,7 @@ data class OrderListUiState(
 }
 
 /**
- * 상태 탭. 서버는 상태를 빼면 취소·반려를 숨겨서 전체도 상태를 모두 채워 보낸다.
+ * 상태 탭. 서버는 상태를 빼면 취소·거절을 숨겨서 전체도 상태를 모두 채워 보낸다.
  * 진행 중은 승인 대기와 입고 대기다.
  */
 enum class OrderFilter(val statuses: Set<SalesOrderStatus>) {
@@ -46,7 +44,7 @@ internal val OrderFilter.label: String
         OrderFilter.ALL -> "전체"
         OrderFilter.ACTIVE -> "진행 중"
         OrderFilter.RECEIVED -> "완료"
-        OrderFilter.CLOSED -> "취소·반려"
+        OrderFilter.CLOSED -> "취소·거절"
     }
 
 /** 탭 건수. 실패해도 목록은 그대로 보여 준다. */

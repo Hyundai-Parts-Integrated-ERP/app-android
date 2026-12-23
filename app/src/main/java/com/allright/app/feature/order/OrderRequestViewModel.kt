@@ -32,7 +32,7 @@ import javax.inject.Inject
 /** 발주 요청 화면에 미리 담을 부품 코드. 화면 경로(`OrderRequestRoute`)의 값 이름과 같아야 한다. 예: 출고의 재고 없음 */
 const val ORDER_REQUEST_SKU_KEY = "sku"
 
-/** 같은 부품·수량으로 다시 요청할 발주 번호. 화면 경로의 값 이름과 같아야 한다. 예: 반려·취소된 발주의 "새로 요청" */
+/** 같은 부품·수량으로 다시 요청할 발주 번호. 화면 경로의 값 이름과 같아야 한다. 예: 거절·취소된 발주의 "새로 요청" */
 const val ORDER_REQUEST_COPY_FROM_KEY = "copyFrom"
 
 /**
@@ -244,7 +244,7 @@ class OrderRequestViewModel @Inject constructor(
         }
     }
 
-    /** 반려·취소된 발주의 부품과 수량을 그대로 담는다. */
+    /** 거절·취소된 발주의 부품과 수량을 그대로 담는다. */
     private fun copyFrom(soNumber: String) {
         viewModelScope.launch {
             try {

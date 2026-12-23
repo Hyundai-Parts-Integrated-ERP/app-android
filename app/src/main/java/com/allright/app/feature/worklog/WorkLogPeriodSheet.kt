@@ -1,7 +1,6 @@
 package com.allright.app.feature.worklog
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,9 +30,8 @@ import com.allright.app.core.designsystem.component.AllRightCalendar
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
 import java.time.LocalDate
-import java.time.format.TextStyle
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
 /**
  * 내 작업 이력 기간 시트. 공용 [AllRightCalendar] 하나에서 시작일과 종료일을 차례로 고른다([pickPeriod]).
@@ -84,14 +82,12 @@ internal fun WorkLogPeriodSheet(
                     PeriodBox(
                         label = "시작일",
                         date = pickedStart,
-                        today = today,
                         isWaiting = false,
                         modifier = Modifier.weight(1f),
                     )
                     PeriodBox(
                         label = "종료일",
                         date = pickedEnd,
-                        today = today,
                         isWaiting = isPickingEnd,
                         modifier = Modifier.weight(1f),
                     )
@@ -143,38 +139,35 @@ internal fun WorkLogPeriodSheet(
     }
 }
 
-/** "시작일 / 12월 1일 (화)" 칸. 종료일을 기다리는 칸([isWaiting])은 파란 테두리다. */
+/**
+ * "시작일 / 2026-12-01" 칸(웹 DatePicker의 채움형). 회색 면에 테두리가 없고,
+ * 날짜를 고르고 있는 칸([isWaiting])은 한 단계 진한 면이다.
+ */
 @Composable
 private fun PeriodBox(
     label: String,
     date: LocalDate?,
-    today: LocalDate,
     isWaiting: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = AllRightTheme.colors
     Column(
         modifier = modifier
-            .background(colors.surface, AllRightShapes.medium)
-            .border(1.dp, if (isWaiting) colors.main else colors.border, AllRightShapes.medium)
+            .background(if (isWaiting) colors.secondary else colors.tile, AllRightShapes.small)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(text = label, style = AllRightTheme.typography.label, color = colors.text3)
+        Text(text = label, style = AllRightTheme.typography.caption, color = colors.text3)
         Text(
-            text = date?.toDayText(today) ?: "-",
-            style = AllRightTheme.typography.bodyBold,
+            text = date?.format(DayFormatter) ?: "-",
+            style = AllRightTheme.typography.bodyMedium,
             color = colors.text1,
         )
     }
 }
 
-/** 예: "12월 1일 (화)". 올해가 아니면 "2025년 12월 1일 (월)"처럼 연도를 붙인다. */
-private fun LocalDate.toDayText(today: LocalDate): String {
-    val weekday = dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.KOREAN)
-    val year = if (year == today.year) "" else "${year}년 "
-    return "$year${monthValue}월 ${dayOfMonth}일 ($weekday)"
-}
+/** 웹과 같은 날짜 표기(예: 2026-12-01, 요일 없이) */
+private val DayFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
 /** 달력을 몇 년 전까지 넘길 수 있는지. 그 전 이력은 지점 업무에서 볼 일이 드물다. */
 private const val EARLIEST_YEARS = 2L

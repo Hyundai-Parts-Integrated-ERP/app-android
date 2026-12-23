@@ -44,10 +44,10 @@ import java.time.LocalDate
 
 /**
  * M-ORDER-DETAIL 발주 상세(화면 정의서 SO-02 지점 조회). 상태에 따라 아래 버튼이 바뀐다.
- * 승인 대기는 "요청 취소", 입고 대기는 "입고 확인", 반려·취소는 "새로 요청", 입고 완료는 버튼이 없다.
+ * 승인 대기는 "요청 취소", 입고 대기는 "입고 확인", 거절·취소는 "새로 요청", 입고 완료는 버튼이 없다.
  *
  * @param onReceiveClick 입고 대기 발주의 도착 확인을 연다.
- * @param onRequestAgainClick 반려·취소된 발주의 부품으로 새 발주 요청을 연다.
+ * @param onRequestAgainClick 거절·취소된 발주의 부품으로 새 발주 요청을 연다.
  * @param onShowMessage 화면 아래 안내(토스트)를 띄운다.
  */
 @Composable
@@ -126,8 +126,6 @@ internal fun OrderDetailContent(
                 if (hasFooter) {
                     FooterButton(
                         detail = state.detail,
-                        supportsCancel = uiState.supportsCancel,
-                        supportsReceive = uiState.supportsReceive,
                         isCanceling = uiState.isCanceling,
                         onCancelClick = onCancelClick,
                         onReceiveClick = onReceiveClick,
@@ -152,7 +150,7 @@ private fun CenterBox(content: @Composable () -> Unit) {
 }
 
 /**
- * 반려·취소 사유 상자. 반려는 사유 이름과 본사 메모, 취소는 취소 사유를 보여 준다.
+ * 거절·취소 사유 상자. 거절은 사유 이름과 본사 메모, 취소는 취소 사유를 보여 준다.
  * 지점이 직접 취소한 발주처럼 사유가 없으면 상자를 두지 않는다.
  */
 @Composable
@@ -168,7 +166,7 @@ private fun ClosedReasonNotice(order: SalesOrder) {
     }
 }
 
-/** 발주 번호·상태와 반려·취소 사유, 요청·승인·도착 희망·입고 정보(피그마 08·09). 이름은 서버에 없어 사번으로 보여 준다. */
+/** 발주 번호·상태와 거절·취소 사유, 요청·승인·도착 희망·입고 정보(피그마 08·09). 이름은 서버에 없어 사번으로 보여 준다. */
 @Composable
 private fun HeaderCard(detail: OrderDetail) {
     val order = detail.order
@@ -198,15 +196,15 @@ private fun HeaderCard(detail: OrderDetail) {
 }
 
 /**
- * 요청 다음 줄(이름, 값). 승인 대기면 "본사 검토 전", 승인됐으면 승인자·승인일, 반려·취소면 처리한 사람·날짜다.
+ * 요청 다음 줄(이름, 값). 승인 대기면 "본사 검토 전", 승인됐으면 승인자·승인일, 거절·취소면 처리한 사람·날짜다.
  * 승인자·승인일을 주지 않는 서버도 있어서 둘 다 없으면 "승인 완료"로 쓴다.
- * 반려·취소는 처리 이력이 없는 예전 발주면 줄을 두지 않는다.
+ * 거절·취소는 처리 이력이 없는 예전 발주면 줄을 두지 않는다.
  */
 internal fun SalesOrder.processRow(): Pair<String, String>? = when (status) {
     SalesOrderStatus.REQUESTED -> "승인" to "본사 검토 전"
     SalesOrderStatus.APPROVED, SalesOrderStatus.RECEIVED ->
         "승인" to whoAndWhen(approvedBy, approvedAt).ifEmpty { "승인 완료" }
-    SalesOrderStatus.REJECTED -> whoAndWhen(rejectedBy, rejectedAt).takeIf { it.isNotEmpty() }?.let { "반려" to it }
+    SalesOrderStatus.REJECTED -> whoAndWhen(rejectedBy, rejectedAt).takeIf { it.isNotEmpty() }?.let { "거절" to it }
     SalesOrderStatus.CANCELED -> whoAndWhen(canceledBy, canceledAt).takeIf { it.isNotEmpty() }?.let { "취소" to it }
 }
 
@@ -279,14 +277,11 @@ private val OrderDetail.hasFooter: Boolean
     }
 
 /**
- * 상태별 아래 버튼. 승인 대기는 "요청 취소", 입고 대기는 "입고 확인", 반려·취소는 "새로 요청"이다.
- * [supportsCancel]·[supportsReceive]가 false면 그 버튼을 막고 아래에 안내를 붙인다.
+ * 상태별 아래 버튼. 승인 대기는 "요청 취소", 입고 대기는 "입고 확인", 거절·취소는 "새로 요청"이다.
  */
 @Composable
 private fun FooterButton(
     detail: OrderDetail,
-    supportsCancel: Boolean,
-    supportsReceive: Boolean,
     isCanceling: Boolean,
     onCancelClick: () -> Unit,
     onReceiveClick: () -> Unit,
@@ -297,20 +292,14 @@ private fun FooterButton(
         .navigationBarsPadding()
         .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 12.dp)
     when (detail.order.status) {
-        SalesOrderStatus.REQUESTED -> Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AllRightButton(
-                text = "요청 취소",
-                onClick = onCancelClick,
-                style = AllRightButtonStyle.Danger,
-                enabled = supportsCancel,
-                isLoading = isCanceling,
-            )
-            if (!supportsCancel) NotReadyCaption(text = MESSAGE_CANCEL_NOT_READY)
-        }
-        SalesOrderStatus.APPROVED -> Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AllRightButton(text = "입고 확인", onClick = onReceiveClick, enabled = supportsReceive)
-            if (!supportsReceive) NotReadyCaption(text = MESSAGE_RECEIVE_NOT_READY)
-        }
+        SalesOrderStatus.REQUESTED -> AllRightButton(
+            text = "요청 취소",
+            onClick = onCancelClick,
+            modifier = modifier,
+            style = AllRightButtonStyle.Danger,
+            isLoading = isCanceling,
+        )
+        SalesOrderStatus.APPROVED -> AllRightButton(text = "입고 확인", onClick = onReceiveClick, modifier = modifier)
         SalesOrderStatus.REJECTED, SalesOrderStatus.CANCELED ->
             AllRightButton(text = "새로 요청", onClick = onRequestAgainClick, modifier = modifier)
         SalesOrderStatus.RECEIVED -> Unit

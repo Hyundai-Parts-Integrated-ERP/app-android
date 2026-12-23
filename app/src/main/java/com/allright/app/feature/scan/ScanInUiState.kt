@@ -48,8 +48,6 @@ data class ScanInUiState(
     val result: SalesOrder? = null,
     val message: String? = null,
     val isOpenedFromOrder: Boolean = false,
-    /** false면 서버에 입고 확인 API가 없어 "도착 확정"을 막고 안내를 붙인다. */
-    val canReceive: Boolean = true,
 ) {
     val lines: List<SalesOrderLine> get() = order?.lines.orEmpty()
 
@@ -67,7 +65,7 @@ data class ScanInUiState(
     val totalReceived: Int get() = lines.sumOf { receivedQuantityOf(it) }
 
     val canSubmit: Boolean
-        get() = order != null && warehouse != null && canReceive && !isSubmitting && lines.none { quantityErrorOf(it) != null }
+        get() = order != null && warehouse != null && !isSubmitting && lines.none { quantityErrorOf(it) != null }
 
     /** 도착 수량·차이 사유·메모를 바꿀 수 있으면 true. 확정 중이거나 첫 확정 내용으로만 다시 확정해야 하면 막는다. */
     val canEdit: Boolean get() = !isSubmitting && !isInputLocked

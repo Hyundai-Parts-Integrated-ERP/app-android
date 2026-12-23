@@ -44,7 +44,10 @@ fun AllRightNavigationBar(
     )
 }
 
-/** 하단 탭 한 칸. 선택되면 채워진 아이콘과 주 색상으로 바뀐다. */
+/**
+ * 하단 탭 한 칸. 선택되면 채워진 아이콘과 주 색상으로 바뀐다.
+ * 누를 때 네모난 칸 전체를 덮는 물결 표시는 쓰지 않는다(웹 하단 메뉴처럼 아이콘·글자 색만 바뀐다).
+ */
 @Composable
 fun RowScope.AllRightNavigationBarItem(
     selected: Boolean,
@@ -60,7 +63,13 @@ fun RowScope.AllRightNavigationBarItem(
         modifier = modifier
             .weight(1f)
             .fillMaxHeight()
-            .selectable(selected = selected, onClick = onClick, role = Role.Tab),
+            .selectable(
+                selected = selected,
+                interactionSource = null,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick,
+            ),
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
