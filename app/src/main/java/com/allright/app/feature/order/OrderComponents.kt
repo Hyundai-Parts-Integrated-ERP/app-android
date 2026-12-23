@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -35,29 +34,29 @@ import java.util.Locale
 
 // 발주 현황·상세·요청이 함께 쓰는 부품과 글자.
 
-/** 상태 이름. 피그마와 같이 거절 대신 "반려"를 쓴다. */
+/** 상태 이름. 웹과 같은 말을 쓴다(반려 대신 "거절"). */
 internal val SalesOrderStatus.label: String
     get() = when (this) {
         SalesOrderStatus.REQUESTED -> "승인 대기"
         SalesOrderStatus.APPROVED -> "입고 대기"
         SalesOrderStatus.RECEIVED -> "입고 완료"
-        SalesOrderStatus.REJECTED -> "반려"
+        SalesOrderStatus.REJECTED -> "거절"
         SalesOrderStatus.CANCELED -> "취소"
     }
 
-/** 상태 배지(피그마 Badge). 승인 대기는 테두리, 입고 대기는 파랑, 반려는 빨강, 나머지는 회색이다. */
+/** 상태 배지. 웹 지점 발주와 같은 색이다: 승인 대기 주황, 입고 대기 파랑, 입고 완료 연두, 거절·취소 코랄. */
 @Composable
 internal fun OrderStatusBadge(status: SalesOrderStatus, modifier: Modifier = Modifier) {
     val style = when (status) {
-        SalesOrderStatus.REQUESTED -> AllRightBadgeStyle.Outline
-        SalesOrderStatus.APPROVED -> AllRightBadgeStyle.Accent
-        SalesOrderStatus.REJECTED -> AllRightBadgeStyle.Danger
-        SalesOrderStatus.RECEIVED, SalesOrderStatus.CANCELED -> AllRightBadgeStyle.Neutral
+        SalesOrderStatus.REQUESTED -> AllRightBadgeStyle.Orange
+        SalesOrderStatus.APPROVED -> AllRightBadgeStyle.Primary
+        SalesOrderStatus.RECEIVED -> AllRightBadgeStyle.Lime
+        SalesOrderStatus.REJECTED, SalesOrderStatus.CANCELED -> AllRightBadgeStyle.Coral
     }
     AllRightBadge(text = status.label, modifier = modifier, style = style)
 }
 
-/** 반려 사유 이름. 웹과 같은 말을 쓴다. */
+/** 거절 사유 이름. 웹과 같은 말을 쓴다. */
 internal val RejectReason.label: String
     get() = when (this) {
         RejectReason.OUT_OF_STOCK -> "재고 부족"
@@ -72,21 +71,6 @@ internal val SalesOrderPriority.label: String
         SalesOrderPriority.NORMAL -> "일반"
         SalesOrderPriority.URGENT -> "긴급"
     }
-
-/** 서버에 API가 없어 막은 버튼 아래 안내. 예: "입고 확인은 서버 준비 후 사용할 수 있습니다" */
-@Composable
-internal fun NotReadyCaption(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        modifier = modifier.fillMaxWidth(),
-        style = AllRightTheme.typography.label,
-        color = AllRightTheme.colors.text3,
-        textAlign = TextAlign.Center,
-    )
-}
-
-internal const val MESSAGE_RECEIVE_NOT_READY = "입고 확인은 서버 준비 후 사용할 수 있습니다"
-internal const val MESSAGE_CANCEL_NOT_READY = "요청 취소는 서버 준비 후 사용할 수 있습니다"
 
 /** 수량과 단위. 서버 발주 응답에는 단위가 없어 비어 있으면 숫자만 쓴다. 예: "10 EA", "10" */
 internal fun quantityText(quantity: Int, unit: String): String =
@@ -108,8 +92,6 @@ private val DateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
  * 발주 카드(피그마 OrderCard). 누르면 상세로 간다.
  * 제목은 첫 줄 부품 이름이고 오른쪽에 총액을 쓴다. 긴급·지연이면 아래 줄 앞에 표를 붙인다.
  * 입고 대기 발주면 아래에 "입고 확인" 버튼을 둔다([onReceiveClick]).
- *
- * @param canReceive false면 서버에 입고 확인 API가 없어 버튼을 막고 아래에 안내를 붙인다.
  */
 @Composable
 internal fun OrderCard(
@@ -117,7 +99,6 @@ internal fun OrderCard(
     onClick: () -> Unit,
     onReceiveClick: () -> Unit,
     modifier: Modifier = Modifier,
-    canReceive: Boolean = true,
 ) {
     val colors = AllRightTheme.colors
     val typography = AllRightTheme.typography
@@ -156,11 +137,12 @@ internal fun OrderCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // 긴급과 지연은 같은 코랄 배지로 맞춘다(웹은 긴급을 글자만 쓰지만 앱은 지연 배지와 모양을 같게).
                 if (order.priority == SalesOrderPriority.URGENT) {
-                    AllRightBadge(text = SalesOrderPriority.URGENT.label, style = AllRightBadgeStyle.Danger)
+                    AllRightBadge(text = SalesOrderPriority.URGENT.label, style = AllRightBadgeStyle.Coral)
                 }
                 if (order.delayed) {
-                    AllRightBadge(text = "지연", style = AllRightBadgeStyle.Warning)
+                    AllRightBadge(text = "지연", style = AllRightBadgeStyle.Coral)
                 }
                 Text(text = order.dateText, style = typography.label, color = colors.text3)
             }
@@ -170,9 +152,7 @@ internal fun OrderCard(
                 text = "입고 확인",
                 onClick = onReceiveClick,
                 style = AllRightButtonStyle.Accent,
-                enabled = canReceive,
             )
-            if (!canReceive) NotReadyCaption(text = MESSAGE_RECEIVE_NOT_READY)
         }
     }
 }
@@ -183,7 +163,7 @@ internal val SalesOrderSummary.title: String
 
 /**
  * 카드 아래 줄. 상태마다 볼 날짜를 고른다.
- * 승인 대기는 요청일·도착 희망일, 입고 대기는 승인일·도착 희망일, 입고 완료는 요청일·입고일, 반려·취소는 요청일만 쓴다.
+ * 승인 대기는 요청일·도착 희망일, 입고 대기는 승인일·도착 희망일, 입고 완료는 요청일·입고일, 거절·취소는 요청일만 쓴다.
  * 승인일·입고일이 비어 있으면 그 자리는 요청일이거나 빈다.
  * 예: "05-23 승인 · 05-26 도착 희망"
  */

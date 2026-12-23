@@ -33,9 +33,6 @@ class RemoteSalesOrderRepository @Inject constructor(
     private val _orderChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val orderChanges: Flow<Unit> = _orderChanges.asSharedFlow()
 
-    override val supportsCancel: Boolean = true
-    override val supportsReceive: Boolean = true
-
     /** 한 부품이 든 입고 대기 발주. 지점에 그런 발주가 한 페이지(최대 100건)를 넘을 일은 없다고 본다. */
     override suspend fun getArrivalWaitingOrders(sku: String): List<SalesOrderSummary> =
         apiCall {

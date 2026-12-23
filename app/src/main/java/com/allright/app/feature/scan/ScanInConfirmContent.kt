@@ -106,13 +106,6 @@ internal fun ScanInConfirmContent(
                 enabled = uiState.canSubmit,
                 isLoading = uiState.isSubmitting,
             )
-            if (!uiState.canReceive) {
-                Text(
-                    text = "도착 확정은 서버 준비 후 사용할 수 있습니다",
-                    style = AllRightTheme.typography.label,
-                    color = AllRightTheme.colors.text3,
-                )
-            }
             if (uiState.isInputLocked) {
                 Text(
                     text = "처음 확정한 내용으로 다시 확정합니다",
@@ -153,13 +146,14 @@ internal fun ScanInConfirmContent(
                 uiState.discrepancyReason?.takeIf { uiState.hasDiscrepancy }?.let {
                     InfoRow(label = "차이 사유", value = it.label)
                 }
-            }
-            if (uiState.uncheckedCount > 0) {
-                Text(
-                    text = "스캔으로 확인하지 않은 부품이 ${uiState.uncheckedCount}종 있습니다. 도착 수량이 맞는지 확인해 주세요.",
-                    style = AllRightTheme.typography.label,
-                    color = AllRightTheme.colors.amber,
-                )
+                // 안내 문장 대신 요약 한 줄로 둔다. 문장은 길어서 단어 중간에서 줄이 바뀌었다.
+                if (uiState.uncheckedCount > 0) {
+                    InfoRow(
+                        label = "스캔 안 한 부품",
+                        value = "${uiState.uncheckedCount}종",
+                        valueColor = AllRightTheme.colors.amber,
+                    )
+                }
             }
         }
     }
@@ -195,7 +189,7 @@ private fun LinesCard(
             )
         }
         uiState.lines.forEachIndexed { index, line ->
-            if (index > 0) HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
+            if (index > 0) HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.border)
             LineRow(
                 line = line,
                 receivedQuantity = uiState.receivedQuantityOf(line),
@@ -284,19 +278,21 @@ private fun ArrivalInfoCard(
         Column {
             InfoRow(label = "수신 창고", value = "${warehouse.name}\n(${warehouse.code})")
             uiState.receivedDate?.let { InfoRow(label = "도착 일자", value = "오늘 (${it.format(DateFormatter)})") }
-            SelectRow(
-                // 수량이 다른 부품이 있을 때만 고를 수 있고, 그때는 필수다.
-                label = if (uiState.hasDiscrepancy) requiredLabel("차이 사유") else AnnotatedString("차이 사유"),
-                selected = uiState.discrepancyReason?.takeIf { uiState.hasDiscrepancy },
-                options = DiscrepancyReason.entries,
-                optionLabel = { it.label },
-                onSelect = onReasonSelect,
-                clickLabel = "차이 사유 고르기",
-                error = uiState.reasonError,
-                enabled = uiState.hasDiscrepancy && uiState.canEdit,
-            )
+            // 수량이 다른 부품이 있을 때만 보이고, 그때는 필수다. 비활성 칸으로 두면 왜 안 눌리는지 알 수 없어 숨긴다.
+            if (uiState.hasDiscrepancy) {
+                SelectRow(
+                    label = requiredLabel("차이 사유"),
+                    selected = uiState.discrepancyReason,
+                    options = DiscrepancyReason.entries,
+                    optionLabel = { it.label },
+                    onSelect = onReasonSelect,
+                    placeholder = "차이 사유 선택",
+                    error = uiState.reasonError,
+                    enabled = uiState.canEdit,
+                )
+            }
         }
-        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
+        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.border)
         AllRightTextField(
             value = uiState.memo,
             onValueChange = onMemoChange,

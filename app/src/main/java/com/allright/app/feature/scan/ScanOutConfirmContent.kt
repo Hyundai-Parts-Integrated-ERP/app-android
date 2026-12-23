@@ -192,12 +192,12 @@ private fun OutboundCard(
                 options = UsageReason.entries,
                 optionLabel = { it.label },
                 onSelect = onReasonSelect,
-                clickLabel = "사용 사유 고르기",
+                placeholder = "사용 사유 선택",
                 error = uiState.reasonError,
                 enabled = uiState.canEdit,
             )
         }
-        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
+        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.border)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             AllRightTextField(
                 value = uiState.workOrderNo,

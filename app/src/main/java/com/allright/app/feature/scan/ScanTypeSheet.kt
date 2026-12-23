@@ -71,7 +71,7 @@ fun ScanTypeSheet(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     ScanTypeCard(
-                        chip = "IN · 도착 확정",
+                        chip = "IN · 입고 확인",
                         title = "입고 스캔",
                         description = "도착한 부품을 확인하고\n내 지점 재고에 추가합니다",
                         selected = selected == ScanType.In,

@@ -30,25 +30,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.allright.app.R
 import com.allright.app.core.designsystem.component.AllRightBackTopBar
-import com.allright.app.core.designsystem.component.AllRightImageTile
 import com.allright.app.core.designsystem.component.AllRightTopBarTextAction
 import com.allright.app.core.designsystem.theme.AllRightShapes
 import com.allright.app.core.designsystem.theme.AllRightTheme
-import com.allright.app.core.designsystem.theme.cardShadow
 import com.allright.app.core.model.NotificationSource
 import com.allright.app.feature.inventory.ListMessage
 import com.allright.app.feature.inventory.LoadingIndicator
@@ -225,7 +224,8 @@ private fun NotificationList(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        // 카드 사이 8dp(웹 알림과 같음)
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         list.groups.forEach { group ->
             item(key = "group/${group.title}") {
@@ -264,77 +264,109 @@ private fun NotificationList(
 }
 
 /**
- * 알림 카드 한 장. 안 읽은 알림은 오른쪽 위에 파란 점을 찍고, 읽은 알림은 그림을 회색으로 바꾸고 글자를 흐리게 쓴다.
- * 본문은 띄어쓰기 단위로 줄을 바꾼다(Android 13 이상. 그 아래에서는 글자 단위로 바뀐다).
+ * 알림 카드 한 장. 웹 알림과 같은 모양이다.
+ * - 카드 바탕: 읽음 회색, 안 읽은 긴급 연빨강, 안 읽음 연파랑
+ * - 왼쪽 흰 원 안에 종류 아이콘(안 읽음 파랑, 읽음 회색, 긴급·수량 차이는 경고)
+ * - 제목 줄: (중요) 제목 · 시각 · 안 읽음 점. 안 읽음은 굵게, 읽음은 흐리게, 긴급은 코랄
+ * - 본문은 세 줄까지, 띄어쓰기 단위로 줄을 바꾼다(Android 13 이상. 그 아래에서는 글자 단위로 바뀐다).
  */
 @Composable
 private fun NotificationCard(item: NotificationItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AllRightTheme.colors
     val typography = AllRightTheme.typography
+    val background = when {
+        item.isRead -> colors.tile
+        item.isUrgent -> colors.dangerTint
+        else -> colors.tint
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .cardShadow()
-            .clip(AllRightShapes.large)
-            .background(colors.surface)
+            .clip(AllRightShapes.medium)
+            .background(background)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AllRightImageTile(
-            image = item.source.image,
-            background = when {
-                item.isRead -> colors.tile
-                item.source == NotificationSource.STOCK || item.source == NotificationSource.UNKNOWN -> colors.amberTint
-                else -> colors.tint
-            },
-            colorFilter = if (item.isRead) GrayFilter else null,
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.title,
-                style = (if (item.isRead) typography.body else typography.bodyBold).copy(lineBreak = PhraseLineBreak),
-                color = if (item.isRead) colors.text2 else colors.text1,
-            )
-            Text(
-                text = item.body,
-                modifier = Modifier.padding(top = 4.dp),
-                style = typography.label.copy(lineBreak = PhraseLineBreak),
-                color = if (item.isRead) colors.text3 else colors.text2,
-            )
-            Text(
-                text = item.metaText,
-                modifier = Modifier.padding(top = 6.dp),
-                style = typography.caption,
-                color = colors.text3,
+        Box(
+            modifier = Modifier
+                .size(ICON_CIRCLE_SIZE)
+                .background(colors.surface, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(item.icon.drawable(item.isRead)),
+                contentDescription = null,
+                modifier = Modifier.size(ICON_SIZE),
             )
         }
-        if (!item.isRead) {
-            Box(
-                modifier = Modifier
-                    .padding(top = 7.dp)
-                    .size(8.dp)
-                    .background(colors.main, CircleShape)
-                    .clearAndSetSemantics { contentDescription = "안 읽음" },
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    item.priorityLabel?.let { label ->
+                        Text(text = label, style = typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.coral)
+                    }
+                    Text(
+                        text = item.title,
+                        // 색으로만 알리지 않게, 긴급은 화면 읽기 프로그램에 "긴급"을 함께 읽힌다(웹과 같음).
+                        modifier = if (item.isUrgent) {
+                            Modifier.semantics { contentDescription = "긴급 ${item.title}" }
+                        } else {
+                            Modifier
+                        },
+                        style = typography.labelMedium.copy(fontWeight = if (item.isRead) FontWeight.Medium else FontWeight.Bold),
+                        color = when {
+                            item.isUrgent -> colors.coral
+                            item.isRead -> colors.text2
+                            else -> colors.text1
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(text = item.metaText, style = typography.caption, color = colors.text3)
+                if (!item.isRead) {
+                    Box(
+                        modifier = Modifier
+                            .size(UNREAD_DOT_SIZE)
+                            .background(colors.main, CircleShape)
+                            .clearAndSetSemantics { contentDescription = "안 읽음" },
+                    )
+                }
+            }
+            Text(
+                text = item.body,
+                style = typography.label.copy(lineBreak = PhraseLineBreak),
+                color = if (item.isRead) colors.text3 else colors.text2,
+                maxLines = BODY_MAX_LINES,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
-/** 종류별 그림. 발주는 트럭, 재고는 상자, 앱이 모르는 종류는 종이다. */
-@get:DrawableRes
-private val NotificationSource.image: Int
-    get() = when (this) {
-        NotificationSource.SALES_ORDER, NotificationSource.PURCHASE_ORDER -> R.drawable.ic_truck
-        NotificationSource.STOCK -> R.drawable.ic_box
-        NotificationSource.UNKNOWN -> R.drawable.ic_notice
-    }
+/** 아이콘 그림. 안 읽음은 파랑(경고는 코랄), 읽음은 회색이다. 모르는 종류는 종 하나만 쓴다. */
+@DrawableRes
+private fun NotificationIcon.drawable(isRead: Boolean): Int = when (this) {
+    NotificationIcon.CLIPBOARD -> if (isRead) R.drawable.ic_clipboard_gray else R.drawable.ic_clipboard_blue
+    NotificationIcon.BOX -> if (isRead) R.drawable.ic_box_gray else R.drawable.ic_box_blue
+    NotificationIcon.CART -> if (isRead) R.drawable.ic_cart_gray else R.drawable.ic_cart_blue
+    NotificationIcon.WARNING -> if (isRead) R.drawable.ic_warning_gray else R.drawable.ic_warning_coral
+    NotificationIcon.NOTICE -> R.drawable.ic_notice
+}
+
+private val ICON_CIRCLE_SIZE = 36.dp
+private val ICON_SIZE = 24.dp
+private val UNREAD_DOT_SIZE = 6.dp
+
+/** 본문은 세 줄까지(웹과 같음). 문장마다 줄을 나눠 두 문장이 한 줄씩 넘쳐도 보이게 한다. */
+private const val BODY_MAX_LINES = 3
 
 /** 한국어를 음절이 아닌 띄어쓰기 단위로 줄바꿈한다(Android 13 이상). */
 private val PhraseLineBreak = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)
-
-/** 읽은 알림의 그림을 회색으로 바꾼다. */
-private val GrayFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
 private const val LOAD_MORE_THRESHOLD = 3
 
@@ -342,7 +374,7 @@ private val PreviewGroups = listOf(
     NotificationGroup(
         title = "오늘",
         items = listOf(
-            NotificationItem(6, NotificationSource.STOCK, "재고 부족", "배터리 12V 60Ah\n현재 5 EA · 안전재고 8 EA", "재고 · 09:20", false, NotificationDestination.Stock("BAT-12V-60")),
+            NotificationItem(6, NotificationSource.STOCK, "재고 부족", "배터리 12V 60Ah\n현재 5 EA · 안전재고 8 EA", "재고 · 09:20", false, NotificationDestination.Stock("BAT-12V-60"), icon = NotificationIcon.WARNING, isUrgent = true),
         ),
     ),
     NotificationGroup(
@@ -356,6 +388,8 @@ private val PreviewGroups = listOf(
                 "발주 · 16:40",
                 false,
                 NotificationDestination.Order("SO-2026-0003"),
+                icon = NotificationIcon.CLIPBOARD,
+                priorityLabel = "중요",
             ),
         ),
     ),
@@ -370,6 +404,7 @@ private val PreviewGroups = listOf(
                 "발주 · 12월 14일",
                 true,
                 NotificationDestination.Order("SO-2026-0002"),
+                icon = NotificationIcon.CLIPBOARD,
             ),
         ),
     ),

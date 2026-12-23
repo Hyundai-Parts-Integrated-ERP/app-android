@@ -2,7 +2,9 @@ package com.allright.app.feature.notification
 
 import androidx.compose.runtime.Immutable
 import com.allright.app.core.model.Notification
+import com.allright.app.core.model.NotificationPriority
 import com.allright.app.core.model.NotificationSource
+import com.allright.app.core.model.NotificationType
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -68,7 +70,49 @@ data class NotificationItem(
     val isRead: Boolean,
     /** 누르면 갈 화면. null이면 읽음 처리만 한다. */
     val destination: NotificationDestination?,
+    /** 종류 아이콘. 안 읽음은 파랑, 읽음은 회색으로 그린다. */
+    val icon: NotificationIcon = NotificationIcon.NOTICE,
+    /** 긴급. 안 읽었으면 연빨강 카드, 읽어도 제목은 코랄 */
+    val isUrgent: Boolean = false,
+    /** 제목 앞 코랄 글자. 중요(HIGH)면 "중요", 아니면 null */
+    val priorityLabel: String? = null,
 )
+
+/** 알림 카드 아이콘. 웹 알림(`notification.ts`)과 같은 쌍이다. */
+enum class NotificationIcon {
+    /** 지점 발주(웹 사이드바 "발주 내역"과 같은 클립보드) */
+    CLIPBOARD,
+
+    /** 재고 부족 */
+    BOX,
+
+    /** 구매 주문 */
+    CART,
+
+    /** 긴급·수량 차이 입고처럼 확인이 필요한 알림 */
+    WARNING,
+
+    /** 앱이 모르는 종류 */
+    NOTICE,
+}
+
+/**
+ * 웹과 같은 규칙: 긴급이거나 수량 차이 입고면 종류와 상관없이 경고, 나머지는 종류별 아이콘.
+ * 종류를 모르는 이전 알림은 출처([NotificationSource])로 고른다.
+ */
+internal val Notification.icon: NotificationIcon
+    get() = when {
+        priority == NotificationPriority.URGENT || type == NotificationType.SO_RECEIVED_WITH_DISCREPANCY -> NotificationIcon.WARNING
+        type == NotificationType.SO_SHIPPED || type == NotificationType.SO_REQUESTED -> NotificationIcon.CLIPBOARD
+        type == NotificationType.STOCK_LOW -> NotificationIcon.BOX
+        type == NotificationType.PO_APPROVED -> NotificationIcon.CART
+        else -> when (source) {
+            NotificationSource.SALES_ORDER -> NotificationIcon.CLIPBOARD
+            NotificationSource.STOCK -> NotificationIcon.BOX
+            NotificationSource.PURCHASE_ORDER -> NotificationIcon.CART
+            NotificationSource.UNKNOWN -> NotificationIcon.NOTICE
+        }
+    }
 
 /** 알림을 눌렀을 때 갈 화면. */
 sealed interface NotificationDestination {
@@ -132,8 +176,13 @@ private fun Notification.toItem(group: DayGroup, today: LocalDate, zone: ZoneId)
         metaText = "${source.label} · $whenText",
         isRead = isRead,
         destination = destination,
+        icon = icon,
+        isUrgent = priority == NotificationPriority.URGENT,
+        priorityLabel = if (priority == NotificationPriority.HIGH) PRIORITY_HIGH_LABEL else null,
     )
 }
+
+private const val PRIORITY_HIGH_LABEL = "중요"
 
 /** 구매 발주는 본사 업무라 앱에 화면이 없고, 모르는 종류도 갈 곳이 없다. */
 private val Notification.destination: NotificationDestination?

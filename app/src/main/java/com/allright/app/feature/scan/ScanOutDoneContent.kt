@@ -28,7 +28,7 @@ internal fun ScanOutDoneContent(
     ) {
         Text(text = result.movement.itemName, style = AllRightTheme.typography.section, color = AllRightTheme.colors.text1)
         Text(text = result.movement.sku, style = AllRightTheme.typography.label, color = AllRightTheme.colors.text3)
-        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
+        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.border)
         InfoRow(label = "출고 수량", value = "${result.movement.quantity} $unit", valueColor = AllRightTheme.colors.main)
         InfoRow(label = "내 지점 현재고", value = "${result.stock.currentQuantity} $unit")
         InfoRow(label = "사용 사유", value = uiState.reason?.label.orEmpty())

@@ -73,7 +73,7 @@ internal fun NotificationBell(count: Int, onClick: () -> Unit) {
 
 private const val MAX_BADGE_COUNT = 99
 
-/** 인사와 도착 대기 건수. 건수 줄을 누르면 발주 현황으로 간다. */
+/** 인사와 입고 대기 건수. 건수 줄을 누르면 발주 현황으로 간다. */
 @Composable
 internal fun TodayCard(
     userName: String,
@@ -123,7 +123,7 @@ internal fun TodayCard(
                 modifier = Modifier.size(width = 64.dp, height = 32.dp),
             )
         }
-        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
+        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.border)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -132,7 +132,7 @@ internal fun TodayCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "도착 대기",
+                text = "입고 대기",
                 modifier = Modifier.weight(1f),
                 style = AllRightTheme.typography.body,
                 color = AllRightTheme.colors.text2,
@@ -299,7 +299,7 @@ internal fun RecentActivityCard(
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 8.dp),
                                 thickness = 1.dp,
-                                color = AllRightTheme.colors.divider,
+                                color = AllRightTheme.colors.border,
                             )
                         }
                         RecentActivityRow(activity = activity)

@@ -16,12 +16,6 @@ import kotlinx.coroutines.flow.Flow
  */
 interface SalesOrderRepository {
 
-    /** 요청 취소를 할 수 있으면 true. false면 화면이 "요청 취소"를 막는다. */
-    val supportsCancel: Boolean
-
-    /** 도착 입고 확인을 할 수 있으면 true. 서버에 아직 API가 없어 false면 화면이 "입고 확인"·"도착 확정"을 막는다. */
-    val supportsReceive: Boolean
-
     /** 이 앱에서 발주를 바꾸면(요청, 취소, 도착 확정) 한 번씩 알린다. 발주 목록·상세가 다시 불러올 때 쓴다. */
     val orderChanges: Flow<Unit>
 
