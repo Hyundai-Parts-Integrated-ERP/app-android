@@ -1,7 +1,9 @@
 package com.allright.app.feature.notification
 
 import com.allright.app.core.model.Notification
+import com.allright.app.core.model.NotificationPriority
 import com.allright.app.core.model.NotificationSource
+import com.allright.app.core.model.NotificationType
 import com.allright.app.core.model.Page
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
@@ -15,6 +17,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -280,6 +283,59 @@ class NotificationViewModelTest {
         assertEquals(NotificationDestination.Stock("BAT-12V-60"), destinations[3])
         assertEquals("부품 코드가 없는 이전 알림은 재고 탭만", NotificationDestination.Stock(null), destinations[1])
         assertEquals("구매 발주는 앱에 화면이 없다", null, destinations[2])
+    }
+
+    @Test
+    fun `아이콘은 웹처럼 종류로 고르고 긴급과 수량 차이 입고는 경고로 바꾼다`() = runTest {
+        repository.pages += page(
+            0,
+            totalPages = 1,
+            shipped(6, "2026-12-17T10:00+09:00").copy(type = NotificationType.SO_SHIPPED),
+            stockLow(5, "2026-12-17T09:00+09:00").copy(type = NotificationType.STOCK_LOW),
+            shipped(4, "2026-12-17T08:00+09:00").copy(type = NotificationType.SO_RECEIVED_WITH_DISCREPANCY),
+            stockLow(3, "2026-12-17T07:00+09:00").copy(type = NotificationType.STOCK_LOW, priority = NotificationPriority.URGENT),
+            shipped(2, "2026-12-17T06:00+09:00").copy(source = NotificationSource.PURCHASE_ORDER, type = NotificationType.PO_APPROVED),
+            shipped(1, "2026-12-17T05:00+09:00").copy(source = NotificationSource.UNKNOWN),
+        )
+        createViewModel()
+
+        val icons = list.groups.single().items.associate { it.id to it.icon }
+        assertEquals(NotificationIcon.CLIPBOARD, icons[6])
+        assertEquals(NotificationIcon.BOX, icons[5])
+        assertEquals(NotificationIcon.WARNING, icons[4])
+        assertEquals("긴급은 종류와 상관없이 경고", NotificationIcon.WARNING, icons[3])
+        assertEquals(NotificationIcon.CART, icons[2])
+        assertEquals("종류를 모르면 출처로, 출처도 모르면 종", NotificationIcon.NOTICE, icons[1])
+    }
+
+    @Test
+    fun `종류가 없는 이전 알림은 출처로 아이콘을 고른다`() = runTest {
+        repository.pages += page(0, totalPages = 1, shipped(2, "2026-12-17T10:00+09:00"), stockLow(1, "2026-12-17T09:00+09:00"))
+        createViewModel()
+
+        val icons = list.groups.single().items.associate { it.id to it.icon }
+        assertEquals(NotificationIcon.CLIPBOARD, icons[2])
+        assertEquals(NotificationIcon.BOX, icons[1])
+    }
+
+    @Test
+    fun `긴급은 긴급 표시를, 중요는 제목 앞 중요 글자를 단다`() = runTest {
+        repository.pages += page(
+            0,
+            totalPages = 1,
+            shipped(3, "2026-12-17T10:00+09:00").copy(priority = NotificationPriority.URGENT),
+            shipped(2, "2026-12-17T09:00+09:00").copy(priority = NotificationPriority.HIGH),
+            shipped(1, "2026-12-17T08:00+09:00"),
+        )
+        createViewModel()
+
+        val items = list.groups.single().items.associateBy { it.id }
+        assertTrue(items.getValue(3).isUrgent)
+        assertNull(items.getValue(3).priorityLabel)
+        assertFalse(items.getValue(2).isUrgent)
+        assertEquals("중요", items.getValue(2).priorityLabel)
+        assertFalse(items.getValue(1).isUrgent)
+        assertNull(items.getValue(1).priorityLabel)
     }
 
     private class MutableClock(var now: Instant, private val zone: ZoneId) : Clock() {

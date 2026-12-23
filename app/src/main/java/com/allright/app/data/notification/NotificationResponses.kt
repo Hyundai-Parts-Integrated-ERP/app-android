@@ -1,19 +1,23 @@
 package com.allright.app.data.notification
 
 import com.allright.app.core.model.Notification
+import com.allright.app.core.model.NotificationPriority
 import com.allright.app.core.model.NotificationSource
+import com.allright.app.core.model.NotificationType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 
 /**
- * 알림 목록의 한 건. 앱이 쓰는 값만 받는다(종류·우선순위·채널·읽은 시각은 쓰지 않는다).
- * [sourceType]은 서버에 값이 늘어도 읽을 수 있게 글자로 받아 [toModel]에서 바꾼다.
+ * 알림 목록의 한 건. 앱이 쓰는 값만 받는다(채널·읽은 시각은 쓰지 않는다).
+ * [type]·[priority]·[sourceType]은 서버에 값이 늘어도 읽을 수 있게 글자로 받아 [toModel]에서 바꾼다.
  */
 @Serializable
 data class NotificationResponse(
     val id: Long,
+    val type: String? = null,
+    val priority: String? = null,
     val title: String,
     val body: String,
     val sourceType: String,
@@ -30,7 +34,15 @@ fun NotificationResponse.toModel() = Notification(
     sourceNo = sourceNo?.takeIf { it.isNotBlank() },
     isRead = read,
     createdAt = parseTime(createdAt),
+    type = type.toNotificationType(),
+    priority = priority.toNotificationPriority(),
 )
+
+private fun String?.toNotificationType(): NotificationType =
+    NotificationType.entries.firstOrNull { it.name == this && it != NotificationType.UNKNOWN } ?: NotificationType.UNKNOWN
+
+private fun String?.toNotificationPriority(): NotificationPriority =
+    NotificationPriority.entries.firstOrNull { it.name == this } ?: NotificationPriority.NORMAL
 
 private fun String.toNotificationSource(): NotificationSource = when (this) {
     "SALES_ORDER" -> NotificationSource.SALES_ORDER

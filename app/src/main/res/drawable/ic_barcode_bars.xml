@@ -1,40 +1,33 @@
-<!-- 스캔 화면의 바코드 그림(피그마 "18 출고 스캔"의 Barcode, 56×48). 색은 쓰는 곳에서 tint로 준다. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="56dp"
-    android:height="48dp"
+    android:height="56dp"
     android:viewportWidth="56"
-    android:viewportHeight="48">
+    android:viewportHeight="56">
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M0,0H3V48H0Z" />
+        android:pathData="M8.75 14.0H10.25A0.75 0.75 0 0 1 11.0 14.75V41.25A0.75 0.75 0 0 1 10.25 42.0H8.75A0.75 0.75 0 0 1 8.0 41.25V14.75A0.75 0.75 0 0 1 8.75 14.0Z"
+        android:fillColor="#000000" />
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M6,0H7V48H6Z" />
+        android:pathData="M14.25 14.0H14.25A0.75 0.75 0 0 1 15.0 14.75V41.25A0.75 0.75 0 0 1 14.25 42.0H14.25A0.75 0.75 0 0 1 13.5 41.25V14.75A0.75 0.75 0 0 1 14.25 14.0Z"
+        android:fillColor="#000000" />
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M10,0H14V48H10Z" />
+        android:pathData="M18.25 14.0H20.75A0.75 0.75 0 0 1 21.5 14.75V41.25A0.75 0.75 0 0 1 20.75 42.0H18.25A0.75 0.75 0 0 1 17.5 41.25V14.75A0.75 0.75 0 0 1 18.25 14.0Z"
+        android:fillColor="#000000" />
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M17,0H19V48H17Z" />
+        android:pathData="M24.75 14.0H24.75A0.75 0.75 0 0 1 25.5 14.75V41.25A0.75 0.75 0 0 1 24.75 42.0H24.75A0.75 0.75 0 0 1 24.0 41.25V14.75A0.75 0.75 0 0 1 24.75 14.0Z"
+        android:fillColor="#000000" />
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M22,0H23V48H22Z" />
+        android:pathData="M28.75 14.0H30.25A0.75 0.75 0 0 1 31.0 14.75V41.25A0.75 0.75 0 0 1 30.25 42.0H28.75A0.75 0.75 0 0 1 28.0 41.25V14.75A0.75 0.75 0 0 1 28.75 14.0Z"
+        android:fillColor="#000000" />
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M26,0H29V48H26Z" />
+        android:pathData="M34.25 14.0H34.25A0.75 0.75 0 0 1 35.0 14.75V41.25A0.75 0.75 0 0 1 34.25 42.0H34.25A0.75 0.75 0 0 1 33.5 41.25V14.75A0.75 0.75 0 0 1 34.25 14.0Z"
+        android:fillColor="#000000" />
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M32,0H34V48H32Z" />
+        android:pathData="M38.25 14.0H41.25A0.75 0.75 0 0 1 42.0 14.75V41.25A0.75 0.75 0 0 1 41.25 42.0H38.25A0.75 0.75 0 0 1 37.5 41.25V14.75A0.75 0.75 0 0 1 38.25 14.0Z"
+        android:fillColor="#000000" />
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M37,0H41V48H37Z" />
+        android:pathData="M45.25 14.0H45.25A0.75 0.75 0 0 1 46.0 14.75V41.25A0.75 0.75 0 0 1 45.25 42.0H45.25A0.75 0.75 0 0 1 44.5 41.25V14.75A0.75 0.75 0 0 1 45.25 14.0Z"
+        android:fillColor="#000000" />
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M44,0H45V48H44Z" />
-    <path
-        android:fillColor="#FF000000"
-        android:pathData="M48,0H50V48H48Z" />
-    <path
-        android:fillColor="#FF000000"
-        android:pathData="M53,0H56V48H53Z" />
+        android:pathData="M48.75 14.0H48.75A0.75 0.75 0 0 1 49.5 14.75V41.25A0.75 0.75 0 0 1 48.75 42.0H48.75A0.75 0.75 0 0 1 48.0 41.25V14.75A0.75 0.75 0 0 1 48.75 14.0Z"
+        android:fillColor="#000000" />
 </vector>

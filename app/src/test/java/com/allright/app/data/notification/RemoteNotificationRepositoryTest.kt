@@ -1,6 +1,8 @@
 package com.allright.app.data.notification
 
+import com.allright.app.core.model.NotificationPriority
 import com.allright.app.core.model.NotificationSource
+import com.allright.app.core.model.NotificationType
 import com.allright.app.core.network.ApiException
 import com.allright.app.core.network.ErrorCode
 import com.allright.app.core.network.NetworkModule
@@ -84,6 +86,11 @@ class RemoteNotificationRepositoryTest {
         assertNull(stock.sourceNo)
         assertTrue(stock.isRead)
         assertEquals(NotificationSource.UNKNOWN, unknown.source)
+        assertEquals(NotificationType.SO_SHIPPED, shipped.type)
+        assertEquals(NotificationPriority.HIGH, shipped.priority)
+        assertEquals(NotificationType.STOCK_LOW, stock.type)
+        assertEquals("모르는 종류와 빠진 중요도도 목록이 깨지지 않는다", NotificationType.UNKNOWN, unknown.type)
+        assertEquals(NotificationPriority.NORMAL, unknown.priority)
     }
 
     @Test
