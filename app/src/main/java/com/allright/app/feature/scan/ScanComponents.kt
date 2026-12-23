@@ -2,15 +2,21 @@ package com.allright.app.feature.scan
 
 import android.app.Activity
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -58,6 +65,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -65,6 +74,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -355,8 +365,12 @@ private fun StepButton(
 }
 
 /**
- * 왼쪽은 이름, 오른쪽은 테두리가 있는 선택 칸인 한 줄. 선택 칸을 누르면 그 아래에 [options] 목록이 열린다.
- * [enabled]가 false면 회색으로 보이고 눌리지 않는다.
+ * 이름 아래에 가로 전체 폭의 선택 칸(웹 Select의 채움형). 선택 칸을 누르면 그 아래에 같은 폭으로 [options] 목록이 열린다.
+ * - 닫혀 있을 때 회색 면 `tile`, 열렸을 때 한 단계 진한 `secondary`, 테두리는 오류일 때만 빨강
+ * - 열리면 화살표가 위로 뒤집힌다
+ * - [enabled]가 false면 글자가 흐려지고 눌리지 않는다
+ *
+ * @param placeholder 고르기 전 안내. 무엇을 고르는지 이름을 붙인다. 예: "사용 사유 선택"
  */
 @Composable
 internal fun <T> SelectRow(
@@ -365,83 +379,120 @@ internal fun <T> SelectRow(
     options: List<T>,
     optionLabel: (T) -> String,
     onSelect: (T) -> Unit,
-    clickLabel: String,
+    placeholder: String,
     modifier: Modifier = Modifier,
     error: String? = null,
     enabled: Boolean = true,
 ) {
+    val colors = AllRightTheme.colors
+    val typography = AllRightTheme.typography
     var expanded by remember { mutableStateOf(false) }
-    val borderColor = when {
-        !enabled -> AllRightTheme.colors.border
-        error != null -> AllRightTheme.colors.red
-        expanded -> AllRightTheme.colors.main
-        else -> AllRightTheme.colors.border
-    }
+    // 펼친 목록을 선택 칸과 같은 폭으로 맞추려고 선택 칸 폭을 잰다.
+    var boxWidthPx by remember { mutableIntStateOf(0) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = ARROW_ROTATION_MILLIS),
+        label = "selectArrow",
+    )
     Column(
         modifier = modifier.padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                modifier = Modifier.weight(1f),
-                style = AllRightTheme.typography.body,
-                color = AllRightTheme.colors.text3,
-            )
-            Box {
-                Row(
+        Text(text = label, style = typography.bodyBold, color = colors.text1)
+        Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(SELECT_BOX_HEIGHT)
+                    .onSizeChanged { boxWidthPx = it.width }
+                    .clip(AllRightShapes.small)
+                    .background(if (expanded) colors.secondary else colors.tile)
+                    .then(if (error != null) Modifier.border(1.dp, colors.red, AllRightShapes.small) else Modifier)
+                    .clickable(enabled = enabled, onClickLabel = placeholder, role = Role.DropdownList) { expanded = true }
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = selected?.let(optionLabel) ?: placeholder,
+                    modifier = Modifier.weight(1f),
+                    style = typography.body,
+                    color = when {
+                        !enabled -> colors.textDisabled
+                        selected == null -> colors.text3
+                        else -> colors.text1
+                    },
+                )
+                Icon(
+                    painter = painterResource(R.drawable.ic_down),
+                    contentDescription = null,
                     modifier = Modifier
-                        .width(SELECT_BOX_WIDTH)
-                        .clip(AllRightShapes.medium)
-                        .background(if (enabled) AllRightTheme.colors.surface else AllRightTheme.colors.tile)
-                        .border(1.dp, borderColor, AllRightShapes.medium)
-                        .clickable(enabled = enabled, onClickLabel = clickLabel, role = Role.DropdownList) { expanded = true }
-                        .padding(start = 12.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = selected?.let(optionLabel) ?: "선택",
-                        modifier = Modifier.weight(1f),
-                        style = AllRightTheme.typography.bodyBold,
-                        color = if (selected == null || !enabled) AllRightTheme.colors.text3 else AllRightTheme.colors.text1,
+                        .size(20.dp)
+                        .rotate(arrowRotation),
+                    tint = if (enabled) colors.text3 else colors.textDisabled,
+                )
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier
+                    .width(with(LocalDensity.current) { boxWidthPx.toDp() })
+                    .heightIn(max = MENU_MAX_HEIGHT),
+                shape = AllRightShapes.small,
+                containerColor = colors.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = 8.dp,
+                border = BorderStroke(1.dp, colors.border),
+            ) {
+                options.forEach { option ->
+                    SelectOption(
+                        text = optionLabel(option),
+                        isSelected = option == selected,
+                        onClick = {
+                            onSelect(option)
+                            expanded = false
+                        },
                     )
-                    Icon(
-                        painter = painterResource(R.drawable.ic_down),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = if (enabled) AllRightTheme.colors.text3 else AllRightTheme.colors.textDisabled,
-                    )
-                }
-                DropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                    modifier = Modifier.width(SELECT_BOX_WIDTH),
-                    containerColor = AllRightTheme.colors.surface,
-                ) {
-                    options.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(text = optionLabel(option), style = AllRightTheme.typography.body) },
-                            onClick = {
-                                onSelect(option)
-                                expanded = false
-                            },
-                        )
-                    }
                 }
             }
         }
         if (error != null) {
-            Text(text = error, style = AllRightTheme.typography.label, color = AllRightTheme.colors.red)
+            Text(text = error, style = typography.label, color = colors.red)
         }
     }
 }
 
-/** 선택 칸과 목록의 폭. 가장 긴 항목("배송 누락")과 화살표가 한 줄에 들어가는 크기. Material 3 메뉴의 최소 폭과 같다. */
-private val SELECT_BOX_WIDTH = 112.dp
+/** 펼친 목록의 한 항목(웹 Select item). 고른 항목은 굵은 파랑, 누르고 있는 동안은 연한 파랑 바탕이다. */
+@Composable
+private fun SelectOption(text: String, isSelected: Boolean, onClick: () -> Unit) {
+    val colors = AllRightTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = text,
+                style = AllRightTheme.typography.body.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal),
+                color = if (isSelected) colors.main else colors.text2,
+            )
+        },
+        onClick = onClick,
+        modifier = Modifier
+            .height(SELECT_BOX_HEIGHT)
+            .background(if (isPressed) colors.tint else Color.Transparent),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        interactionSource = interactionSource,
+    )
+}
+
+/** 선택 칸과 목록 항목의 높이(웹 Select와 같음) */
+private val SELECT_BOX_HEIGHT = 40.dp
+
+/** 펼친 목록의 최대 높이. 넘치면 목록 안에서 스크롤한다. */
+private val MENU_MAX_HEIGHT = 280.dp
+
+/** 화살표가 뒤집히는 시간(웹 chevron과 같음) */
+private const val ARROW_ROTATION_MILLIS = 150
 
 /** 어두운 화면에서 상태 표시줄 아이콘을 밝게 바꾸고, 화면을 떠나면 되돌린다. */
 @Composable

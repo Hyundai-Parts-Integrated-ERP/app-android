@@ -192,7 +192,7 @@ private fun OutboundCard(
                 options = UsageReason.entries,
                 optionLabel = { it.label },
                 onSelect = onReasonSelect,
-                clickLabel = "사용 사유 고르기",
+                placeholder = "사용 사유 선택",
                 error = uiState.reasonError,
                 enabled = uiState.canEdit,
             )

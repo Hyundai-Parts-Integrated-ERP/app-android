@@ -291,7 +291,7 @@ private fun ArrivalInfoCard(
                 options = DiscrepancyReason.entries,
                 optionLabel = { it.label },
                 onSelect = onReasonSelect,
-                clickLabel = "차이 사유 고르기",
+                placeholder = "차이 사유 선택",
                 error = uiState.reasonError,
                 enabled = uiState.hasDiscrepancy && uiState.canEdit,
             )
