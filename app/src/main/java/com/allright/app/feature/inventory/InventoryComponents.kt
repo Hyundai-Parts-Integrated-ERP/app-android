@@ -31,7 +31,7 @@ import com.allright.app.core.model.StockStatus
 
 // 재고 목록과 부품 상세 시트가 함께 쓰는 부품.
 
-/** 상태 배지. 사용 중지 부품은 상태 대신 "비활성"을 보여 준다. */
+/** 상태 배지(웹 재고와 같은 색: 부족 주황, 없음 코랄, 정상 연두). 사용 중지 부품은 상태 대신 "비활성"을 보여 준다. */
 @Composable
 internal fun StockStatusBadge(status: StockStatus, itemActive: Boolean, modifier: Modifier = Modifier) {
     if (!itemActive) {
@@ -39,9 +39,9 @@ internal fun StockStatusBadge(status: StockStatus, itemActive: Boolean, modifier
         return
     }
     when (status) {
-        StockStatus.LOW -> AllRightBadge(text = "부족", modifier = modifier, style = AllRightBadgeStyle.Accent)
-        StockStatus.OUT -> AllRightBadge(text = "없음", modifier = modifier, style = AllRightBadgeStyle.Danger)
-        StockStatus.NORMAL -> AllRightBadge(text = "정상", modifier = modifier, style = AllRightBadgeStyle.Neutral)
+        StockStatus.LOW -> AllRightBadge(text = "부족", modifier = modifier, style = AllRightBadgeStyle.Orange)
+        StockStatus.OUT -> AllRightBadge(text = "없음", modifier = modifier, style = AllRightBadgeStyle.Coral)
+        StockStatus.NORMAL -> AllRightBadge(text = "정상", modifier = modifier, style = AllRightBadgeStyle.Lime)
     }
 }
 

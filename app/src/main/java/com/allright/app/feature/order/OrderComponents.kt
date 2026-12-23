@@ -45,14 +45,14 @@ internal val SalesOrderStatus.label: String
         SalesOrderStatus.CANCELED -> "취소"
     }
 
-/** 상태 배지(피그마 Badge). 승인 대기는 테두리, 입고 대기는 파랑, 반려는 빨강, 나머지는 회색이다. */
+/** 상태 배지. 웹 지점 발주와 같은 색이다: 승인 대기 주황, 입고 대기 파랑, 입고 완료 연두, 반려·취소 코랄. */
 @Composable
 internal fun OrderStatusBadge(status: SalesOrderStatus, modifier: Modifier = Modifier) {
     val style = when (status) {
-        SalesOrderStatus.REQUESTED -> AllRightBadgeStyle.Outline
-        SalesOrderStatus.APPROVED -> AllRightBadgeStyle.Accent
-        SalesOrderStatus.REJECTED -> AllRightBadgeStyle.Danger
-        SalesOrderStatus.RECEIVED, SalesOrderStatus.CANCELED -> AllRightBadgeStyle.Neutral
+        SalesOrderStatus.REQUESTED -> AllRightBadgeStyle.Orange
+        SalesOrderStatus.APPROVED -> AllRightBadgeStyle.Primary
+        SalesOrderStatus.RECEIVED -> AllRightBadgeStyle.Lime
+        SalesOrderStatus.REJECTED, SalesOrderStatus.CANCELED -> AllRightBadgeStyle.Coral
     }
     AllRightBadge(text = status.label, modifier = modifier, style = style)
 }
@@ -156,11 +156,12 @@ internal fun OrderCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // 긴급과 지연은 같은 코랄 배지로 맞춘다(웹은 긴급을 글자만 쓰지만 앱은 지연 배지와 모양을 같게).
                 if (order.priority == SalesOrderPriority.URGENT) {
-                    AllRightBadge(text = SalesOrderPriority.URGENT.label, style = AllRightBadgeStyle.Danger)
+                    AllRightBadge(text = SalesOrderPriority.URGENT.label, style = AllRightBadgeStyle.Coral)
                 }
                 if (order.delayed) {
-                    AllRightBadge(text = "지연", style = AllRightBadgeStyle.Warning)
+                    AllRightBadge(text = "지연", style = AllRightBadgeStyle.Coral)
                 }
                 Text(text = order.dateText, style = typography.label, color = colors.text3)
             }
