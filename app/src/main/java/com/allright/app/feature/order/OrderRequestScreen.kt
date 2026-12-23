@@ -366,9 +366,9 @@ private fun LineItem(
     }
 }
 
-/** 진행 중인 발주 한 줄. 예: "승인 대기 30 EA · SO-2026-0004", "입고 예정 10 EA · SO-2026-0003" */
+/** 진행 중인 발주 한 줄. 예: "승인 대기 30 EA · SO-2026-0004", "입고 대기 10 EA · SO-2026-0003" */
 private fun OpenOrder.text(unit: String): String {
-    val label = if (status == SalesOrderStatus.ARRIVAL_WAITING) "입고 예정" else "승인 대기"
+    val label = if (status == SalesOrderStatus.ARRIVAL_WAITING) "입고 대기" else "승인 대기"
     return "$label $quantity $unit · $soNumber"
 }
 

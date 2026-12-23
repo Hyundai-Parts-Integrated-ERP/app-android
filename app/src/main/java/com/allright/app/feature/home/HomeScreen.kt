@@ -93,7 +93,7 @@ internal fun HomeContent(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ScanCard(
                     title = "입고 스캔",
-                    caption = "IN · 도착 확정",
+                    caption = "IN · 입고 확인",
                     image = R.drawable.ic_inbox,
                     containerColor = AllRightTheme.colors.main,
                     onClick = onScanInClick,

@@ -80,7 +80,7 @@ class OrderListViewModel @Inject constructor(
         loadFirstPage()
     }
 
-    /** 다른 화면이 정해 준 탭으로 바꾼다(홈 "도착 대기" → 진행 중). 검색어는 지운다. */
+    /** 다른 화면이 정해 준 탭으로 바꾼다(홈 "입고 대기" → 진행 중). 검색어는 지운다. */
     fun onFilterRequest(filter: OrderFilter) {
         val state = _uiState.value
         if (state.filter == filter && state.keyword.isEmpty()) return

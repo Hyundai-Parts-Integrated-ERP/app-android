@@ -23,8 +23,8 @@ internal val StockMovementType.label: String
 internal val UsageReason.label: String
     get() = when (this) {
         UsageReason.REPAIR -> "수리"
-        UsageReason.REPLACEMENT -> "교환"
-        UsageReason.INSPECTION -> "검사"
+        UsageReason.REPLACEMENT -> "교체"
+        UsageReason.INSPECTION -> "점검"
         UsageReason.OTHER -> "기타"
     }
 

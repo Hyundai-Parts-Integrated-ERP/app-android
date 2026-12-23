@@ -374,7 +374,7 @@ private val PreviewDays = listOf(
         date = LocalDate.of(2026, 12, 13),
         title = "12월 13일 (일)",
         items = listOf(
-            WorkLogItem(3, "출고 · 교환", "-1 SET", false, "브레이크 패드 (후륜) · BRK-PAD-RR-001", "15:27"),
+            WorkLogItem(3, "출고 · 교체", "-1 SET", false, "브레이크 패드 (후륜) · BRK-PAD-RR-001", "15:27"),
         ),
     ),
 )

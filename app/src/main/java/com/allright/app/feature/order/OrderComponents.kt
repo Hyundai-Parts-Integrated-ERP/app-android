@@ -35,17 +35,17 @@ import java.util.Locale
 
 // 발주 현황·상세·요청이 함께 쓰는 부품과 글자.
 
-/** 상태 이름. 피그마와 같이 거절 대신 "반려"를 쓴다. */
+/** 상태 이름. 웹과 같은 말을 쓴다(반려 대신 "거절"). */
 internal val SalesOrderStatus.label: String
     get() = when (this) {
         SalesOrderStatus.REQUESTED -> "승인 대기"
         SalesOrderStatus.APPROVED -> "입고 대기"
         SalesOrderStatus.RECEIVED -> "입고 완료"
-        SalesOrderStatus.REJECTED -> "반려"
+        SalesOrderStatus.REJECTED -> "거절"
         SalesOrderStatus.CANCELED -> "취소"
     }
 
-/** 상태 배지. 웹 지점 발주와 같은 색이다: 승인 대기 주황, 입고 대기 파랑, 입고 완료 연두, 반려·취소 코랄. */
+/** 상태 배지. 웹 지점 발주와 같은 색이다: 승인 대기 주황, 입고 대기 파랑, 입고 완료 연두, 거절·취소 코랄. */
 @Composable
 internal fun OrderStatusBadge(status: SalesOrderStatus, modifier: Modifier = Modifier) {
     val style = when (status) {
@@ -57,7 +57,7 @@ internal fun OrderStatusBadge(status: SalesOrderStatus, modifier: Modifier = Mod
     AllRightBadge(text = status.label, modifier = modifier, style = style)
 }
 
-/** 반려 사유 이름. 웹과 같은 말을 쓴다. */
+/** 거절 사유 이름. 웹과 같은 말을 쓴다. */
 internal val RejectReason.label: String
     get() = when (this) {
         RejectReason.OUT_OF_STOCK -> "재고 부족"
@@ -184,7 +184,7 @@ internal val SalesOrderSummary.title: String
 
 /**
  * 카드 아래 줄. 상태마다 볼 날짜를 고른다.
- * 승인 대기는 요청일·도착 희망일, 입고 대기는 승인일·도착 희망일, 입고 완료는 요청일·입고일, 반려·취소는 요청일만 쓴다.
+ * 승인 대기는 요청일·도착 희망일, 입고 대기는 승인일·도착 희망일, 입고 완료는 요청일·입고일, 거절·취소는 요청일만 쓴다.
  * 승인일·입고일이 비어 있으면 그 자리는 요청일이거나 빈다.
  * 예: "05-23 승인 · 05-26 도착 희망"
  */

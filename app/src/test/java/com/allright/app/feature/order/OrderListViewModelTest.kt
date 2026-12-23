@@ -67,7 +67,7 @@ class OrderListViewModelTest {
         assertEquals(SalesOrderStatus.entries.toSet(), repository.listCalls.single().statuses)
         assertEquals(6, orders.size)
         assertEquals(
-            listOf("전체 6", "진행 중 3", "완료 1", "취소·반려 2"),
+            listOf("전체 6", "진행 중 3", "완료 1", "취소·거절 2"),
             OrderFilter.entries.map { state.counts.tabLabel(it) },
         )
     }

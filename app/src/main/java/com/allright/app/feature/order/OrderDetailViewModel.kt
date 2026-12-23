@@ -164,7 +164,7 @@ class OrderDetailViewModel @Inject constructor(
 
     private fun handleCancelError(e: ApiException) {
         when (e.code) {
-            // 그사이 본사가 승인·반려했거나 이미 취소됐다. 키는 버리고 지금 상태를 다시 보여 준다.
+            // 그사이 본사가 승인·거절했거나 이미 취소됐다. 키는 버리고 지금 상태를 다시 보여 준다.
             // 서버는 승인된 발주의 지점 취소를 403으로 거절한다.
             // 화면은 본인 요청에만 취소를 보여 주므로 403도 그사이 승인된 경우로 보고 같은 안내를 띄운다.
             ErrorCode.INVALID_STATUS_TRANSITION, ErrorCode.SALES_ORDER_NOT_FOUND, ErrorCode.FORBIDDEN -> {

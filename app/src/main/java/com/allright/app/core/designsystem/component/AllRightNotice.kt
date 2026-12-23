@@ -18,7 +18,7 @@ enum class AllRightNoticeStyle {
     /** 노란 바탕, 갈색 제목 (확인이 필요한 안내) */
     Warning,
 
-    /** 빨간 바탕, 빨간 제목 (반려 등) */
+    /** 빨간 바탕, 빨간 제목 (거절 등) */
     Danger,
 
     /** 회색 바탕, 검정 제목 (취소 등) */
@@ -63,7 +63,7 @@ private fun AllRightNoticePreview() {
         ) {
             AllRightNotice(title = "이미 요청했거나 들어올 부품이 있습니다", message = "중복 발주가 아닌지 확인해 주세요.")
             AllRightNotice(
-                title = "반려된 발주입니다 · 재고 부족",
+                title = "거절된 발주입니다 · 재고 부족",
                 message = "서울 창고 재고가 부족합니다.",
                 style = AllRightNoticeStyle.Danger,
             )

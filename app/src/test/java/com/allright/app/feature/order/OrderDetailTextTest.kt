@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
 
-/** 발주 상세의 처리 줄(승인·반려·취소). */
+/** 발주 상세의 처리 줄(승인·거절·취소). */
 class OrderDetailTextTest {
 
     private fun order(status: SalesOrderStatus) = SalesOrder(
@@ -37,15 +37,15 @@ class OrderDetailTextTest {
     }
 
     @Test
-    fun `반려·취소된 발주는 처리한 사람과 날짜를 보여 준다`() {
+    fun `거절·취소된 발주는 처리한 사람과 날짜를 보여 준다`() {
         val rejected = order(SalesOrderStatus.REJECTED).copy(rejectedBy = "HQ002", rejectedAt = LocalDate.of(2026, 12, 21))
-        assertEquals("반려" to "HQ002 · 12-21", rejected.processRow())
+        assertEquals("거절" to "HQ002 · 12-21", rejected.processRow())
         val canceled = order(SalesOrderStatus.CANCELED).copy(canceledBy = "BR002", canceledAt = LocalDate.of(2026, 12, 20))
         assertEquals("취소" to "BR002 · 12-20", canceled.processRow())
     }
 
     @Test
-    fun `처리 정보가 없는 반려·취소 발주는 줄을 두지 않는다`() {
+    fun `처리 정보가 없는 거절·취소 발주는 줄을 두지 않는다`() {
         assertNull(order(SalesOrderStatus.REJECTED).processRow())
         assertNull(order(SalesOrderStatus.CANCELED).processRow())
     }
