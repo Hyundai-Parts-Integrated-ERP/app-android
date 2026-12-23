@@ -195,7 +195,7 @@ private fun LinesCard(
             )
         }
         uiState.lines.forEachIndexed { index, line ->
-            if (index > 0) HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
+            if (index > 0) HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.border)
             LineRow(
                 line = line,
                 receivedQuantity = uiState.receivedQuantityOf(line),
@@ -296,7 +296,7 @@ private fun ArrivalInfoCard(
                 enabled = uiState.hasDiscrepancy && uiState.canEdit,
             )
         }
-        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
+        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.border)
         AllRightTextField(
             value = uiState.memo,
             onValueChange = onMemoChange,

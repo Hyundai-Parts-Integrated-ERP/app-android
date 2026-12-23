@@ -123,7 +123,7 @@ internal fun TodayCard(
                 modifier = Modifier.size(width = 64.dp, height = 32.dp),
             )
         }
-        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
+        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.border)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -299,7 +299,7 @@ internal fun RecentActivityCard(
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 8.dp),
                                 thickness = 1.dp,
-                                color = AllRightTheme.colors.divider,
+                                color = AllRightTheme.colors.border,
                             )
                         }
                         RecentActivityRow(activity = activity)

@@ -149,7 +149,7 @@ private fun DetailBody(detail: StockDetail, onWorkLogClick: () -> Unit) {
             Text(text = "사용이 중지된 부품입니다", style = typography.body, color = colors.text3)
         }
     }
-    HorizontalDivider(thickness = 1.dp, color = colors.divider)
+    HorizontalDivider(thickness = 1.dp, color = colors.border)
     Text(text = "최근 이동 ${detail.movements.size}건", style = typography.section, color = colors.text1)
     if (detail.movements.isEmpty()) {
         Text(text = "최근 이동이 없습니다", style = typography.body, color = colors.text3)

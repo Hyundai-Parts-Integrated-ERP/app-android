@@ -85,7 +85,7 @@ internal fun LoginHistorySheet(
                             } else {
                                 state.items.forEachIndexed { index, item ->
                                     if (index > 0) {
-                                        HorizontalDivider(thickness = 1.dp, color = colors.divider)
+                                        HorizontalDivider(thickness = 1.dp, color = colors.border)
                                     }
                                     LoginHistoryRow(item = item)
                                 }

@@ -197,7 +197,7 @@ private fun OutboundCard(
                 enabled = uiState.canEdit,
             )
         }
-        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
+        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.border)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             AllRightTextField(
                 value = uiState.workOrderNo,

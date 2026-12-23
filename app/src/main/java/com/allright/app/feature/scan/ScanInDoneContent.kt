@@ -30,7 +30,7 @@ internal fun ScanInDoneContent(
             style = AllRightTheme.typography.label,
             color = AllRightTheme.colors.text3,
         )
-        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.divider)
+        HorizontalDivider(thickness = 1.dp, color = AllRightTheme.colors.border)
         result.lines.forEach { line ->
             InfoRow(
                 label = line.name,

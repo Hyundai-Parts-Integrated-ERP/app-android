@@ -24,8 +24,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -115,14 +117,19 @@ fun OrderRequestScreen(
     if (uiState.isConfirmDialogOpen) {
         AllRightDialog(
             title = "발주를 요청하시겠습니까?",
-            message = "부품 ${uiState.lines.size}종 · 총 ${uiState.totalQuantity}개 · " +
-                "${uiState.desiredDate?.toDateText().orEmpty()} · ${uiState.priority.label}\n" +
-                "본사가 승인하면 ${uiState.shippingWarehouseName.ifEmpty { "담당 본사 창고" }}에서 보냅니다.",
             confirmText = "요청",
             onConfirm = viewModel::onConfirm,
             onDismissRequest = viewModel::onConfirmDismiss,
             dismissText = "닫기",
-        )
+        ) {
+            OrderRequestSummary(
+                partCount = uiState.lines.size,
+                totalQuantity = uiState.totalQuantity,
+                desiredDate = uiState.desiredDate?.toDateText().orEmpty(),
+                priority = uiState.priority,
+                shippingWarehouseName = uiState.shippingWarehouseName,
+            )
+        }
     }
     if (uiState.isLeaveDialogOpen) {
         AllRightDialog(
@@ -381,6 +388,53 @@ private fun RequestCard(content: @Composable () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         content()
+    }
+}
+
+/**
+ * 발주 요청 확인 창의 요약. 한 줄에 이어 쓰면 날짜와 "일반"이 무엇인지 안 보여서 항목마다 이름을 붙여 한 줄씩 쓴다.
+ * 긴급이면 긴급도 값만 코랄로 쓴다(발주 카드의 긴급 표시와 같은 색).
+ */
+@Composable
+private fun OrderRequestSummary(
+    partCount: Int,
+    totalQuantity: Int,
+    desiredDate: String,
+    priority: SalesOrderPriority,
+    shippingWarehouseName: String,
+) {
+    val colors = AllRightTheme.colors
+    val typography = AllRightTheme.typography
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(text = "부품 ${partCount}종 · 총 ${totalQuantity}개", style = typography.labelMedium, color = colors.text1)
+            SummaryRow(label = "도착 희망일", value = desiredDate)
+            SummaryRow(
+                label = "긴급도",
+                value = priority.label,
+                valueColor = if (priority == SalesOrderPriority.URGENT) colors.coral else colors.text1,
+                valueWeight = if (priority == SalesOrderPriority.URGENT) FontWeight.SemiBold else FontWeight.Medium,
+            )
+        }
+        Text(
+            text = "본사가 승인하면 ${shippingWarehouseName.ifEmpty { "담당 본사 창고" }}에서 보냅니다.",
+            style = typography.label,
+            color = colors.text2,
+        )
+    }
+}
+
+/** 요약의 한 줄: 회색 이름 + 값 */
+@Composable
+private fun SummaryRow(
+    label: String,
+    value: String,
+    valueColor: Color = AllRightTheme.colors.text1,
+    valueWeight: FontWeight = FontWeight.Medium,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text = label, style = AllRightTheme.typography.label, color = AllRightTheme.colors.text3)
+        Text(text = value, style = AllRightTheme.typography.label.copy(fontWeight = valueWeight), color = valueColor)
     }
 }
 
