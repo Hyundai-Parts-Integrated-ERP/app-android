@@ -22,8 +22,6 @@ data class OrderListUiState(
     val list: OrderListState = OrderListState.Loading,
     val isRefreshing: Boolean = false,
     val isReloading: Boolean = false,
-    /** false면 서버에 입고 확인 API가 없어 카드의 "입고 확인"을 막는다. */
-    val canReceive: Boolean = true,
 ) {
     /** 검색어나 탭을 바꿨으면 true. 0건일 때 "필터 초기화"를 보여 준다. */
     val isFiltered: Boolean

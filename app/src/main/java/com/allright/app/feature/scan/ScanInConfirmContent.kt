@@ -106,13 +106,6 @@ internal fun ScanInConfirmContent(
                 enabled = uiState.canSubmit,
                 isLoading = uiState.isSubmitting,
             )
-            if (!uiState.canReceive) {
-                Text(
-                    text = "도착 확정은 서버 준비 후 사용할 수 있습니다",
-                    style = AllRightTheme.typography.label,
-                    color = AllRightTheme.colors.text3,
-                )
-            }
             if (uiState.isInputLocked) {
                 Text(
                     text = "처음 확정한 내용으로 다시 확정합니다",

@@ -126,8 +126,6 @@ internal fun OrderDetailContent(
                 if (hasFooter) {
                     FooterButton(
                         detail = state.detail,
-                        supportsCancel = uiState.supportsCancel,
-                        supportsReceive = uiState.supportsReceive,
                         isCanceling = uiState.isCanceling,
                         onCancelClick = onCancelClick,
                         onReceiveClick = onReceiveClick,
@@ -280,13 +278,10 @@ private val OrderDetail.hasFooter: Boolean
 
 /**
  * 상태별 아래 버튼. 승인 대기는 "요청 취소", 입고 대기는 "입고 확인", 거절·취소는 "새로 요청"이다.
- * [supportsCancel]·[supportsReceive]가 false면 그 버튼을 막고 아래에 안내를 붙인다.
  */
 @Composable
 private fun FooterButton(
     detail: OrderDetail,
-    supportsCancel: Boolean,
-    supportsReceive: Boolean,
     isCanceling: Boolean,
     onCancelClick: () -> Unit,
     onReceiveClick: () -> Unit,
@@ -297,20 +292,14 @@ private fun FooterButton(
         .navigationBarsPadding()
         .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 12.dp)
     when (detail.order.status) {
-        SalesOrderStatus.REQUESTED -> Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AllRightButton(
-                text = "요청 취소",
-                onClick = onCancelClick,
-                style = AllRightButtonStyle.Danger,
-                enabled = supportsCancel,
-                isLoading = isCanceling,
-            )
-            if (!supportsCancel) NotReadyCaption(text = MESSAGE_CANCEL_NOT_READY)
-        }
-        SalesOrderStatus.APPROVED -> Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AllRightButton(text = "입고 확인", onClick = onReceiveClick, enabled = supportsReceive)
-            if (!supportsReceive) NotReadyCaption(text = MESSAGE_RECEIVE_NOT_READY)
-        }
+        SalesOrderStatus.REQUESTED -> AllRightButton(
+            text = "요청 취소",
+            onClick = onCancelClick,
+            modifier = modifier,
+            style = AllRightButtonStyle.Danger,
+            isLoading = isCanceling,
+        )
+        SalesOrderStatus.APPROVED -> AllRightButton(text = "입고 확인", onClick = onReceiveClick, modifier = modifier)
         SalesOrderStatus.REJECTED, SalesOrderStatus.CANCELED ->
             AllRightButton(text = "새로 요청", onClick = onRequestAgainClick, modifier = modifier)
         SalesOrderStatus.RECEIVED -> Unit

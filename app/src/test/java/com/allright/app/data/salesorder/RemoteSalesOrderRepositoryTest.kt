@@ -286,7 +286,6 @@ class RemoteSalesOrderRepositoryTest {
         runCurrent()
 
         val request = requests.single()
-        assertTrue(repository.supportsReceive)
         assertEquals("POST", request.method)
         assertEquals("/api/v1/sales/sales-orders/SO-2026-0012/receive", request.url.encodedPath)
         // 서버는 작업 키를 받지 않는다.

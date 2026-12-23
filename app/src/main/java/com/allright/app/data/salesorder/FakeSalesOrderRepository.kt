@@ -64,10 +64,6 @@ class FakeSalesOrderRepository @Inject constructor(
     private val _orderChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val orderChanges: Flow<Unit> = _orderChanges.asSharedFlow()
 
-    /** 목업은 취소·입고 확인을 메모리에서 처리한다. */
-    override val supportsCancel: Boolean = true
-    override val supportsReceive: Boolean = true
-
     override suspend fun getArrivalWaitingOrders(sku: String): List<SalesOrderSummary> {
         delay(FAKE_DELAY_MILLIS)
         return orders.values

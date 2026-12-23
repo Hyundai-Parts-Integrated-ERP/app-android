@@ -47,10 +47,7 @@ class ScanInViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val clock: Clock,
 ) : ViewModel() {
-    /** 서버에 입고 확인 API가 없으면 false. 처음으로 돌아가도 그대로 둔다. */
-    private val canReceive = salesOrderRepository.supportsReceive
-
-    private val _uiState = MutableStateFlow(ScanInUiState(canReceive = canReceive))
+    private val _uiState = MutableStateFlow(ScanInUiState())
     val uiState: StateFlow<ScanInUiState> = _uiState.asStateFlow()
 
     /** 수동 입력 창이 하이픈을 넣어 보여 주는 데 쓰는 부품 코드. 창을 처음 열 때 받는다. */
@@ -395,7 +392,7 @@ class ScanInViewModel @Inject constructor(
         cancelLoad()
         scannedSku = null
         lastReceipt = null
-        _uiState.value = ScanInUiState(message = message, canReceive = canReceive)
+        _uiState.value = ScanInUiState(message = message)
     }
 
     private companion object {

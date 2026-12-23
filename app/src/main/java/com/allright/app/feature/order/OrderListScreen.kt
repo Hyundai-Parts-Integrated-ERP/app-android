@@ -218,7 +218,6 @@ private fun OrderList(
                         order = order,
                         onClick = { onOrderClick(order.soNumber) },
                         onReceiveClick = { onReceiveClick(order.soNumber) },
-                        canReceive = uiState.canReceive,
                     )
                 }
                 if (list.isLoadingMore || list.isLoadMoreFailed) {

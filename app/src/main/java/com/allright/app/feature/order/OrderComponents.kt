@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -73,21 +72,6 @@ internal val SalesOrderPriority.label: String
         SalesOrderPriority.URGENT -> "긴급"
     }
 
-/** 서버에 API가 없어 막은 버튼 아래 안내. 예: "입고 확인은 서버 준비 후 사용할 수 있습니다" */
-@Composable
-internal fun NotReadyCaption(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        modifier = modifier.fillMaxWidth(),
-        style = AllRightTheme.typography.label,
-        color = AllRightTheme.colors.text3,
-        textAlign = TextAlign.Center,
-    )
-}
-
-internal const val MESSAGE_RECEIVE_NOT_READY = "입고 확인은 서버 준비 후 사용할 수 있습니다"
-internal const val MESSAGE_CANCEL_NOT_READY = "요청 취소는 서버 준비 후 사용할 수 있습니다"
-
 /** 수량과 단위. 서버 발주 응답에는 단위가 없어 비어 있으면 숫자만 쓴다. 예: "10 EA", "10" */
 internal fun quantityText(quantity: Int, unit: String): String =
     if (unit.isBlank()) quantity.toString() else "$quantity $unit"
@@ -108,8 +92,6 @@ private val DateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
  * 발주 카드(피그마 OrderCard). 누르면 상세로 간다.
  * 제목은 첫 줄 부품 이름이고 오른쪽에 총액을 쓴다. 긴급·지연이면 아래 줄 앞에 표를 붙인다.
  * 입고 대기 발주면 아래에 "입고 확인" 버튼을 둔다([onReceiveClick]).
- *
- * @param canReceive false면 서버에 입고 확인 API가 없어 버튼을 막고 아래에 안내를 붙인다.
  */
 @Composable
 internal fun OrderCard(
@@ -117,7 +99,6 @@ internal fun OrderCard(
     onClick: () -> Unit,
     onReceiveClick: () -> Unit,
     modifier: Modifier = Modifier,
-    canReceive: Boolean = true,
 ) {
     val colors = AllRightTheme.colors
     val typography = AllRightTheme.typography
@@ -171,9 +152,7 @@ internal fun OrderCard(
                 text = "입고 확인",
                 onClick = onReceiveClick,
                 style = AllRightButtonStyle.Accent,
-                enabled = canReceive,
             )
-            if (!canReceive) NotReadyCaption(text = MESSAGE_RECEIVE_NOT_READY)
         }
     }
 }
