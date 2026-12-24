@@ -32,7 +32,7 @@
 | 알림 | `M-NOTI` | 발주 승인·재고 부족 알림, 읽음·모두 읽음, 누르면 발주 상세·재고 상세로 이동 |
 | 마이 | `M-MY` | 내 정보, 최근 작업 5건, 비밀번호 변경, 로그인 기록, 로그아웃 |
 
-스캔은 기기 안에서 EAN-13 · Code 128 · QR을 읽는다. 카메라 권한을 거절하거나 카메라가 없으면 수동 입력으로 넘어가고, 수동 입력은 대소문자와 하이픈을 맞추지 않아도 된다.
+스캔은 기기 안에서 EAN-13 · Code 128 · QR을 읽는다. 카메라 권한을 거절하거나 카메라가 없으면 수동 입력으로 넘어가고, 수동 입력은 대소문자와 하이픈을 맞추지 않아도 된다(`brkpadrr001` → `BRK-PAD-RR-001`). 하이픈 자리는 사용 중인 부품 목록으로 정해서, 사용 중지 부품은 하이픈까지 정확히 입력해야 찾는다.
 
 ## 화면
 
@@ -40,19 +40,19 @@
 
 | 로그인 | 홈 | 발주 요청 | 요청 확인 |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/images/01-login.jpg" width="200"> | <img src="docs/images/02-home.jpg" width="200"> | <img src="docs/images/03-order-request.jpg" width="200"> | <img src="docs/images/04-order-confirm.jpg" width="200"> |
+| <img src="docs/images/01-login.jpg" width="200" alt="로그인: 사번·비밀번호, 로그인 상태 유지"> | <img src="docs/images/02-home.jpg" width="200" alt="홈: 인사 카드와 입고 대기, 입고·출고 스캔, 최근 활동"> | <img src="docs/images/03-order-request.jpg" width="200" alt="발주 요청: 받는 곳, 도착 희망일, 긴급도, 요청 부품"> | <img src="docs/images/04-order-confirm.jpg" width="200" alt="발주 요청 확인 창"> |
 
 | 승인 알림 | 입고 바코드 스캔 | 도착 확인 | 도착 확정 |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/images/05-notification.jpg" width="200"> | <img src="docs/images/06-scan-in-camera.jpg" width="200"> | <img src="docs/images/07-arrival-check.jpg" width="200"> | <img src="docs/images/08-arrival-done.jpg" width="200"> |
+| <img src="docs/images/05-notification.jpg" width="200" alt="알림: 발주 승인 알림"> | <img src="docs/images/06-scan-in-camera.jpg" width="200" alt="입고 스캔: 카메라로 부품 바코드 인식"> | <img src="docs/images/07-arrival-check.jpg" width="200" alt="도착 확인: 발주 부품별 도착 수량"> | <img src="docs/images/08-arrival-done.jpg" width="200" alt="도착 확정 완료"> |
 
 | 재고 바코드 스캔 | 재고 상세 | 출고 바코드 스캔 | 출고 확인 |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/images/09-inventory-scan.jpg" width="200"> | <img src="docs/images/10-stock-detail.jpg" width="200"> | <img src="docs/images/11-scan-out-camera.jpg" width="200"> | <img src="docs/images/12-outbound-check.jpg" width="200"> |
+| <img src="docs/images/09-inventory-scan.jpg" width="200" alt="재고 검색의 부품 스캔"> | <img src="docs/images/10-stock-detail.jpg" width="200" alt="재고 상세: 현재고와 최근 이동"> | <img src="docs/images/11-scan-out-camera.jpg" width="200" alt="출고 스캔: 카메라로 부품 바코드 인식"> | <img src="docs/images/12-outbound-check.jpg" width="200" alt="출고 확인: 수량, 현재고, 사용 사유"> |
 
 | 출고 등록 | 내 작업 이력 | 마이 | 사무직 로그인 제한 |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/images/13-outbound-done.jpg" width="200"> | <img src="docs/images/14-worklog.jpg" width="200"> | <img src="docs/images/15-my.jpg" width="200"> | <img src="docs/images/16-login-blocked.jpg" width="200"> |
+| <img src="docs/images/13-outbound-done.jpg" width="200" alt="출고 등록 완료"> | <img src="docs/images/14-worklog.jpg" width="200" alt="내 작업 이력: 날짜별 입고·출고"> | <img src="docs/images/15-my.jpg" width="200" alt="마이: 내 정보와 최근 작업"> | <img src="docs/images/16-login-blocked.jpg" width="200" alt="사무직 로그인 제한 안내"> |
 
 ## 기술 스택
 
@@ -121,7 +121,11 @@ CameraX ImageAnalysis(최신 프레임만) ─▶ ML Kit(EAN-13·Code 128·QR) �
 ### 준비물
 
 - Android Studio(최신), Android SDK 37
-- JDK: Gradle이 `gradle/gradle-daemon-jvm.properties`에 적힌 JDK를 자동으로 받아 쓴다
+- JDK: 터미널에서 `./gradlew`를 실행하려면 Java가 하나 있어야 한다(빌드에 쓸 JDK는 Gradle이 `gradle/gradle-daemon-jvm.properties`대로 자동으로 받는다). JDK가 없으면 Android Studio에 들어 있는 JDK를 쓴다
+  ```bash
+  # macOS. 다른 OS는 Android Studio 설치 폴더의 jbr
+  export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+  ```
 - Android 12(API 31) 이상 기기 또는 에뮬레이터
 - 로컬 서버로 실행하려면 서버 레포 `infra`의 `local/docker-compose.yaml`로 Gateway(`8080`)까지 띄운다
 
@@ -146,7 +150,7 @@ release 빌드는 `https://api.allright-erp.com/`에 붙고 debug 키로 서명�
 
 ### 서버 주소 바꾸기
 
-빌드할 때 `allright.baseUrl`로 주소를 고른다(끝은 `/`).
+빌드할 때 `allright.baseUrl`로 주소를 고른다(끝은 `/`). debug는 HTTP를 `localhost`와 `10.0.2.2`(에뮬레이터에서 본 이 컴퓨터)에만 허용하고, release는 HTTPS만 허용한다. 다른 컴퓨터의 HTTP 서버(예: `http://192.168.0.10:8080/`)는 막히므로 `adb reverse`로 `localhost`에 잇거나 HTTPS 주소를 쓴다.
 
 ```bash
 ./gradlew installDebug -Pallright.baseUrl=https://api.allright-erp.com/
