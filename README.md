@@ -10,6 +10,7 @@
 ## 목차
 
 - [주요 기능](#주요-기능)
+- [시연 영상](#시연-영상)
 - [화면](#화면)
 - [기술 스택](#기술-스택)
 - [구조](#구조)
@@ -33,6 +34,33 @@
 | 마이 | `M-MY` | 내 정보, 최근 작업 5건, 비밀번호 변경, 로그인 기록, 로그아웃 |
 
 스캔은 기기 안에서 EAN-13 · Code 128 · QR을 읽는다. 카메라 권한을 거절하거나 카메라가 없으면 수동 입력으로 넘어가고, 수동 입력은 대소문자와 하이픈을 맞추지 않아도 된다(`brkpadrr001` → `BRK-PAD-RR-001`). 하이픈 자리는 사용 중인 부품 목록으로 정해서, 사용 중지 부품은 하이픈까지 정확히 입력해야 찾는다.
+
+## 시연 영상
+
+권한별로 앱이 어떻게 동작하는지 보여 주는 영상. 원본은 [Google Drive 폴더](https://drive.google.com/drive/folders/1-KTud95Gx4CtCRgHYc97gY6UNMQgv6nW?usp=sharing)에 있다.
+
+| 영상 | 내용 | 길이 | 원본 |
+|---|---|:---:|:---:|
+| 전체 | 아래 세 영상을 이은 전체 흐름 | 2:00 | [Drive](https://drive.google.com/file/d/1IXuj4HWz6Jkr3FWl8WzFI6WUO3OEd_r2/view) |
+| 지점장 | 사무직 계정의 앱 로그인 제한과 웹 사용 안내 | 0:09 | [Drive](https://drive.google.com/file/d/1UOmY-8unD9hj8aqT9AdF-IzhzdJ2hYa7/view) |
+| 신규 정비사 | 임시 비밀번호로 첫 로그인, 비밀번호 변경, 마이 | 0:21 | [Drive](https://drive.google.com/file/d/1YpIY9Se4jOi995qowC4_Zaxoe7-gvihJ/view) |
+| 정비사 | 입고·출고 스캔, 재고 확인, 발주 요청, 알림, 작업 이력 | 1:24 | [Drive](https://drive.google.com/file/d/1fdIMSg7mTJc5j0Mf-4fcMZFT8KGM2jt4/view) |
+
+### 전체
+
+https://github.com/user-attachments/assets/3b892f8d-1808-4719-b9b8-5223b5de914f
+
+### 지점장: 로그인 제한
+
+https://github.com/user-attachments/assets/97b3e700-068d-43c2-88f5-e9ce6f8f17c0
+
+### 신규 정비사: 첫 로그인
+
+https://github.com/user-attachments/assets/fc16e71b-2c3c-4329-9bfc-4325ac4894d7
+
+### 정비사: 입고부터 작업 이력까지
+
+https://github.com/user-attachments/assets/b0f79799-dc8e-4aa9-8044-41764376dfa9
 
 ## 화면
 
